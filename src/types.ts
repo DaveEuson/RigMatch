@@ -625,8 +625,9 @@ export type ComfyStatus = {
 };
 
 export type SecretBridge = {
-  get: (name: 'openrouter-key') => Promise<{ available: boolean; value: string }>;
-  set: (name: 'openrouter-key', value: string) => Promise<{ available: boolean }>;
+  /** `error` is a call that failed on a computer that does have encryption; `available: false` is one that has none. */
+  get: (name: 'openrouter-key') => Promise<{ available: boolean; value: string; error?: boolean }>;
+  set: (name: 'openrouter-key', value: string) => Promise<{ available: boolean; error?: boolean }>;
 };
 
 export type AgentArcadeApi = {

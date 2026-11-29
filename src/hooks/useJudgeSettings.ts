@@ -150,8 +150,10 @@ export function useJudgeSettings({ installedRows, vramGb }: { installedRows: Mod
     setCloudJudgeModel(DEFAULT_CLOUD_JUDGE_MODEL);
     setOpenRouterKey('');
     // The sweep clears local storage only; the encrypted copy is cleared here,
-    // even when the field was already empty.
-    void window.agentArcade?.secrets?.set('openrouter-key', '').catch(() => undefined);
+    // even when the field was already empty. If the store cannot, a marker in
+    // local storage says so (openRouterKey.ts), or the old key would come back.
+    const storage = (() => { try { return localStorage; } catch { return null; } })();
+    void saveOpenRouterKey(window.agentArcade?.secrets, storage, 'secure', '').then((now) => { keyPlace.current = now; });
   }, []);
 
   return {
