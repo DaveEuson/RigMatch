@@ -66,21 +66,32 @@ function isValidOllamaTag(tag) {
   return /^[a-z0-9][a-z0-9._-]*$/i.test(String(tag || ''));
 }
 
-/** A row's size as ollama.com writes it: decimal GB, so 512MB is 0.5. */
+const SIZE_UNIT_GB = { mb: 0.001, gb: 1, tb: 1000 };
+
+/**
+ * A row's size as ollama.com writes it: decimal GB, so 512MB is 0.5 and 1.3TB is
+ * 1300. A download under 50 MB (all-minilm:22m is 46 MB) is 0.1 rather than 0,
+ * which every check reads as "no size".
+ */
 function parseSizeToGb(detail) {
-  const match = String(detail || '').match(/(\d+(?:\.\d+)?)\s*(GB|MB)/i);
+  const match = String(detail || '').match(/(\d+(?:\.\d+)?)\s*(GB|MB|TB)/i);
   if (!match) return null;
   const value = Number.parseFloat(match[1]);
   if (!Number.isFinite(value)) return null;
-  return match[2].toLowerCase() === 'mb'
-    ? Math.round((value / 1000) * 10) / 10
-    : Math.round(value * 10) / 10;
+  const gb = Math.round(value * SIZE_UNIT_GB[match[2].toLowerCase()] * 10) / 10;
+  return gb > 0 || value === 0 ? gb : 0.1;
 }
 
-/** Both ends of a row that lists two sizes ("6.6GB - 9.5GB"), smaller first; null for a row with one. */
+/**
+ * Both ends of a row that lists two sizes ("6.6GB - 9.5GB"), smaller first; null
+ * for a row with one. The two must be the row's own first size: a last row
+ * followed by readme text that happens to hold "8GB - 16GB" is not a range.
+ */
 function parseSizeRangeGb(detail) {
-  const match = String(detail || '').match(/(\d+(?:\.\d+)?\s*(?:GB|MB))\s*-\s*(\d+(?:\.\d+)?\s*(?:GB|MB))/i);
-  if (!match) return null;
+  const text = String(detail || '');
+  const first = text.match(/\d+(?:\.\d+)?\s*(?:GB|MB|TB)/i);
+  const match = text.match(/(\d+(?:\.\d+)?\s*(?:GB|MB|TB))\s*-\s*(\d+(?:\.\d+)?\s*(?:GB|MB|TB))/i);
+  if (!first || !match || match.index !== first.index) return null;
   const [low, high] = [parseSizeToGb(match[1]), parseSizeToGb(match[2])];
   return low && high && low < high ? [low, high] : null;
 }

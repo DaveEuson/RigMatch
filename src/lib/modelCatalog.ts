@@ -1115,8 +1115,16 @@ export function mergeModelRows(catalog: CatalogModel[], installedModels: OllamaM
       canDownload: model.provider !== 'lm-studio',
     }));
 
-  return [...extras, ...dedupedRows.values()].slice(0, 500);
+  return [...extras, ...dedupedRows.values()].slice(0, MODEL_LIST_LIMIT);
 }
+
+/**
+ * Most rows the Models list holds. Installed models come first, so the rows
+ * cut are the uninstalled ones at the end. The list was about 415 rows in
+ * November against a limit of 500, and nothing said when it would start losing
+ * models; the snapshot can now make about 880, so a test fails well before this.
+ */
+export const MODEL_LIST_LIMIT = 1200;
 
 // Re-exported from the leaf module so storage layers (runHistory) can key by
 // model without importing this file's React/asset graph.
