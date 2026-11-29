@@ -24,9 +24,9 @@ export function GpuContentionNote({ contention }: { contention: GpuContention | 
       <Activity aria-hidden="true" />
       <div>
         <strong>
-          {contention.level === 'heavy' ? 'Your graphics card is busy'
-            : contention.level === 'busy' ? 'Something else is using your graphics card'
-              : 'Graphics card not checked'}
+          {contention.level === 'heavy' ? `${contention.shared ? 'The GPU' : 'Your graphics card'} is busy`
+            : contention.level === 'busy' ? `Something else is using ${contention.shared ? 'the GPU' : 'your graphics card'}`
+              : `${contention.shared ? 'GPU' : 'Graphics card'} not checked`}
         </strong>
         <p>{contention.message}</p>
       </div>

@@ -243,6 +243,7 @@ export async function runMeasureCommand({ model, json }: { model: string | undef
     const measured = await measureTiers(plan, (request, tier) => runRequest(deps, request, (phase) => progress(formatProgress(tier, phase))), {
       onTierStart: (tier) => progress(formatProgress(tier, { phase: 'checking' })),
       onTierEnd: (line) => endProgress(formatTierDone(line)),
+      sharedMemory: hardware.unifiedMemory,
     });
     if (measured.lines.some((line) => line.status === 'measured')) card.after = await readCard();
     const report = { ...measured, card };

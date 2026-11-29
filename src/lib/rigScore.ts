@@ -200,8 +200,11 @@ const SHARED_MEMORY_MODEL_SHARE = 0.7;
  * shared memory enough that the model is within the share it can have.
  */
 export function tierNeedsGb(tier: RigTier, isUnifiedMemory = false): number {
-  return isUnifiedMemory ? Math.ceil(tier.sizeGb / SHARED_MEMORY_MODEL_SHARE) : tier.minVramGb;
+  return isUnifiedMemory ? sharedMemoryNeedsGb(tier.sizeGb) : tier.minVramGb;
 }
+
+/** The shared memory a model of this size needs for it to be within the share it can have. */
+export const sharedMemoryNeedsGb = (sizeGb: number): number => Math.ceil(sizeGb / SHARED_MEMORY_MODEL_SHARE);
 
 /**
  * The tiers a card can hold, so the screen offers only those and says so for

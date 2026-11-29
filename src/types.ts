@@ -599,6 +599,8 @@ export type GpuContention = {
   source: string | null;
   /** Why the card could not be read, when level is 'unknown'. */
   reason?: string;
+  /** One pool of shared memory (a Mac, a Jetson): it has a GPU, not a graphics card, and the words say so. */
+  shared?: true;
 };
 
 /** What ComfyUI reports about itself, or why it could not be reached. */

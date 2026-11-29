@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { agentArcadeApi, isDesktopRuntime } from '../api';
 import { formatDateTime, formatDay, formatGb, formatThroughputValue } from '../lib/format';
 import { formatLocale } from '../lib/formatLocale';
+import { gpuWord, spillWord } from '../lib/machineWords';
 import {
   RIG_HEADLINE_TIER,
   RIG_REFERENCE_MACHINE,
@@ -41,7 +42,7 @@ function progressText(progress: RigProgress | null): string {
 }
 
 /** What a disturbed run was disturbed by, short, for a table cell (the full sentence is describeDisturbance's). */
-const disturbedBecause = (result: RigResult) => (result.disturbedBy ?? []).join('; ') || 'something else used the graphics card';
+const disturbedBecause = (result: RigResult, shared: boolean) => (result.disturbedBy ?? []).join('; ') || `something else used the ${gpuWord(shared)}`;
 
 function pointsText(points: RigPoints, disturbed = false): string {
   // The points exist, but a run something else disturbed is not offered as a score.
@@ -88,6 +89,9 @@ export function RigScorePanel({
   }, []);
 
   const installed = useMemo(() => ollama.models.map((model) => model.name), [ollama.models]);
+  const shared = Boolean(system.gpu.isUnifiedMemory);
+  // The session words its own failures (busy, shared) and needs to know which computer this is.
+  useEffect(() => { session.setSharedMemory(shared); }, [shared]);
   const machine = { vramGb: system.gpu.vramGb, isUnifiedMemory: system.gpu.isUnifiedMemory };
   const latest = useMemo(() => latestByTier(state.history), [state.history]);
   const rows = useMemo(() => historyRows(state.history), [state.history]);
@@ -147,7 +151,7 @@ export function RigScorePanel({
         )}
         {!isDesktopRuntime && <p>This is the browser preview, so these numbers are samples, not a measurement of your computer.</p>}
         {isDesktopRuntime && !ollama.ready && <p>Ollama is not running, so the speed test cannot start. My PC › Overview shows how to start it.</p>}
-        {busy && !running && <p>A test is running. The speed test waits until it has finished, so the two do not share the graphics card.</p>}
+        {busy && !running && <p>A test is running. The speed test waits until it has finished, so the two do not share the {gpuWord(shared)}.</p>}
         {ollama.ready && runnable.length === 0 && !running && <p>No tier is ready to run yet. Each tier below says what it needs.</p>}
         {state.saveFailed && <p>The last result could not be saved: this computer&apos;s storage for RigMatch is full. It stays until RigMatch closes.</p>}
         {downloadNote && <p>{downloadNote}</p>}
@@ -164,7 +168,7 @@ export function RigScorePanel({
               ) : (
                 <p className="rigscore-number"><strong>{formatTps(heroResult.measure.decodeTps)}</strong> <span>tok/s writing</span></p>
               )}
-              {heroResult.disturbed && <p className="rigscore-sub">Not a clean score. {describeDisturbance(heroResult.disturbedBy)}</p>}
+              {heroResult.disturbed && <p className="rigscore-sub">Not a clean score. {describeDisturbance(heroResult.disturbedBy, shared)}</p>}
               {heroBand && !heroResult.disturbed && <p className="rigscore-band"><b>{heroBand.label}.</b> {heroBand.feel}</p>}
               {!heroResult.disturbed && heroPoints.kind === 'pending' && <p className="rigscore-sub">Points after the reference is measured.</p>}
               {!heroResult.disturbed && heroPoints.kind === 'not-comparable' && <p className="rigscore-sub">No points: {heroPoints.notes.join(' ')}</p>}
@@ -176,7 +180,7 @@ export function RigScorePanel({
                   This is the {heroTier.label} tier ({heroTier.model}). The headline and its speed band come from the{' '}
                   {headlineTier.label} tier ({headlineTier.model}).{' '}
                   {headlineAvailability.kind === 'needs-download' && `It needs a ${formatGb(headlineAvailability.sizeGb)} download first.`}
-                  {headlineAvailability.kind === 'too-big' && `This PC's graphics card is too small for it, so it is not run.`}
+                  {headlineAvailability.kind === 'too-big' && (shared ? `This computer's shared memory is too small for it, so it is not run.` : `This PC's graphics card is too small for it, so it is not run.`)}
                   {headlineAvailability.kind === 'ready' && 'Run it to see it here.'}
                 </p>
               )}
@@ -187,7 +191,7 @@ export function RigScorePanel({
               <p className="rigscore-empty">No speed score yet</p>
               <p className="rigscore-sub">
                 Run the speed test to measure this PC. Each tier loads its model, warms it up, then times three runs:
-                about a minute a tier on most graphics cards.
+                about a minute a tier on most {shared ? 'computers' : 'graphics cards'}.
               </p>
             </>
           )}
@@ -262,12 +266,12 @@ export function RigScorePanel({
                   {result
                     ? <span className={rigPoints(result.measure, result.stamp).kind === 'points' && !result.disturbed ? 'figure' : 'rigscore-dim'}>{pointsText(rigPoints(result.measure, result.stamp), result.disturbed)}</span>
                     : <span className="rigscore-dim">--</span>}
-                  {result?.disturbed && <small>Disturbed: {disturbedBecause(result)}. Run it again.</small>}
+                  {result?.disturbed && <small>Disturbed: {disturbedBecause(result, shared)}. Run it again.</small>}
                   {newest?.disturbed && newest.id !== result?.id && (
-                    <small>The latest run was disturbed ({disturbedBecause(newest)}), so it is not used here.</small>
+                    <small>The latest run was disturbed ({disturbedBecause(newest, shared)}), so it is not used here.</small>
                   )}
                   {result && result.gpuShare !== null && result.gpuShare < 0.99 && (
-                    <small>Ran {Math.round(result.gpuShare * 100)}% on the graphics card; the rest spilled into system memory.</small>
+                    <small>Ran {Math.round(result.gpuShare * 100)}% on the {gpuWord(shared)}; the rest {spillWord(shared)}.</small>
                   )}
                 </td>
                 <td data-label="Status" className="rigscore-status">
@@ -306,8 +310,8 @@ export function RigScorePanel({
         <>
           <h3 className="mypc-heading">What was measured</h3>
           <dl className="rigscore-stamp">
-            <div><dt>Graphics card</dt><dd>{heroResult.stamp.gpu ?? 'Not read'}</dd></div>
-            <div><dt>Graphics memory</dt><dd>{heroResult.stamp.vramGb ? formatGb(heroResult.stamp.vramGb) : 'Not read'}</dd></div>
+            <div><dt>{shared ? 'GPU' : 'Graphics card'}</dt><dd>{heroResult.stamp.gpu ?? 'Not read'}</dd></div>
+            <div><dt>{shared ? 'Shared memory' : 'Graphics memory'}</dt><dd>{heroResult.stamp.vramGb ? formatGb(heroResult.stamp.vramGb) : 'Not read'}</dd></div>
             <div><dt>Driver</dt><dd>{heroResult.stamp.driverVersion ?? 'Not read'}</dd></div>
             <div><dt>Ollama</dt><dd>{heroResult.stamp.ollamaVersion ?? 'Not read'}</dd></div>
             <div><dt>RigMatch</dt><dd>{heroResult.stamp.appVersion}</dd></div>
@@ -343,7 +347,7 @@ export function RigScorePanel({
                     <span className={rigPoints(result.measure, result.stamp).kind === 'points' && !result.disturbed ? 'figure' : 'rigscore-dim'}>
                       {pointsText(rigPoints(result.measure, result.stamp), result.disturbed)}
                     </span>
-                    {result.disturbed && <small>Disturbed: {disturbedBecause(result)}.</small>}
+                    {result.disturbed && <small>Disturbed: {disturbedBecause(result, shared)}.</small>}
                   </td>
                   <td data-label="Latest run against this one">
                     {isLatest && <span className="rigscore-dim">Latest</span>}
@@ -367,7 +371,7 @@ export function RigScorePanel({
         </>
       )}
 
-      <ContextEndurance models={ollama.models} ready={ollama.ready} busy={busy} />
+      <ContextEndurance models={ollama.models} ready={ollama.ready} busy={busy} sharedMemory={shared} />
 
       <p className="rigscore-footnote">
         1,000 points is the reference PC, an {RIG_REFERENCE_MACHINE}

@@ -46,12 +46,13 @@ import {
   type RigRunRequest,
 } from '../src/lib/rigScoreRun.ts';
 import { speedBand, type SpeedBand } from '../src/lib/rigScoreScale.ts';
+import { gpuWord } from '../src/lib/machineWords.ts';
 import { MARQUEE_BORDER, describeHardware, marquee, wrap, type FitHardware } from './fitCheck.ts';
 
 type Phase = Omit<RigProgress, 'id'>;
 
 /** "graphics card" on a PC; "GPU" on shared memory (a Mac, a Jetson), which has no card. */
-export const gpuWord = (shared = false) => (shared ? 'GPU' : 'graphics card');
+export { gpuWord };
 
 /** What the runner needs from the outside world (rigScoreRunner.cjs's runRigTier). */
 export type MeasureDeps = {
@@ -390,8 +391,10 @@ const disturbanceOf = ({ disturbed, disturbedBy }: RigDisturbance): RigDisturban
 export async function measureTiers(
   plan: PlanEntry[],
   run: (request: RigRunRequest, tier: RigTier) => Promise<RigRunReply>,
-  { now = () => new Date().toISOString(), onTierStart, onTierEnd }: {
+  { now = () => new Date().toISOString(), onTierStart, onTierEnd, sharedMemory = false }: {
     now?: () => string;
+    /** A Mac or a Jetson: its messages say GPU, not graphics card. */
+    sharedMemory?: boolean;
     onTierStart?: (tier: RigTier) => void;
     /** Each tier that ran, as it finishes, for the line that says how it went. */
     onTierEnd?: (line: TierLine) => void;
@@ -407,7 +410,7 @@ export async function measureTiers(
     if (entry.kind === 'cloud') { lines.push({ tier, status: 'cloud', message: cloudMessage(tier.model) }); continue; }
     if (stopped || busy) { lines.push({ tier, status: 'skipped' }); continue; }
     onTierStart?.(tier);
-    const outcome = assembleTierResult(tier, await run(rigRunRequest(tier, `fit-${tier.id}`), tier), now());
+    const outcome = assembleTierResult(tier, await run(rigRunRequest(tier, `fit-${tier.id}`), tier), now(), sharedMemory);
     let line: TierLine;
     if (outcome.kind === 'measured') {
       line = measuredLine(tier, outcome.result.measure, outcome.result.stamp, outcome.result.gpuShare, entry.kind === 'run' ? entry.estimateTps : null, outcome.result);
@@ -490,12 +493,12 @@ export async function measureModel(
   const base = { model, estimateTps, tier: tierFor(model, hardware) };
   if (!installed.includes(model)) return { ...base, status: 'missing', command: pullCommand(model) };
   if (base.tier) {
-    const outcome = assembleTierResult(base.tier, await run(rigRunRequest(base.tier, `fit-${base.tier.id}`)), new Date().toISOString());
+    const outcome = assembleTierResult(base.tier, await run(rigRunRequest(base.tier, `fit-${base.tier.id}`)), new Date().toISOString(), Boolean(hardware.unifiedMemory));
     if (outcome.kind !== 'measured') return { ...base, status: outcome.kind === 'not-installed' ? 'failed' : outcome.kind, message: scrubPaths(outcome.message) };
     const line = measuredLine(base.tier, outcome.result.measure, outcome.result.stamp, outcome.result.gpuShare, null, outcome.result);
     return { ...base, status: 'measured', measure: line.measure, stamp: line.stamp, gpuShare: line.gpuShare, points: line.points, band: line.band, ...disturbanceOf(line) };
   }
-  const outcome = assembleModelResult(model, await run(rigModelRequest(model, 'fit-model')));
+  const outcome = assembleModelResult(model, await run(rigModelRequest(model, 'fit-model')), Boolean(hardware.unifiedMemory));
   if (outcome.kind !== 'measured') return { ...base, status: outcome.kind === 'not-installed' ? 'failed' : outcome.kind, message: scrubPaths(outcome.message) };
   return { ...base, status: 'measured', measure: outcome.measure, stamp: outcome.stamp, gpuShare: outcome.gpuShare, points: null, band: speedBand(outcome.measure.decodeTps), ...disturbanceOf(outcome) };
 }
@@ -518,7 +521,7 @@ function pointsCell(points: RigPoints | null): string {
 function notesFor(label: string, line: { gpuShare: number | null; points: RigPoints | null; measure: TierMeasure; estimateTps: number | null } & RigDisturbance, shared = false): string[] {
   const notes: string[] = [];
   const gpu = gpuWord(shared);
-  if (line.disturbed) notes.push(`${label}: ${describeDisturbance(line.disturbedBy)} This is not a clean score.`);
+  if (line.disturbed) notes.push(`${label}: ${describeDisturbance(line.disturbedBy, shared)} This is not a clean score.`);
   if (farBelowEstimate(line.measure, line.estimateTps)) {
     notes.push(`${label}: writing ${tps(line.measure.decodeTps)} tok/s is far below the ~${number(line.estimateTps ?? 0)} tok/s estimated here. Something else may have been using the ${gpu}, or the model did not sit wholly on it, so this number is lower than this computer can do. Close other programs and run again before trusting it.`);
   }
