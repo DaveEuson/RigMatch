@@ -103,7 +103,7 @@ const runCli = (args, env = {}) => new Promise((resolve) => {
 test('the command line says what went wrong in its own words, and in JSON when JSON was asked for', async () => {
   const unknown = await runCli(['--nope']);
   assert.equal(unknown.code, 1);
-  assert.equal(unknown.stderr.trim(), 'rigmatch-fit: rigmatch-fit has no option --nope. rigmatch-fit --help lists them.');
+  assert.equal(unknown.stderr.trim(), 'rigmatch-fit: Unknown option --nope. rigmatch-fit --help lists them.');
   assert.doesNotMatch(unknown.stderr, /positional argument/, "not Node's own parser message");
 
   const json = await runCli(['--json', '--vram', '']);

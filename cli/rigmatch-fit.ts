@@ -25,7 +25,7 @@ import { parseArgs } from 'node:util';
 import si from 'systeminformation';
 import pkg from './package.json' with { type: 'json' };
 import systemProfile from '../electron/systemProfile.cjs';
-import { catalogFor, flaggedHardware, formatTable, ollamaUrl, parseVramFlag, rankModels, toJson, type FitHardware, type Provider } from './fitCheck.ts';
+import { catalogFor, flaggedHardware, formatTable, joinNegativeVram, ollamaUrl, parseVramFlag, rankModels, toJson, type FitHardware, type Provider } from './fitCheck.ts';
 import { checkEnduranceArgs } from './endurance.ts';
 import { runEnduranceCommand } from './enduranceCommand.ts';
 import { checkMeasureArgs } from './measure.ts';
@@ -122,6 +122,7 @@ async function driverVersion(gpu: string): Promise<string | undefined> {
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
+    args: joinNegativeVram(process.argv.slice(2)),
     options: {
       all: { type: 'boolean', default: false },
       installed: { type: 'boolean', default: false },
@@ -142,8 +143,9 @@ async function main(): Promise<number> {
     console.log(pkg.version);
     return 0;
   }
+  // OLLAMA_HOST is read only where Ollama is used: a typo in it stopped
+  // `--provider lmstudio --vram 12`, which never calls Ollama.
   const env = {
-    baseUrl: ollamaUrl(),
     out: process.stdout,
     err: process.stderr,
     platform: process.platform,
@@ -156,9 +158,9 @@ async function main(): Promise<number> {
     interrupt: process,
   };
   const enduring = checkEnduranceArgs(values, positionals);
-  if (enduring) return runEnduranceCommand({ model: enduring.model, json: values.json }, env);
+  if (enduring) return runEnduranceCommand({ model: enduring.model, json: values.json }, { ...env, baseUrl: ollamaUrl() });
   const measuring = checkMeasureArgs(values, positionals);
-  if (measuring) return runMeasureCommand({ model: measuring.model, json: values.json }, env);
+  if (measuring) return runMeasureCommand({ model: measuring.model, json: values.json }, { ...env, baseUrl: ollamaUrl() });
   const providerName = values.provider.toLowerCase().replace(/[\s_-]/g, '');
   if (providerName !== 'ollama' && providerName !== 'lmstudio') {
     throw new Error(`--provider is ollama or lmstudio, not "${values.provider}".`);
@@ -168,13 +170,14 @@ async function main(): Promise<number> {
     throw new Error('--installed lists what Ollama has, so it works only with --provider ollama.');
   }
 
+  const baseUrl = provider === 'ollama' ? ollamaUrl() : null;
   const [hardware, installed] = await Promise.all([
     detectHardware(values.vram),
-    provider === 'ollama' ? installedOllamaModels(ollamaUrl()) : Promise.resolve(null),
+    baseUrl ? installedOllamaModels(baseUrl) : Promise.resolve(null),
   ]);
   const ollamaReachable = installed !== null;
   if (values.installed && !ollamaReachable) {
-    throw new Error(`Ollama did not answer at ${ollamaUrl()}, so there is nothing installed to list. Start Ollama, or leave out --installed.`);
+    throw new Error(`Ollama did not answer at ${baseUrl}, so there is nothing installed to list. Start Ollama, or leave out --installed.`);
   }
   const models = rankModels(catalogFor(hardware), hardware, { installed, provider });
   console.log(values.json
@@ -207,12 +210,18 @@ function finish(code: number): void {
 function errorText(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
   const message = error instanceof Error ? error.message : String(error);
+  // main() prints this after "rigmatch-fit: ", so it does not name the program again.
   if (code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
     const option = message.match(/'([^']+)'/)?.[1] ?? 'that option';
-    return `rigmatch-fit has no option ${option}. rigmatch-fit --help lists them.`;
+    return `Unknown option ${option}. rigmatch-fit --help lists them.`;
   }
   if (code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') {
     const option = message.match(/--[a-z-]+/)?.[0] ?? 'That option';
+    // --measure=qwen3:8b, --json=1, --all=true: a flag that takes no value was given one.
+    if (/does not take an argument/.test(message)) {
+      const names = option === '--measure' || option === '--endurance';
+      return `${option} takes no value after "=". ${names ? `Put the model after a space, as in ${option} qwen3:8b.` : `Use ${option} on its own.`} rigmatch-fit --help lists the options.`;
+    }
     return `${option} needs a value, such as ${option === '--vram' ? '--vram 12' : `${option} <value>`}. rigmatch-fit --help lists them.`;
   }
   return message;
@@ -224,7 +233,7 @@ main().then(
     const text = errorText(error);
     // A script that asked for JSON gets JSON, errors included, on stdout as
     // every answer is; the exit code still says it failed.
-    if (process.argv.includes('--json')) process.stdout.write(`${JSON.stringify({ error: text }, null, 2)}\n`);
+    if (process.argv.some((arg) => /^--json(=|$)/.test(arg))) process.stdout.write(`${JSON.stringify({ error: text }, null, 2)}\n`);
     else console.error(`rigmatch-fit: ${text}`);
     finish(1);
   },

@@ -481,6 +481,18 @@ export function tierFor(model: string, hardware: Pick<FitHardware, 'vramGb' | 'u
   return tierAvailability(tier, { vramGb: hardware.vramGb, isUnifiedMemory: hardware.unifiedMemory }, [model]).kind === 'ready' ? tier : null;
 }
 
+/**
+ * Why a tier model, asked for by name, is not run here: this computer cannot
+ * hold it, as the all-tiers run says. Null for a model that is no tier's, and
+ * for a tier this computer can hold.
+ */
+export function tierTooBig(model: string, hardware: Pick<FitHardware, 'vramGb' | 'unifiedMemory'>): string | null {
+  const tier = RIG_TIERS.find((entry) => entry.model === model);
+  if (!tier) return null;
+  const availability = tierAvailability(tier, { vramGb: hardware.vramGb, isUnifiedMemory: hardware.unifiedMemory }, [model]);
+  return availability.kind === 'too-big' ? tooBigText(availability) : null;
+}
+
 export async function measureModel(
   model: string,
   { installed, hardware, estimateTps, run }: {
@@ -491,6 +503,9 @@ export async function measureModel(
   },
 ): Promise<ModelReport> {
   const base = { model, estimateTps, tier: tierFor(model, hardware) };
+  // Before "not installed", as the all-tiers run does: no download command for a model this computer cannot hold.
+  const tooBig = tierTooBig(model, hardware);
+  if (tooBig) return { ...base, status: 'too-big', message: tooBig };
   if (!installed.includes(model)) return { ...base, status: 'missing', command: pullCommand(model) };
   if (base.tier) {
     const outcome = assembleTierResult(base.tier, await run(rigRunRequest(base.tier, `fit-${base.tier.id}`)), new Date().toISOString(), Boolean(hardware.unifiedMemory));

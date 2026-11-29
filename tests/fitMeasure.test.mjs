@@ -188,7 +188,9 @@ test('one model: its real speed beside the estimate, with points only when it is
 
   const missing = await measureModel('phi4:14b', { installed: [], hardware, estimateTps: 30, run: async () => { throw new Error('never run'); } });
   assert.deepEqual([missing.status, missing.command], ['missing', 'ollama pull phi4:14b']);
-  assert.equal(tierFor('qwen3:30b-a3b', hardware), null, 'too big for 12 GB: measured as a plain model, no points');
+  assert.equal(tierFor('qwen3:30b-a3b', hardware), null, 'too big for 12 GB: no points');
+  const tooBig = await measureModel('qwen3:30b-a3b', { installed: ['qwen3:30b-a3b'], hardware, estimateTps: 20, run: async () => { throw new Error('never run'); } });
+  assert.deepEqual([tooBig.status, tooBig.message], ['too-big', 'Not run: needs 24 GB of graphics memory, and this computer has 12 GB.'], 'refused, not measured as a plain model');
 });
 
 /** A command runner that answers nvidia-smi and the process list from fixed text. */
