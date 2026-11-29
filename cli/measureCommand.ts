@@ -14,7 +14,7 @@ import security from '../electron/security.cjs';
 import { catalogFor, rankModels, type FitHardware, type InstalledModel } from './fitCheck.ts';
 import {
   CLOUD_TAG, UNLOAD_SETTLE_MS, checkCard, cloudMessage, fitLine, formatIntro, formatModelDone, formatModelIntro, formatModelReport, formatProgress,
-  formatReport, formatTierDone, isCloudModel, measureModel, measureTiers, planTiers, runRequest, toMeasureJson, toModelJson,
+  formatReport, formatTierDone, isCloudModel, measureModel, measureTiers, planTiers, runRequest, tierTooBig, toMeasureJson, toModelJson,
   type CardNote, type CommandRunner, type MeasureDeps,
 } from './measure.ts';
 
@@ -212,8 +212,9 @@ export async function runMeasureCommand({ model, json }: { model: string | undef
       const target = { label: name, model: name };
       const entry = ranked.find((candidate) => candidate.row.name === name || candidate.row.aliases?.includes(name));
       const estimateTps = entry?.grade.tokensPerSecond ?? null;
-      // Not installed: nothing to time, so no intro; the report says how to get it.
-      if (names.includes(name)) {
+      // Not installed, or a tier this computer cannot hold: nothing to time, so no
+      // intro and no card read; the report says how to get it, or why it is not run.
+      if (names.includes(name) && !tierTooBig(name, hardware)) {
         card.before = await readCard();
         say(formatModelIntro(name, hardware, { estimateTps, sizeGb: entry?.row.sizeGb ?? null }, { show, columns, before: card.before }));
       }
@@ -249,7 +250,8 @@ export async function runMeasureCommand({ model, json }: { model: string | undef
     if (!json) say('');
     out.write(`${json ? JSON.stringify(toMeasureJson(report, hardware, env.version), null, 2) : formatReport(report, { show, columns, header, sharedMemory: hardware.unifiedMemory })}\n`);
     if (report.stopped || interrupt.signal.aborted) return 130;
-    return report.busy || report.lines.some((line) => line.status === 'failed') ? 1 : 0;
+    // Nothing measured is a failure, as it is for one model: every tier "did not fit" or "not installed" printed "No RigScore" and exited 0.
+    return report.busy || report.lines.some((line) => line.status === 'failed') || !report.lines.some((line) => line.status === 'measured') ? 1 : 0;
   } finally {
     interrupt.off();
   }

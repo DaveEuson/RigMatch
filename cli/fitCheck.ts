@@ -13,6 +13,7 @@
  * (mergeModelRows), so the two agree about the models you have.
  */
 
+import { isIP } from 'node:net';
 import snapshot from '../electron/ollamaCapabilities.json' with { type: 'json' };
 import ollamaCatalog from '../electron/ollamaCatalog.cjs';
 import { gradeModel, mixtureSpillFit, pullCommand, unifiedMemoryFit, type FitGrade, type GradeRow } from '../src/lib/modelGrade.ts';
@@ -61,23 +62,41 @@ export const isCloudModel = (model: { name: string; remote?: boolean }) => Boole
  * https://example.com/ollama works. "0.0.0.0" means this machine.
  */
 export function ollamaUrl(raw = process.env.OLLAMA_HOST): string {
-  const value = raw?.trim() || '127.0.0.1:11434';
+  // Ollama's client trims the quotes a shell leaves around the value, and
+  // `set OLLAMA_HOST="127.0.0.1:11434"` in Windows cmd keeps them.
+  const value = raw?.trim().replace(/^["']+|["']+$/g, '').trim() || '127.0.0.1:11434';
+  const notAnAddress = (why: string) => new Error(`OLLAMA_HOST is "${value}", which is not an address: ${why}`);
   const scheme = value.match(/^(https?):\/\//i)?.[1].toLowerCase();
   const rest = scheme ? value.slice(scheme.length + 3) : value;
   const slash = rest.indexOf('/');
   const hostPort = slash < 0 ? rest : rest.slice(0, slash);
   const path = slash < 0 ? '' : rest.slice(slash).replace(/\/+$/, '');
-  const withPort = hostPort.match(/^(\[[^\]]+\]|[^:]*):(\d+)$/);
-  const host = withPort ? withPort[1] : hostPort;
+  // "::1" with no brackets and no port: Ollama's client takes it as the host, on its default port.
+  const bareIpv6 = isIP(hostPort) === 6;
+  const withPort = bareIpv6 ? null : hostPort.match(/^(\[[^\]]+\]|[^:]*):(\d+)$/);
+  const host = bareIpv6 ? `[${hostPort}]` : withPort ? withPort[1] : hostPort;
   const port = withPort ? withPort[2] : scheme === 'https' ? '443' : scheme === 'http' ? '80' : '11434';
   // A server address that means "every interface" (":11434", 0.0.0.0, ::) is this computer to a client.
   const local = !host || ['0.0.0.0', '::', '[::]'].includes(host);
   // A port that is not a number left the colon in the host: "not_a_host:xx"
   // came out as http://not_a_host:xx:11434.
-  if (!local && !withPort && hostPort.includes(':') && !/^\[[^\]]+\]$/.test(hostPort)) {
-    throw new Error(`OLLAMA_HOST is "${value}", which is not an address: the part after the colon should be a port number, as in 127.0.0.1:11434.`);
+  if (!local && !withPort && !bareIpv6 && hostPort.includes(':') && !/^\[[^\]]+\]$/.test(hostPort)) {
+    throw notAnAddress('the part after the colon should be a port number, as in 127.0.0.1:11434.');
   }
-  return `${scheme ?? 'http'}://${local ? '127.0.0.1' : host}:${port}${path}`;
+  // Port 0 and 99999 are digits, but no server listens on them: said here, not as "did not answer".
+  if (Number(port) < 1 || Number(port) > 65535) throw notAnAddress('a port is a number from 1 to 65535, as in 127.0.0.1:11434.');
+  // Only a space is refused here. "evil@localhost" and "127.0.0.1#@evil.com" are left to the
+  // URL parser, which reads where they point, and assertLocalOllama then judges that.
+  if (!local && (host.startsWith('[') ? isIP(host.slice(1, -1)) !== 6 : /\s/.test(host))) {
+    throw notAnAddress(host.startsWith('[') ? 'what is in the brackets is not an IPv6 address.' : 'it has a space in it.');
+  }
+  const url = `${scheme ?? 'http'}://${local ? '127.0.0.1' : host}:${port}${path}`;
+  try {
+    new URL(url);
+  } catch {
+    throw notAnAddress('it cannot be read as a web address.');
+  }
+  return url;
 }
 
 /** More memory than any graphics card or Mac has: a typo, not a computer. */
@@ -88,11 +107,28 @@ const VRAM_FLAG_MAX_GB = 1024;
  * card without a word, and 99999 was taken as a card.
  */
 export function parseVramFlag(vramFlag: string): number {
-  const vramGb = vramFlag.trim() === '' ? Number.NaN : Number(vramFlag);
+  // Digits and one point only: Number() read 0x10 as 16 and 1e2 as 100.
+  const vramGb = /^(?:\d+\.?\d*|\.\d+)$/.test(vramFlag.trim()) ? Number(vramFlag) : Number.NaN;
   if (!Number.isFinite(vramGb) || vramGb < 0 || vramGb > VRAM_FLAG_MAX_GB) {
     throw new Error(`--vram takes a number of GB from 0 to ${VRAM_FLAG_MAX_GB}, such as --vram 12, not "${vramFlag}".`);
   }
   return vramGb;
+}
+
+/**
+ * `--vram -1` reads as "--vram with no value, then an option called -1" to
+ * Node's parser, which says the argument is ambiguous. Joined as --vram=-1 it
+ * reaches parseVramFlag, which says what a size is.
+ */
+export function joinNegativeVram(args: readonly string[]): string[] {
+  const joined: string[] = [];
+  for (let at = 0; at < args.length; at += 1) {
+    if (args[at] === '--vram' && /^-[\d.]/.test(args[at + 1] ?? '')) {
+      joined.push(`--vram=${args[at + 1]}`);
+      at += 1;
+    } else joined.push(args[at]);
+  }
+  return joined;
 }
 
 /**
@@ -105,8 +141,11 @@ export function parseVramFlag(vramFlag: string): number {
 export function flaggedHardware(vramGb: number, detected: FitHardware | null, common: Pick<FitHardware, 'platform' | 'arch'>, ramGb: number): FitHardware {
   if (vramGb === 0) return { ...common, gpu: 'No graphics card', vramGb: 0, unifiedMemory: false, ramGb, source: 'flag', noGpu: true };
   if (detected?.unifiedMemory) return { ...detected, vramGb, ramGb: vramGb, source: 'flag', driverProblem: null };
-  return { ...common, gpu: `A ${vramGb} GB graphics card`, vramGb, unifiedMemory: false, ramGb, source: 'flag' };
+  return { ...common, gpu: `${anOrA(vramGb)} ${vramGb} GB graphics card`, vramGb, unifiedMemory: false, ramGb, source: 'flag' };
 }
+
+/** "An 8 GB", "An 11 GB", "An 18 GB", "An 80 GB", but "A 12 GB": the number is read aloud. */
+const anOrA = (gb: number) => (/^(8|11$|11\.|18$|18\.)/.test(String(gb)) ? 'An' : 'A');
 
 /** A catalog size, with the other names Ollama lists it under. */
 export type CatalogRow = GradeRow & { aliases?: string[] };

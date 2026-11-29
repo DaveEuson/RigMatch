@@ -76,7 +76,12 @@ export async function runEnduranceCommand({ model, json }: { model: string; json
     // So the card is read before and after, named in the result, and a busy one
     // is said before the check starts. It warns and goes on, as the app does.
     const card: { before: CardNote | null; after: CardNote | null } = { before: null, after: null };
-    const readCard = () => checkCard(env.run, { platform: env.platform, unifiedMemory: hardware.unifiedMemory, samples: env.cardSamples, gapMs: env.cardGapMs });
+    // The same adapter --measure reads: without the GPU's name, a Windows PC with
+    // several non-NVIDIA cards was read from the wrong one.
+    const readCard = () => checkCard(env.run, {
+      platform: env.platform, arch: hardware.arch, gpuName: hardware.gpu, sysfsRoot: env.sysfsRoot,
+      unifiedMemory: hardware.unifiedMemory, samples: env.cardSamples, gapMs: env.cardGapMs,
+    });
 
     // In a terminal the report follows the intro on screen; piped, the intro
     // went to stderr, so the report carries the title and the card itself.
