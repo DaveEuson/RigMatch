@@ -37,8 +37,14 @@ function createSecretStore({ file, safeStorage }) {
   const writeAll = (values) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const temp = `${file}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify(values), { mode: 0o600 });
-    fs.renameSync(temp, file);
+    try {
+      fs.writeFileSync(temp, JSON.stringify(values), { mode: 0o600 });
+      fs.renameSync(temp, file);
+    } catch (error) {
+      // A half-made temp file holds the encrypted key and would sit there.
+      try { fs.rmSync(temp, { force: true }); } catch { /* ignore */ }
+      throw error;
+    }
   };
   const available = () => {
     try { return Boolean(safeStorage?.isEncryptionAvailable()); } catch { return false; }
@@ -61,11 +67,13 @@ function createSecretStore({ file, safeStorage }) {
         return { available: true, value: '' };
       }
     },
-    /** Stores the value, or removes it when it is empty. */
+    /** Stores the value, or removes it when it is empty. Throws on a value it cannot keep. */
     write(name, value) {
       checkName(name);
+      if (typeof value !== 'string') throw new Error('A secret is text.');
+      const text = value.trim();
+      if (text.length > MAX_SECRET_LENGTH) throw new Error(`A secret is at most ${MAX_SECRET_LENGTH} characters.`);
       if (!available()) return { available: false };
-      const text = typeof value === 'string' ? value.trim().slice(0, MAX_SECRET_LENGTH) : '';
       const values = readAll();
       if (text) values[name] = safeStorage.encryptString(text).toString('base64');
       else delete values[name];
@@ -75,4 +83,22 @@ function createSecretStore({ file, safeStorage }) {
   };
 }
 
-module.exports = { SECRET_NAMES, createSecretStore };
+/**
+ * What the IPC handlers answer. A call that fails (the file cannot be replaced,
+ * the Keychain refuses) is `error: true` with `available: true`, which is not
+ * the same as "this computer has no encryption": the page keeps the key it was
+ * given in the second case and must not mistake the first for it, or the key
+ * just typed is lost on the next launch.
+ */
+function createSecretHandlers(store) {
+  return {
+    get(name) {
+      try { return store.read(name); } catch { return { available: true, value: '', error: true }; }
+    },
+    set(name, value) {
+      try { return store.write(name, value); } catch { return { available: true, error: true }; }
+    },
+  };
+}
+
+module.exports = { SECRET_NAMES, createSecretStore, createSecretHandlers };
