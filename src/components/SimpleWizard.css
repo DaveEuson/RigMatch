@@ -323,7 +323,9 @@
   transition: background var(--t-fast), border-color var(--t-fast);
 }
 .sw-card-btn:not(:disabled):hover { background: var(--panel-hover); }
-.sw-card-btn.picked { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+/* Picked is already said by the pink number on the portrait and by the label,
+   so five of these in a row stay quiet instead of five more pink outlines. */
+.sw-card-btn.picked { background: var(--panel-hover); }
 .sw-card-btn:disabled { cursor: not-allowed; opacity: 0.5; }
 .sw-show-more { align-self: center; }
 

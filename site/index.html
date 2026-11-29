@@ -48,7 +48,7 @@
       .stage-cast span { font-size: 14px; color: var(--muted); }
       .stage-cast .done { opacity: 0.85; }
       .stage-cast .done span { color: var(--green); }
-      .stage-cast .on img { box-shadow: 0 0 0 2px var(--pink), 0 0 24px rgba(227, 113, 133, 0.45); }
+      .stage-cast .on img { box-shadow: 0 0 0 2px var(--pink); }
       .stage-cast .on span { color: var(--text-strong); }
       .stage-cast .next { opacity: 0.7; }
       .progress { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 10px; background: #120f1b; font-size: 14px; }
@@ -68,7 +68,7 @@
 
       /* A real result. */
       .top-match { display: flex; flex-wrap: wrap; align-items: center; gap: 28px; padding: 28px; border: 1px solid rgba(239, 188, 90, 0.45); border-radius: 16px; background: linear-gradient(90deg, rgba(28, 20, 38, 0.55), rgba(28, 20, 38, 0.94) 55%), url('./assets/set-speed-date.webp') center / cover; }
-      .top-match img { width: 160px; height: 160px; border-radius: 18px; box-shadow: 0 0 0 3px var(--gold), 0 0 40px rgba(239, 188, 90, 0.45); }
+      .top-match img { width: 160px; height: 160px; border-radius: 18px; box-shadow: 0 0 0 3px var(--gold); }
       .top-match > div { display: flex; flex: 1; flex-direction: column; gap: 6px; min-width: 260px; }
       .top-match .top-match-name { margin: 0; color: var(--text-strong); font: 400 clamp(36px, 4.4vw, 54px) / 1 var(--display); }
       .top-match-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
@@ -157,7 +157,7 @@
       <div class="wrap hero">
         <div class="hero-copy">
           <div class="host"><img src="./assets/host.webp" alt="" />The dating show where your PC meets its perfect AI</div>
-          <h1>Find the AI your computer was made for.</h1>
+          <h1>Find the AI your computer was made for</h1>
           <p>Local models take the stage on your own PC. They answer the same questions and are timed on your hardware. One of them walks away as your Top Match, with a score measured on your machine, not taken from a leaderboard.</p>
           <div class="hero-actions">
             <a class="btn btn-gold btn-lg" href="https://github.com/DaveEuson/RigMatch/releases/latest"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3.5v10" style="stroke:var(--accent)"></path><path d="M7.5 9.5 12 14l4.5-4.5" style="stroke:var(--accent)"></path><path d="M3.5 15v2.5a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3V15"></path></svg>Download for Windows</a>
@@ -181,7 +181,7 @@
       </div>
 
       <section id="how" class="wrap">
-        <h2>Picking a local model shouldn’t take a degree in graphics memory.</h2>
+        <h2>Picking a local model shouldn’t take a degree in graphics memory</h2>
         <ol class="steps">
           <li><span class="step-mark"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="6.5" width="19" height="13" rx="4"></rect><rect x="5.5" y="9.5" width="10" height="7" rx="2"></rect><circle cx="18.5" cy="11" r="1.1" style="fill:var(--accent)" stroke="none"></circle><circle cx="18.5" cy="15" r="1.1" style="fill:var(--accent)" stroke="none"></circle><path d="M8.5 6.5 6 3M15.5 6.5 18 3"></path></svg></span><h3>It reads your PC</h3><p>Graphics card, memory and disk, in one click. Only models that fit get to audition.</p></li>
           <li><span class="step-mark"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7.5" height="7.5" rx="2.5"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.5" style="fill:var(--accent);stroke:var(--accent)"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.5"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.5"></rect></svg></span><h3>You pick the contestants</h3><p>Say what you want: chat, writing, code, pictures. Pick up to five.</p></li>
@@ -220,7 +220,7 @@
           <li><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7.5" height="7.5" rx="2.5"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.5" style="fill:var(--accent);stroke:var(--accent)"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.5"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.5"></rect></svg><div><b>Code</b><span>Code questions, and an App Builder that makes something you can open.</span></div></li>
           <li><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3v4M15 3v4"></path><path d="M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0Z"></path><path d="M12 16v2.5a2.5 2.5 0 0 0 2.5 2.5H17"></path><path d="M11 10.5l1.6-2v2.6L14 9" style="stroke:var(--accent)"></path></svg><div><b>Tools and agents</b><span>Six working tools: it checks the model calls the right one with the right details.</span></div></li>
           <li><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="16" rx="4"></rect><circle cx="16" cy="9" r="2" style="fill:var(--accent)" stroke="none"></circle><path d="M3 17.5l5.5-5.5 4 4 2.5-2.5 6 5"></path></svg><div><b>Pictures</b><span>Image models in ComfyUI, the same prompt side by side.</span></div></li>
-          <li><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 3c.6 3.9 2.6 5.9 6.5 6.5-3.9.6-5.9 2.6-6.5 6.5-.6-3.9-2.6-5.9-6.5-6.5C7.4 8.9 9.4 6.9 10 3Z" style="fill:var(--accent);stroke:var(--accent)"></path><path d="M18 14.5c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3Z"></path></svg><div><b>Video, sound and music</b><span>Clips from ComfyUI’s video and audio models, with your eye and ear as the judge.</span></div></li>
+          <li><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="16" rx="4"></rect><path d="M10 9l5 3-5 3z" style="fill:var(--accent);stroke:var(--accent)"></path></svg><div><b>Video, sound and music</b><span>Clips from ComfyUI’s video and audio models, with your eye and ear as the judge.</span></div></li>
           <li><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3.5h12a1 1 0 0 1 1 1v16l-7-4-7 4v-16a1 1 0 0 1 1-1Z"></path><path d="M12 13c-2.4-1.6-3.2-3-3.2-4.2 0-1 .8-1.8 1.7-1.8.7 0 1.2.3 1.5.9.3-.6.8-.9 1.5-.9.9 0 1.7.8 1.7 1.8 0 1.2-.8 2.6-3.2 4.2Z" style="fill:var(--accent)" stroke="none"></path></svg><div><b>Listening and reading pictures</b><span>Speech to text and questions about a picture, each with an answer to check against.</span></div></li>
         </ul>
       </section>
@@ -311,7 +311,7 @@ Tonight's Top Match: mimo-v2.6:9b (A, ~49 tok/s). Say hi: ollama run mimo-v2.6:9
 
       <section id="download" class="wrap download">
         <div class="apps"><img src="./icons/rigmatch-256.svg" alt="RigMatch icon" /><img src="./icons/rigmatch-chat-256.svg" alt="RigMatch Chat icon" /></div>
-        <h2>Meet your PC’s perfect match.</h2>
+        <h2>Meet your PC’s perfect match</h2>
         <p>RigMatch and RigMatch Chat, free, with every feature. They’re donationware: if they help, you can <a href="https://buymeacoffee.com/daveeuson">buy me a coffee</a>, and nothing is locked if you don’t. You’ll also need Ollama; RigMatch walks you through setting it up. The code is public so you can check what the apps do, but it’s source-available, not open source.</p>
         <div class="hero-actions">
           <a class="btn btn-gold btn-lg" href="https://github.com/DaveEuson/RigMatch/releases/latest"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3.5v10" style="stroke:var(--accent)"></path><path d="M7.5 9.5 12 14l4.5-4.5" style="stroke:var(--accent)"></path><path d="M3.5 15v2.5a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3V15"></path></svg>Windows</a>

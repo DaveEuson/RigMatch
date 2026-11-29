@@ -25,7 +25,7 @@ test('the host keeps to the script: short lines, numbers filled in, never left a
       assert.ok(words < 30, `${situation}: "${line}" runs ${words} words`);
     }
   }
-  assert.equal(hostLine('setupDone', { vram: 12 }), "Lovely! 12 GB of graphics memory. That's room for some very charming contestants.");
+  assert.equal(hostLine('setupDone', { vram: 12 }), "12 GB of graphics memory. That's room for some very charming contestants.");
   // The variants rotate by turn.
   assert.notEqual(hostLine('pick', {}, 0), hostLine('pick', {}, 1));
   assert.equal(hostLine('pick', {}, 3), hostLine('pick', {}, 0));

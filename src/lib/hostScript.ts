@@ -28,7 +28,7 @@ export const HOST_LINES = {
     "Counting graphics memory. This is the only maths on tonight's show, I promise.",
   ],
   setupDone: [
-    "Lovely! {vram} GB of graphics memory. That's room for some very charming contestants.",
+    "{vram} GB of graphics memory. That's room for some very charming contestants.",
     "We're set. {vram} GB to play with, and Ollama is waiting in the wings.",
     "Your computer passed the audition. Let's meet tonight's hopefuls.",
   ],
@@ -39,7 +39,7 @@ export const HOST_LINES = {
   ],
   pickFull: [
     'Five is a full house. Send one home to make room.',
-    "That's a full stage! To bring someone new on, someone has to take a bow.",
+    "That's a full stage. To bring someone new on, someone has to take a bow.",
   ],
   download: [
     'Getting the contestants ready backstage. Hair, make-up, {gb} GB of luggage.',
