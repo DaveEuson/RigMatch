@@ -84,6 +84,56 @@ test('a model with no id falls back to name:tag', () => {
   assert.ok(a && b, 'neither is empty');
 });
 
+// "New" means newly released. 0.11.3 began listing every size of a family the
+// scan did not open, and the first launch after the update flagged 23 old
+// families (qwen3-next, olmo-3, cogito-2.1, ...) as new: each had been one
+// "latest" row, and its sizes were ids the state had never seen.
+
+test('a new size of a family already known is not a new model', () => {
+  const first = reconcileModelNews([model('qwen3-next'), model('llama3', '8b')], getEmptyModelNewsState());
+  const later = reconcileModelNews(
+    [model('qwen3-next', '80b'), model('qwen3-next', '80b-a3b-thinking'), model('llama3', '8b')],
+    first.state,
+  );
+
+  assert.deepEqual(later.state.latestNewModelIds, [], 'the family was in the library before');
+  assert.ok(later.state.knownModelIds.includes('qwen3-next:80b'), 'the new sizes are still remembered');
+  assert.ok(later.state.firstSeenById['qwen3-next:80b'], 'and still listed with a first-seen time');
+});
+
+test('a family new to the library is flagged at every size it arrives with', () => {
+  const first = reconcileModelNews([model('llama3', '8b')], getEmptyModelNewsState());
+  const catalog = [model('llama3', '8b'), model('newfam', '4b'), model('newfam', '30b'), model('llama3', '70b')];
+  const later = reconcileModelNews(catalog, first.state);
+
+  assert.deepEqual(later.state.latestNewModelIds, ['newfam:4b', 'newfam:30b'], 'llama3:70b is a size, not a release');
+  assert.equal(countModelNews(catalog, later.state.latestNewModelIds), 1, 'one family, counted once');
+});
+
+test('families compare without regard to case, and an id with no tag is its own family', () => {
+  const first = reconcileModelNews([{ id: 'Gemma4:latest', name: 'Gemma4', tag: 'latest' }, { id: 'flux2', name: 'flux2', tag: '' }], getEmptyModelNewsState());
+  const later = reconcileModelNews(
+    [{ id: 'gemma4:e4b', name: 'gemma4', tag: 'e4b' }, { id: 'flux2', name: 'flux2', tag: '' }, { id: 'flux3', name: 'flux3', tag: '' }],
+    first.state,
+  );
+
+  assert.deepEqual(later.state.latestNewModelIds, ['flux3']);
+});
+
+test('the flags a 0.11.3 scan left behind clear on the next scan', () => {
+  // The state on the PC that found this: the old sizes known, the flags set.
+  const stuck = {
+    knownModelIds: ['llama3:8b', 'olmo-3:32b', 'olmo-3:latest'],
+    firstSeenById: { 'llama3:8b': '2026-10-01T09:00:00.000Z', 'olmo-3:latest': '2026-10-01T09:00:00.000Z', 'olmo-3:32b': '2026-11-28T21:42:00.000Z' },
+    latestNewModelIds: ['olmo-3:32b'],
+    lastCheckedAt: '2026-11-28T21:42:00.000Z',
+    lastNotifiedAt: null,
+  };
+  const next = reconcileModelNews([model('olmo-3', '32b'), model('llama3', '8b')], stuck);
+
+  assert.deepEqual(next.state.latestNewModelIds, []);
+});
+
 // Paging. On 2026-10-23 one scan brought 20 new tags, and the list had no
 // pages: one family (phonon:de, phonon:en, phonon:40m-es, ...) filled the
 // screen a row per tag.

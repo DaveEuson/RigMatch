@@ -56,9 +56,23 @@ export function saveModelNewsState(state: ModelNewsState) {
   writeLocalJson(MODEL_NEWS_STORAGE_KEY, state);
 }
 
+/** "qwen3-next:80b" is the family "qwen3-next"; an id with no tag is its own family. */
+function familyOfModelId(id: string) {
+  const colon = id.lastIndexOf(':');
+  return (colon > 0 ? id.slice(0, colon) : id).toLowerCase();
+}
+
+/**
+ * "New" means newly released: a family that was not in the library at the last
+ * scan. A new size of a family already known is not, and neither is a family
+ * the list used to show as one "latest" row and now shows by size. 0.11.3 listed
+ * every size of the families the scan did not open, and flagged 23 families
+ * released months ago as new on the first launch after the update.
+ */
 export function reconcileModelNews(models: CatalogModel[], current: ModelNewsState) {
   const now = new Date().toISOString();
   const previousIds = new Set(current.knownModelIds);
+  const knownFamilies = new Set(current.knownModelIds.map(familyOfModelId));
   const isBootstrap = previousIds.size === 0 && Object.keys(current.firstSeenById).length === 0;
   const modelIds = models.map(getModelNewsId).filter(Boolean);
   const nextFirstSeenById = { ...current.firstSeenById };
@@ -66,7 +80,7 @@ export function reconcileModelNews(models: CatalogModel[], current: ModelNewsSta
 
   modelIds.forEach((id) => {
     if (!previousIds.has(id)) {
-      if (!isBootstrap) newModelIds.push(id);
+      if (!isBootstrap && !knownFamilies.has(familyOfModelId(id))) newModelIds.push(id);
       nextFirstSeenById[id] = nextFirstSeenById[id] ?? now;
     } else {
       nextFirstSeenById[id] = nextFirstSeenById[id] ?? current.lastCheckedAt ?? now;
