@@ -117,7 +117,8 @@ test('--vram -1 is joined for the parser, and nothing else is changed', () => {
 test('a malformed OLLAMA_HOST does not stop a command that never calls Ollama', async () => {
   const lmstudio = await runCli(['--provider', 'lmstudio', '--vram', '12'], { OLLAMA_HOST: 'not_a_host:xx' });
   assert.equal(lmstudio.code, 0, lmstudio.stderr);
-  assert.match(lmstudio.stdout, /A 12 GB graphics card/);
+  // A Mac or a Jetson is described as shared memory, anything else as a graphics card.
+  assert.match(lmstudio.stdout, /A 12 GB graphics card|12 GB shared memory/);
   const ollama = await runCli(['--vram', '12'], { OLLAMA_HOST: 'not_a_host:xx' });
   assert.equal(ollama.code, 1, 'Ollama is called, so the address matters');
   assert.match(ollama.stderr, /OLLAMA_HOST is "not_a_host:xx", which is not an address/);
