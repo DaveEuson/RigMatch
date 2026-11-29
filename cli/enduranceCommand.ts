@@ -90,6 +90,7 @@ export async function runEnduranceCommand({ model, json }: { model: string; json
       installed: names,
       estimateTps,
       baseline: baselineOf(card.before),
+      sharedMemory: hardware.unifiedMemory,
       run: (request) => runEnduranceRequest(deps, request, (phase) => progress(formatEnduranceProgress(name, phase))),
     });
     if (measured.status === 'measured') card.after = await readCard();

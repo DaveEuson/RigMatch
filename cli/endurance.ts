@@ -102,17 +102,19 @@ export const baselineOf = (note: CardNote | null | undefined): EnduranceBaseline
 
 export async function measureEndurance(
   model: string,
-  { installed, estimateTps, baseline, run, now = () => new Date().toISOString() }: {
+  { installed, estimateTps, baseline, run, now = () => new Date().toISOString(), sharedMemory = false }: {
     installed: readonly string[];
     estimateTps: number | null;
     baseline: EnduranceBaseline | null;
+    /** A Mac or a Jetson: its messages say GPU, not graphics card. */
+    sharedMemory?: boolean;
     run: (request: EnduranceRunRequest) => Promise<EnduranceRunReply>;
     now?: () => string;
   },
 ): Promise<EnduranceReport> {
   const base = { model, estimateTps };
   if (!installed.includes(model)) return { ...base, status: 'missing', command: pullCommand(model) };
-  const outcome = assembleEnduranceResult(model, await run(enduranceRequest(model, 'fit-endurance')), baseline, now());
+  const outcome = assembleEnduranceResult(model, await run(enduranceRequest(model, 'fit-endurance')), baseline, now(), sharedMemory);
   if (outcome.kind === 'measured') return { ...base, status: 'measured', result: outcome.result };
   return { ...base, status: outcome.kind === 'not-installed' ? 'failed' : outcome.kind, message: scrubPaths(outcome.message) };
 }
@@ -209,7 +211,7 @@ export function formatEnduranceReport(report: EnduranceReport, { show = false, c
     `${verdict.headline}.`,
     verdict.detail,
     ...verdict.notes,
-    describeBaseline(result.baseline),
+    describeBaseline(result.baseline, sharedMemory),
     ...afterNote(report.card?.after, sharedMemory),
     `Writing is how fast the answer comes out; reading is how fast the prompt goes in. Loading is timed on its own and left out of both speeds. The passkey is hidden 55% of the way into the prompt.`,
     `A size is flagged when writing falls under ${Math.round(ENDURANCE_SPEED_KEPT_MIN * 100)}% of the ${contextLabel(ENDURANCE_STAGES[0].numCtx)} speed, less than ${Math.round(ENDURANCE_ON_CARD_MIN * 100)}% of the model sits on the ${gpuWord(sharedMemory)}, or the passkey is lost. Those cut-offs were set on three models on one card (an RTX 4070 12 GB), so treat the verdict as a guide.`,

@@ -8,11 +8,14 @@ import {
   describeBaseline,
   describeEnduranceTime,
   estimateEnduranceSeconds,
+  spillsTooMuch,
+  writesTooSlow,
   type EnduranceProgress,
   type EnduranceStage,
 } from '../lib/contextEndurance';
 import { formatDateTime, formatGb, formatThroughputValue } from '../lib/format';
 import { formatLocale } from '../lib/formatLocale';
+import { gpuWord } from '../lib/machineWords';
 import { isEmbeddingModel } from '../lib/modelCatalog';
 import { rigScoreSession as session, useRigScoreSession } from '../lib/rigScoreLive';
 import type { OllamaModel } from '../types';
@@ -43,7 +46,7 @@ function Bar({ share, flagged }: { share: number; flagged: boolean }) {
   );
 }
 
-function StageRow({ stage, base }: { stage: EnduranceStage; base: EnduranceStage }) {
+function StageRow({ stage, base, sharedMemory }: { stage: EnduranceStage; base: EnduranceStage; sharedMemory: boolean }) {
   const ctx = contextLabel(stage.numCtx);
   const lead = (
     <td data-label="Size">
@@ -60,6 +63,8 @@ function StageRow({ stage, base }: { stage: EnduranceStage; base: EnduranceStage
     );
   }
   const kept = base.writingTps && stage.writingTps && stage !== base ? stage.writingTps / base.writingTps : null;
+  // A size the verdict leaves out is not the model's: nothing on its row is flagged, and a passkey lost in a cut prompt is not a loss.
+  const counts = stage.sizeOk;
   return (
     <tr>
       {lead}
@@ -70,18 +75,18 @@ function StageRow({ stage, base }: { stage: EnduranceStage; base: EnduranceStage
       </td>
       <td data-label="Writing">
         <span className="figure">{tpsText(stage.writingTps)}</span>
-        {stage.writingTps !== null && base.writingTps ? <Bar share={stage.writingTps / base.writingTps} flagged={kept !== null && kept < ENDURANCE_SPEED_KEPT_MIN} /> : null}
+        {stage.writingTps !== null && base.writingTps ? <Bar share={stage.writingTps / base.writingTps} flagged={counts && kept !== null && writesTooSlow(kept)} /> : null}
         <small>{[stage.feels, kept !== null ? `${Math.round(kept * 100)}% of its ${contextLabel(base.numCtx)} speed` : null].filter(Boolean).join(' · ')}</small>
       </td>
-      <td data-label="On the graphics card">
+      <td data-label={`On the ${gpuWord(sharedMemory)}`}>
         {stage.gpuShare === null ? <span className="rigscore-dim">--</span> : (
           <>
             <span className="figure">{Math.round(stage.gpuShare * 100)}%</span>
-            <Bar share={stage.gpuShare} flagged={stage.gpuShare < ENDURANCE_ON_CARD_MIN} />
+            <Bar share={stage.gpuShare} flagged={counts && spillsTooMuch(stage.gpuShare)} />
           </>
         )}
       </td>
-      <td data-label="Passkey"><span className="figure">{stage.passkeyKept ? 'Kept' : 'Lost'}</span></td>
+      <td data-label="Passkey"><span className="figure">{!counts ? '--' : stage.passkeyKept ? 'Kept' : 'Lost'}</span></td>
       <td data-label="Loads in"><span className="figure">{stage.loadSeconds > 0 ? `${stage.loadSeconds.toFixed(1)} s` : '--'}</span></td>
     </tr>
   );
@@ -94,13 +99,16 @@ function StageRow({ stage, base }: { stage: EnduranceStage; base: EnduranceStage
  * (lib/rigScoreSession.ts), so a check goes on when someone looks at another
  * screen, and the card counts as busy while it runs.
  */
-export function ContextEndurance({ models, ready, busy }: {
+export function ContextEndurance({ models, ready, busy, sharedMemory = false }: {
   models: OllamaModel[];
   /** Ollama answers. */
   ready: boolean;
   /** A show or test is running: the graphics card is taken. */
   busy: boolean;
+  /** This computer shares one pool of memory (a Mac, a Jetson), so it has a GPU, not a graphics card. */
+  sharedMemory?: boolean;
 }) {
+  const gpu = gpuWord(sharedMemory);
   const state = useRigScoreSession();
   // An embedding model writes no text, so Ollama refuses the check's prompts.
   const local = models.filter((entry) => entry.provider !== 'lm-studio' && !CLOUD_TAG.test(entry.name) && !isEmbeddingModel(entry.name));
@@ -148,8 +156,8 @@ export function ContextEndurance({ models, ready, busy }: {
         {running && <p><strong>Checking {running.model}.</strong> {progressText(state.enduranceProgress)}</p>}
         {!running && message && <p>{message}</p>}
         {!ready && <p>Ollama is not running, so the check cannot start.</p>}
-        {ready && busy && !running && <p>A test is running. The check waits until it has finished, so the two do not share the graphics card.</p>}
-        <p className="rigscore-dim">Ollama only: LM Studio does not report how much of a model sits on the graphics card.</p>
+        {ready && busy && !running && <p>A test is running. The check waits until it has finished, so the two do not share the {gpu}.</p>}
+        <p className="rigscore-dim">Ollama only: LM Studio does not report how much of a model sits on the {gpu}.</p>
       </div>
 
       {result && base && (
@@ -166,21 +174,21 @@ export function ContextEndurance({ models, ready, busy }: {
                 <th scope="col">Size</th>
                 <th scope="col">Prompt</th>
                 <th scope="col">Writing</th>
-                <th scope="col">On the graphics card</th>
+                <th scope="col">On the {gpu}</th>
                 <th scope="col">Passkey</th>
                 <th scope="col">Loads in</th>
               </tr>
             </thead>
             <tbody>
-              {result.stages.map((stage) => <StageRow key={stage.id} stage={stage} base={base} />)}
+              {result.stages.map((stage) => <StageRow key={stage.id} stage={stage} base={base} sharedMemory={sharedMemory} />)}
             </tbody>
           </table>
 
           <p className="rigscore-footnote">
             {[
-              describeBaseline(result.baseline),
-              `Measured ${formatDateTime(result.completedAt)} on ${result.stamp.gpu ?? 'an unread graphics card'}${result.stamp.ollamaVersion ? `, Ollama ${result.stamp.ollamaVersion}` : ''}.`,
-              `A size is flagged when writing falls under ${Math.round(ENDURANCE_SPEED_KEPT_MIN * 100)}% of its ${contextLabel(base.numCtx)} speed, less than ${Math.round(ENDURANCE_ON_CARD_MIN * 100)}% of the model sits on the graphics card, or the passkey hidden in the prompt is lost.`,
+              describeBaseline(result.baseline, sharedMemory),
+              `Measured ${formatDateTime(result.completedAt)} on ${result.stamp.gpu ?? `an unread ${gpu}`}${result.stamp.ollamaVersion ? `, Ollama ${result.stamp.ollamaVersion}` : ''}.`,
+              `A size is flagged when writing falls under ${Math.round(ENDURANCE_SPEED_KEPT_MIN * 100)}% of its ${contextLabel(base.numCtx)} speed, less than ${Math.round(ENDURANCE_ON_CARD_MIN * 100)}% of the model sits on the ${gpu}, or the passkey hidden in the prompt is lost.`,
               'Those cut-offs were set on three models on one card (an RTX 4070 12 GB), so treat the verdict as a guide.',
               'Loading is timed on its own and left out of the speeds. The result stays on this computer.',
             ].filter(Boolean).join(' ')}

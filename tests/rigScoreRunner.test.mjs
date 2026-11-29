@@ -774,7 +774,7 @@ test('the real watch: on a Mac one jump of the desktop is not a program on the c
   assert.equal(jump.read, 5, 'five readings, where a card with an averaged figure gets two');
   assert.deepEqual(jump.verdict, { disturbed: false, reasons: [] }, 'the first two readings alone were 60% busy');
   const held = await afterTheLast(78, 85, 80, 90, 82);
-  assert.deepEqual(held.verdict.reasons, ['the graphics card was 82% busy between the runs']);
+  assert.deepEqual(held.verdict.reasons, ['the GPU was 82% busy between the runs'], 'a Mac has a GPU, not a graphics card');
 
   // A figure that is already an average is still read twice.
   const { state, run: cardRun } = fakeCard();

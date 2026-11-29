@@ -402,8 +402,8 @@ function describeUnreadable({ platform = '', arch = '', gpuName = '' } = {}) {
   if (platform === 'win32') return "Windows did not report the graphics card's load.";
   if (platform === 'darwin') {
     return arch === 'arm64'
-      ? "macOS did not report the graphics card's load."
-      : "RigMatch cannot read a Mac's graphics card load unless it is Apple Silicon.";
+      ? "macOS did not report the GPU's load."
+      : "RigMatch cannot read a Mac's GPU load unless it is Apple Silicon.";
   }
   return "RigMatch has no way to read this graphics card's load.";
 }
@@ -451,6 +451,7 @@ function assessGpuContention(reading, knownApps = [], options = {}) {
   const unknown = () => ({
     level: 'unknown', reasons: [], apps: [], utilizationPercent: null, vramUsedPercent: null,
     ...(options.reason ? { reason: options.reason } : {}),
+    ...(options.unifiedMemory ? { shared: true } : {}),
   });
   if (!reading || typeof reading !== 'object') return unknown();
 
@@ -466,6 +467,8 @@ function assessGpuContention(reading, knownApps = [], options = {}) {
   const judgesMemory = vramShare !== null && !options.unifiedMemory && !reading.memoryShared;
   if (utilization === null && !judgesMemory) return unknown();
 
+  // A computer with one pool of shared memory has a GPU, not a graphics card.
+  const gpu = options.unifiedMemory ? 'GPU' : 'graphics card';
   const reasons = [];
   let level = 'clear';
   const raise = (next) => {
@@ -476,10 +479,10 @@ function assessGpuContention(reading, knownApps = [], options = {}) {
   if (utilization !== null) {
     if (utilization >= HEAVY_UTILIZATION_PERCENT) {
       raise('heavy');
-      reasons.push(`the graphics card is already ${Math.round(utilization)}% busy`);
+      reasons.push(`the ${gpu} is already ${Math.round(utilization)}% busy`);
     } else if (utilization >= BUSY_UTILIZATION_PERCENT) {
       raise('busy');
-      reasons.push(`the graphics card is ${Math.round(utilization)}% busy`);
+      reasons.push(`the ${gpu} is ${Math.round(utilization)}% busy`);
     }
   }
 
@@ -509,6 +512,7 @@ function assessGpuContention(reading, knownApps = [], options = {}) {
     apps,
     utilizationPercent: utilization,
     vramUsedPercent: vramShare === null ? null : Math.round(vramShare * 100),
+    ...(options.unifiedMemory ? { shared: true } : {}),
   };
 }
 
@@ -545,7 +549,7 @@ function judgeMidRun({ baseline = null, reference = null, current = null, baseli
       const busy = current.utilizationPercent;
       const was = finite(baseline?.utilizationPercent) ? baseline.utilizationPercent : 0;
       if (busy >= HEAVY_UTILIZATION_PERCENT || (busy >= BUSY_UTILIZATION_PERCENT && busy - was >= MIDRUN_UTILIZATION_RISE)) {
-        reasons.push(`the graphics card was ${Math.round(busy)}% busy between the runs`);
+        reasons.push(`the ${unifiedMemory ? 'GPU' : 'graphics card'} was ${Math.round(busy)}% busy between the runs`);
       }
     }
     if (!unifiedMemory && !current.memoryShared && finite(current.vramUsedMb) && finite(reference?.vramUsedMb)) {
@@ -568,13 +572,13 @@ function describeGpuContention(assessment) {
   if (!assessment || assessment.level === 'unknown') {
     // `reason` is why the card could not be read (describeUnreadable), when known.
     const why = assessment?.reason ? ` ${assessment.reason}` : '';
-    return `RigMatch could not check whether other programs are using your graphics card.${why} If something heavy is open, close it for the most accurate scores.`;
+    return `RigMatch could not check whether other programs are using ${assessment?.shared ? 'the GPU' : 'your graphics card'}.${why} If something heavy is open, close it for the most accurate scores.`;
   }
   if (assessment.level === 'clear') return '';
 
   const reasons = assessment.reasons.length
     ? assessment.reasons.join(' and ')
-    : 'your graphics card looks busy';
+    : `${assessment.shared ? 'the GPU' : 'your graphics card'} looks busy`;
   const named = assessment.apps.length
     ? ` ${assessment.apps.join(' and ')} ${assessment.apps.length === 1 ? 'is' : 'are'} running.`
     : '';

@@ -120,9 +120,11 @@ async function readNvidiaOnce(run) {
   return output ? contention.parseNvidiaGpuQuery(output) : null;
 }
 
-async function collect(readOnce, samples, gapMs) {
+async function collect(readOnce, samples, gapMs, signal) {
   const readings = [];
   for (let index = 0; index < samples; index += 1) {
+    // Stop ends a Mac's five slow readings at the next one, not after all five.
+    if (signal?.aborted) break;
     const reading = await readOnce();
     if (reading) readings.push(reading);
     // No pause after the last sample: this gates a button press.
@@ -141,7 +143,7 @@ async function collect(readOnce, samples, gapMs) {
  * Resolves { reading, source, unreadable }: `reading` is null when the card
  * could not be read, and `unreadable` then says why, in a sentence.
  */
-async function sampleGpuLoad(ctx, { samples = 5, gapMs = 220 } = {}) {
+async function sampleGpuLoad(ctx, { samples = 5, gapMs = 220, signal } = {}) {
   const { run, platform = process.platform, arch = process.arch, gpuName = '', sysfsRoot = '/', fallback = null, env = process.env } = ctx;
   const done = (readings) => {
     const reading = contention.medianReading(readings);
@@ -153,7 +155,7 @@ async function sampleGpuLoad(ctx, { samples = 5, gapMs = 220 } = {}) {
   if (first) {
     // The first sample found the tool out and counts; the gap follows it.
     if (samples > 1 && gapMs > 0) await sleep(gapMs);
-    return done([first, ...await collect(readNvidia, samples - 1, gapMs)]);
+    return done([first, ...await collect(readNvidia, samples - 1, gapMs, signal)]);
   }
 
   if (platform === 'win32') {
@@ -162,14 +164,14 @@ async function sampleGpuLoad(ctx, { samples = 5, gapMs = 220 } = {}) {
     const found = output ? done(contention.parseWindowsGpuProbe(output, { gpuName })) : null;
     if (found) return found;
   } else if (platform === 'linux') {
-    const found = done(await collect(async () => readAmdSysfs(sysfsRoot), samples, gapMs));
+    const found = done(await collect(async () => readAmdSysfs(sysfsRoot), samples, gapMs, signal));
     if (found) return found;
   } else if (platform === 'darwin') {
     const readIoreg = async () => {
       const { output } = await safeRun(run, 'ioreg', ['-r', '-d', '1', '-w', '0', '-c', 'AGXAccelerator'], 5000);
       return output ? contention.parseIoregGpuStats(output) : null;
     };
-    const found = done(await collect(readIoreg, samples, gapMs));
+    const found = done(await collect(readIoreg, samples, gapMs, signal));
     if (found) return found;
   }
 
@@ -307,7 +309,8 @@ function createGpuWatch(context, { settleMs = WATCH_SETTLE_MS, samples, gapMs } 
         }
         await pause(settleMs, signal);
         if (signal?.aborted) return null;
-        const [{ reading }, currentApps] = await Promise.all([sampleGpuLoad(ctx, sampling), apps()]);
+        const [{ reading }, currentApps] = await Promise.all([sampleGpuLoad(ctx, { ...sampling, signal }), apps()]);
+        if (signal?.aborted) return null;
         const verdict = contention.judgeMidRun({
           baseline,
           reference,
