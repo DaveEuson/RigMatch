@@ -12,6 +12,8 @@ const {
   parseOllamaFamilySizes,
   rangedOllamaTags,
   catalogSizesInGiB,
+  parseSizeToGb,
+  parseSizeRangeGb,
   ollamaCapabilitiesFor,
   applyCapabilitySnapshot,
 } = require('../electron/ollamaCatalog.cjs');
@@ -259,4 +261,26 @@ test('snapshot: both sizes reach a family the scan did not open, a bundled row, 
       assert.ok(made.every((row) => !('sizeRangeGb' in row)), 'the two-size note never reaches the app');
     }
   }
+});
+
+test('a size in TB is read, a download under 50 MB is not zero, and a range must be the row\'s own', () => {
+  // cogito-2.1:671b is listed as "1.3TB": it had no size, so the app said "Size unknown" instead of "too big".
+  assert.equal(parseSizeToGb('1.3TB · 160K context window'), 1300);
+  assert.equal(parseSizeToGb('2 tb'), 2000);
+  assert.equal(parseSizeToGb('46MB · 512 context window'), 0.1, 'all-minilm:22m is 46 MB');
+  assert.equal(parseSizeToGb('3MB'), 0.1);
+  assert.equal(parseSizeToGb('512MB'), 0.5);
+  assert.equal(parseSizeToGb('0GB'), 0);
+  assert.deepEqual(parseSizeRangeGb('1.2TB - 2.4TB'), [1200, 2400]);
+
+  const cogito = familyPage('cogito-2.1', { description: 'Cogito 2.1.', sizes: [
+    { tag: 'latest', size: '1.3TB', context: '160K', inputs: 'Text' },
+    { tag: '671b', size: '1.3TB', context: '160K', inputs: 'Text' },
+  ] });
+  assert.deepEqual(Object.fromEntries(parseOllamaFamilyRows('cogito-2.1', cogito).map((row) => [row.tag, row.sizeGb])), { latest: 1300, '671b': 1300 }, 'rows carry the size');
+  assert.equal(parseOllamaFamilySizes('cogito-2.1', cogito)['671b'].sizeGb, 1300, 'and so does the snapshot');
+
+  // A last row with one size, followed by page text that holds a range of its own.
+  assert.equal(parseSizeRangeGb('qwen3:4b 4.7GB · 128K context window · Text · 1 year ago Needs 8GB - 16GB of memory.'), null);
+  assert.deepEqual(parseSizeRangeGb('gemma4:e4b 6.6GB - 9.5GB · 128K context window · Text, Image · 1 year ago'), [6.6, 9.5], 'the row\'s own range is kept');
 });
