@@ -4,6 +4,19 @@ Every RigMatch release, newest first. These are the same notes the app shows in
 Update Center — this file and the GitHub release pages are generated from
 `src/data/releaseNotes.ts`, so there is only one place to write them.
 
+## 0.11.4 — Fewer Surprises
+_Beta build_
+
+- Your OpenRouter key survives a failed save. If the encrypted store could not write (a locked file, a full disk, a Keychain that said no), the old key could come back after a restart. The new key now stays, and clearing the key stays cleared.
+- What's New flags only new model families. After the 0.11.3 update, 23 old families (qwen3-next, olmo-3, cogito-2.1 and others) were marked New because their sizes had never been listed. A new size of a family you already know is no longer announced.
+- Sizes are read correctly at both ends. cogito-2.1:671b is 1.3 TB and now says too big instead of "Size unknown", and downloads under 50 MB such as all-minilm:22m no longer read as having no size. Models show one decimal everywhere, so 2.0 GB sits beside 4.7 GB.
+- On a Mac, the speed test, the context check and the command line say GPU, shared memory and "ran on the processor" instead of graphics card and graphics memory. A model too big for a Mac now names the shared memory it needs.
+- Context checks saved by 0.11.2 and 0.11.3 are refreshed when they load, so an old Mac result no longer keeps the old wording and verdict. The verdict uses the percentages shown on screen, leaves out a stage that wrote no speed and says so, and names the slower stage when it is close to the limit.
+- Stop works on the Mac GPU watch. It ends after the reading in flight, and a stopped run gives no verdict.
+- The Pick screen is calmer: "Picked · remove" is a quiet button, and the number on the portrait is the one pink mark. The glow around the winner portrait is gone. "Lovely!" and "That's a full stage!" lose their exclamation marks.
+- rigmatch-fit: --measure exits 1 when no tier ran, and refuses a model too big for the computer before loading it. An unknown option says "Unknown option --bogus", and --measure=qwen3:8b says the option takes no value after =. OLLAMA_HOST is read only when Ollama is the provider, --vram takes digits only, and --endurance reads the right graphics card on a PC that has several.
+- RigMatch's list of what each Ollama model can do is refreshed for 275 families. hy4, a cloud model, and inkling-2-mini are new.
+
 ## 0.11.3 — Right on a Mac
 _Beta build_
 
