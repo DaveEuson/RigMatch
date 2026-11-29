@@ -1,7 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
 import { isDesktopRuntime } from '../api';
 import type { BenchmarkQuestionCount } from '../benchmarkSuite';
-import { formatGb, formatPullCount } from '../lib/format';
+import { formatGb, formatModelGb, formatPullCount } from '../lib/format';
 /**
  * The date a model arrived, as a date.
  *
@@ -1251,7 +1251,7 @@ export function ModelCabinet({
                         {/* A decision or audio model has a fit but no grade: the letter says "best pick to chat with". */}
                         {platformFit.compatible && !rowKind && <FitGradeChip grade={fitGrade} model={row.displayName} />}
                         <span className={`size-pill ${sizeRisk.tone}`}>
-                          {row.sizeGb ? `${row.sizeGb} GB` : '?'}
+                          {row.sizeGb ? formatModelGb(row.sizeGb) : '?'}
                         </span>
                       </span>
                       {platformFit.compatible
@@ -1591,7 +1591,7 @@ export function ModelCabinet({
                       {familyGrade && !nonChatKind(best) && <FitGradeChip grade={familyGrade.grade} model={familyGrade.model} family />}
                       {smallest != null && largest != null && (
                         <span className="model-family-size">
-                          {smallest === largest ? `${smallest} GB` : `${smallest}–${largest} GB`}
+                          {smallest === largest ? formatModelGb(smallest) : `${smallest.toFixed(1)}–${formatModelGb(largest)}`}
                         </span>
                       )}
                     </span>

@@ -10730,7 +10730,7 @@ td {
      should be the smallest text on screen. */
   font-size: var(--fs-ui);
   font-style: normal;
-  font-weight: 900;
+  font-weight: 500;
   text-transform: none;
   color: var(--gold);
   border: 1px solid rgba(255, 200, 87, 0.4);

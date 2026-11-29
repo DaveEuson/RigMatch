@@ -155,7 +155,7 @@
 .badge-splash h2 {
   margin: 0;
   color: var(--text-strong);
-  font: 900 22px/1.1 var(--display);
+  font: 400 22px/1.1 var(--display);
   text-wrap: balance;
 }
 

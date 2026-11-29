@@ -1196,7 +1196,7 @@ function App() {
         // same. State the numbers a beginner actually needs to judge it.
         // Not "2 of 0.5 GB": under USABLE_VRAM_MIN_GB the model runs on the processor.
         fitDetail: row.sizeGb && vramGb >= USABLE_VRAM_MIN_GB
-          ? `${Math.round(row.sizeGb * 10) / 10} of ${formatGb(vramGb)}`
+          ? `${row.sizeGb.toFixed(1)} of ${formatGb(vramGb)}`
           : row.sizeGb
             ? `${formatGb(row.sizeGb)} on disk`
             : '',

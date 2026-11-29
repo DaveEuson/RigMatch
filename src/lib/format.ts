@@ -144,6 +144,16 @@ export function formatGb(value: number) {
   return `${Math.round(value * 10) / 10} GB`;
 }
 
+/**
+ * A model's size with one decimal every time, "2.0 GB" beside "4.7 GB", so a
+ * column of sizes reads as one format. formatGb drops a trailing zero, which
+ * suits a sentence ("12 GB of graphics memory") but not a list.
+ */
+export function formatModelGb(value: number) {
+  if (!Number.isFinite(value)) return '? GB';
+  return `${value.toFixed(1)} GB`;
+}
+
 export function formatMs(value: number) {
   if (!Number.isFinite(value)) return '? ms';
   if (value >= 1000) return `${Math.round((value / 1000) * 10) / 10}s`;
