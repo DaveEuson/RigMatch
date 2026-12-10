@@ -84,6 +84,8 @@ npm run pack:win:local
 
 For the Rust companion audit, run `cargo audit` from `rigmatch-chat/src-tauri`.
 
+The Checks workflow (`.github/workflows/checks.yml`) runs all three audits every day on `main` and on every pull request. Before tagging, look at its latest run on `main`: `gh run list --workflow checks.yml --branch main --limit 1`. A red audit there means the tag build fails the same way, so fix it first. A new advisory can appear between a green build and the tag; that failed the 0.11.4 tag build twice.
+
 ## Scoring changes
 
 A saved score must mean the same thing in every release, so a score from last

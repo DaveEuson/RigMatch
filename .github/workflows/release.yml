@@ -91,6 +91,8 @@ jobs:
         shell: bash
         run: node scripts/build-release-notes.mjs --check --version "${GITHUB_REF_NAME}"
 
+      # checks.yml runs this audit and the Rust one below every day. Change the
+      # commands in both files together.
       - name: Audit npm dependencies
         run: npm audit --audit-level=critical
 
