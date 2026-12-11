@@ -44,7 +44,13 @@ test('My PC says each thing once, and says what is true', () => {
   assert.match(prep, /if \(ready \|\| !isDesktopRuntime\) return null;/, 'no second Check again beside the page\'s own');
   const doctor = read('src/components/SetupDoctor.tsx');
   assert.doesNotMatch(doctor, /detail: 'Remote systems are parked/);
-  assert.match(doctor, /RigMatch tests only this one/);
+  // The page promised other computers "are listed below" under a heading of
+  // "Computers RigMatch can see". None ever was: the scan asks this computer
+  // only. If that scan ever grows, this fails and the wording gets a new look.
+  assert.match(read('electron/main.cjs'), /checkedHosts: 1,\s*subnets: \[\],/);
+  assert.doesNotMatch(doctor, /detail: '[^']*listed below/);
+  assert.match(doctor, /does not look for other computers on your network/);
+  assert.doesNotMatch(read('src/components/LanBrowser.tsx'), /Computers RigMatch can see/);
 });
 
 test('Simple Mode\'s setup sits on the host\'s line', () => {

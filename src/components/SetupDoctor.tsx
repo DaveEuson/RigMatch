@@ -89,8 +89,10 @@ export function SetupDoctor({
       label: 'Scope',
       value: localHostCount > 0 ? 'This computer' : 'Local setup',
       // It said "Remote systems are parked for RigMatch 2.0 so v1 stays simple
-      // and reliable", a note from the roadmap rather than to the reader.
-      detail: 'Tests run here. Other computers on your network are listed below, but RigMatch tests only this one.',
+      // and reliable", a note from the roadmap rather than to the reader. Then
+      // it said other computers "are listed below", which was never true: the
+      // scan in electron/main.cjs asks only 127.0.0.1.
+      detail: 'Tests run here. RigMatch does not look for other computers on your network.',
       tone: 'info',
       action: null,
     },

@@ -152,7 +152,9 @@ export function LanBrowser({
         onOpenSetupGuide={onOpenSetupGuide}
         onOpenComfySettings={onOpenComfySettings}
       />
-      <h3 className="mypc-heading">Computers RigMatch can see</h3>
+      {/* Every row is this computer: one for Ollama, one for LM Studio when its
+          server is running. The heading used to promise other computers. */}
+      <h3 className="mypc-heading">This computer</h3>
       <div className="table-wrap mypc-hosts">
         <table>
           <thead>
