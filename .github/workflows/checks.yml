@@ -1,0 +1,99 @@
+name: Checks
+
+# Two jobs the release build already runs, moved earlier so a problem shows up
+# before a tag is pushed:
+#   audit - the dependency audits, every day and on every pull request. A new
+#           advisory can fail a release build with no code change, so a green
+#           build last week says nothing about a tag today.
+#   test  - `npm test` on every pull request, Dependabot's included.
+# A failed scheduled run is emailed to whoever last edited the schedule below.
+
+on:
+  pull_request:
+  schedule:
+    # 13:23 UTC, early morning Pacific.
+    - cron: '23 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '24'
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # stable
+        with:
+          toolchain: stable
+
+      # Keeps the compiled cargo-audit between runs; nothing is built here.
+      - name: Cache cargo-audit
+        uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
+        with:
+          workspaces: rigmatch-chat/src-tauri
+          key: checks-audit
+          cache-targets: false
+
+      # The three audits each run even when an earlier one fails, so one run
+      # lists everything that would stop a release.
+
+      # Same command as release.yml. Change both together.
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=critical
+
+      # RELEASE.md asks for this one by hand; the release build does not run it.
+      - name: Audit RigMatch Chat npm dependencies
+        if: ${{ !cancelled() }}
+        run: npm --prefix rigmatch-chat audit --audit-level=high
+
+      # Same command and ignore list as release.yml, which gives the reasons
+      # for the two ignores. Change both together.
+      - name: Audit Rust dependencies
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cargo install cargo-audit --version 0.22.2 --locked --quiet 2>/dev/null || true
+          cargo audit --ignore RUSTSEC-2026-0194 --ignore RUSTSEC-2026-0195
+        working-directory: rigmatch-chat/src-tauri
+
+  test:
+    # The code does not change between scheduled runs, so the daily run skips this.
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two of the release build's five images. The macOS runners queue too
+        # long to gate a pull request on.
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          # Node 24, as in release.yml: the tests import .ts modules directly.
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install main app dependencies
+        run: npm ci
+
+      - name: Install RigMatch Chat dependencies
+        run: npm ci
+        working-directory: rigmatch-chat
+
+      - name: Run tests
+        run: npm test
