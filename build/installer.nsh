@@ -26,6 +26,8 @@
     Var InstallChat
     Var HwndCheckRigMatch
     Var HwndCheckChat
+    Var RigChatDesktopHad
+    Var RigChatMenuHad
 
     Function rm_AppSelectShow
       ; An in-app update runs this installer with --updated, and keeps the
@@ -72,6 +74,21 @@
   ; Both ticked until the page says otherwise; a silent install never shows it.
   StrCpy $InstallRigMatch ${BST_CHECKED}
   StrCpy $InstallChat ${BST_CHECKED}
+
+  ; An update runs the installed version's uninstaller before it copies any
+  ; files. Up to 0.11.4 that uninstaller deleted the RigChat shortcuts on an
+  ; update too, so note now which ones the person has, and customInstall
+  ; puts back any the old uninstaller took.
+  StrCpy $RigChatDesktopHad "0"
+  StrCpy $RigChatMenuHad "0"
+  ${If} ${isUpdated}
+    ${If} ${FileExists} "$DESKTOP\RigChat.lnk"
+      StrCpy $RigChatDesktopHad "1"
+    ${EndIf}
+    ${If} ${FileExists} "$SMPROGRAMS\RigMatch\RigChat.lnk"
+      StrCpy $RigChatMenuHad "1"
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 !macro customPageAfterChangeDir
@@ -80,8 +97,7 @@
 
 !macro customInstall
   ; Updates (auto-update, winget upgrade) pass --updated and show no pages, so
-  ; they leave the shortcuts as the person has them, the way electron-builder
-  ; keeps its own RigMatch shortcuts on an update.
+  ; they leave the RigChat shortcuts as the person has them.
   ${IfNot} ${isUpdated}
     ; --- RigMatch Chat shortcuts ---
     ${If} $InstallChat == ${BST_CHECKED}
@@ -100,6 +116,19 @@
       Delete "$newDesktopLink"
       Delete "$newStartMenuLink"
     ${EndIf}
+  ${Else}
+    ; Put back what an old uninstaller deleted (see customInit).
+    ${If} ${FileExists} "$INSTDIR\companions\rigmatch-chat.exe"
+      ${If} $RigChatDesktopHad == "1"
+      ${AndIfNot} ${FileExists} "$DESKTOP\RigChat.lnk"
+        CreateShortCut "$DESKTOP\RigChat.lnk" "$INSTDIR\companions\rigmatch-chat.exe" "" "$INSTDIR\companions\rigmatch-chat.exe" 0
+      ${EndIf}
+      ${If} $RigChatMenuHad == "1"
+      ${AndIfNot} ${FileExists} "$SMPROGRAMS\RigMatch\RigChat.lnk"
+        CreateDirectory "$SMPROGRAMS\RigMatch"
+        CreateShortCut "$SMPROGRAMS\RigMatch\RigChat.lnk" "$INSTDIR\companions\rigmatch-chat.exe" "" "$INSTDIR\companions\rigmatch-chat.exe" 0
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
 
   ; --- Old-name leftovers: upgrading from a RigMatch.AI-branded install ---
@@ -111,11 +140,16 @@
 !macroend
 
 !macro customUnInstall
-  Delete "$DESKTOP\RigChat.lnk"
-  Delete "$SMPROGRAMS\RigMatch\RigChat.lnk"
-  Delete "$DESKTOP\RigMatch Chat.lnk"
-  Delete "$SMPROGRAMS\RigMatch\RigMatch Chat.lnk"
-  RMDir "$SMPROGRAMS\RigMatch"
+  ; Installing over an existing copy (an in-app update, winget, or running a
+  ; newer setup) first runs this uninstaller with --updated. That is not the
+  ; person removing RigMatch, so the shortcuts stay.
+  ${IfNot} ${isUpdated}
+    Delete "$DESKTOP\RigChat.lnk"
+    Delete "$SMPROGRAMS\RigMatch\RigChat.lnk"
+    Delete "$DESKTOP\RigMatch Chat.lnk"
+    Delete "$SMPROGRAMS\RigMatch\RigMatch Chat.lnk"
+    RMDir "$SMPROGRAMS\RigMatch"
+  ${EndIf}
   ; Old-name leftovers from installs that predate the rename.
   Delete "$SMPROGRAMS\RigMatch.AI\RigChat.lnk"
   Delete "$SMPROGRAMS\RigMatch.AI\RigMatch Chat.lnk"
