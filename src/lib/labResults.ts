@@ -129,12 +129,35 @@ let heldResults: Record<string, AdvancedLabResult> | null = null;
 /** Why the last write failed, in words for the person; null once one succeeds. */
 let saveFailure: string | null = null;
 
+/**
+ * Results as they are saved: a reading test's picture is left out when it is
+ * one of RigMatch's own (its id is kept), and when it is a full-size picture
+ * saved before 0.11.5. Each was about 1.7 million characters, and three to
+ * five of them filled the 10 MB the app has for everything it saves.
+ */
+export const READING_PICTURE_MAX_CHARS = 200_000;
+export function compactForStorage(results: Record<string, AdvancedLabResult>): Record<string, AdvancedLabResult> {
+  let changed = false;
+  const compact: Record<string, AdvancedLabResult> = {};
+  for (const [key, result] of Object.entries(results)) {
+    if (result?.challenge === 'image-recognition' && result.imageDataUrl
+      && (result.picture || result.imageDataUrl.length > READING_PICTURE_MAX_CHARS)) {
+      const { imageDataUrl: _dropped, ...rest } = result;
+      compact[key] = rest;
+      changed = true;
+    } else {
+      compact[key] = result;
+    }
+  }
+  return changed ? compact : results;
+}
+
 /** Save every result; false when storage refused and the results are only held in memory. */
 export function writeAdvancedLabResults(results: Record<string, AdvancedLabResult>): boolean {
   let saved = false;
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(ADVANCED_LAB_STORAGE_KEY, JSON.stringify(results));
+      window.localStorage.setItem(ADVANCED_LAB_STORAGE_KEY, JSON.stringify(compactForStorage(results)));
       saved = true;
     } catch {
       // Storage full, or unavailable in a preview context.

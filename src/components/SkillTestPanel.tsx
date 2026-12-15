@@ -9,6 +9,7 @@ import {
   getVisionTestImageDataUrl,
   runAdvancedListeningChallenge,
   runAdvancedVisionChallenge,
+  readingPictureSrc,
 } from '../lib/labChallenges';
 import { readAdvancedLabResults, writeAdvancedLabResults, type AdvancedLabResult } from '../lib/labResults';
 import type { RowSkillTest } from '../lib/rowTests';
@@ -210,9 +211,9 @@ export function SkillTestPanel({
         {last && !last.error ? (
           <>
             <span className="generation-test-label">Latest result</span>
-            {!listening && last.imageDataUrl && (
+            {!listening && readingPictureSrc(last) && (
               <figure className="generation-test-picture">
-                <img src={last.imageDataUrl} alt="The test picture it described" />
+                <img src={readingPictureSrc(last)} alt="The test picture it described" />
               </figure>
             )}
             <div className="listening-transcript skill-test-answer">
