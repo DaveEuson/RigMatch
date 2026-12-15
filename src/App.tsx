@@ -257,6 +257,7 @@ import {
   runCodeChallenge,
   runAdvancedListeningChallenge,
   runAdvancedVisionChallenge,
+  readingPictureSrc,
   DEFAULT_VISION_TEST_IMAGE,
   VISION_TEST_IMAGES,
 } from './lib/labChallenges';
@@ -4214,7 +4215,7 @@ function App() {
           // and its result carries the name a person reads.
           demos.push({ model: result.model, kind: 'image', imageDataUrl: result.imageDataUrl, note: describeLabFailure(result), grade: result.grade, score: result.score });
         } else if (job.kind === 'vision') {
-          demos.push({ model: job.model, kind: 'vision', imageDataUrl: result.imageDataUrl, description: result.response, note: describeLabFailure(result), grade: result.grade, score: result.score });
+          demos.push({ model: job.model, kind: 'vision', imageDataUrl: readingPictureSrc(result), description: result.response, note: describeLabFailure(result), grade: result.grade, score: result.score });
         }
       }
     }
