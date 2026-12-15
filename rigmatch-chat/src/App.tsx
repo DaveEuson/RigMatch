@@ -8,6 +8,7 @@ import { listModels, streamChat, getVersion, getModelContextInfo, getVramInfo, i
 import { cutAtTurnMarker } from "./lib/turnMarkers";
 import { createWriteScheduler } from "./lib/writeScheduler";
 import { deduplicateModels } from "./lib/modelList";
+import { externalLinkTarget } from "./lib/links";
 import { UI_ICON_ART, type UiIconName } from "./lib/uiIconArt";
 import { classifyChatRequest, companionBeyondNote } from "./lib/chatCapabilityGuard";
 import {
@@ -1217,10 +1218,8 @@ export default function App() {
       const link = (event.target as Element | null)?.closest?.("a[href]");
       if (!(link instanceof HTMLAnchorElement)) return;
       event.preventDefault();
-      const url = new URL(link.href, window.location.href);
-      if ((url.protocol === "http:" || url.protocol === "https:") && url.origin !== window.location.origin) {
-        void invoke("open_link", { url: url.href }).catch(() => undefined);
-      }
+      const target = externalLinkTarget(link.href, window.location.href);
+      if (target) void invoke("open_link", { url: target }).catch(() => undefined);
     };
     document.addEventListener("click", onLinkClick, true);
     document.addEventListener("auxclick", onLinkClick, true);
