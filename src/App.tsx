@@ -97,7 +97,7 @@ import {
 import type { NavId, NavItem } from './lib/appConfig';
 import { playCue, playJingle } from './lib/sound';
 import { nothingToRunNote } from './lib/skillRunNote';
-import { describeRunFailure, droppedOutMessage, showStoppedMessage } from './lib/runFailure';
+import { describeRunFailure, droppedOutMessage, SHOW_ALREADY_RUNNING, showStoppedMessage, stoppedPartwayMessage } from './lib/runFailure';
 import { ChannelSwitch } from './components/ChannelSwitch';
 import { TopBar } from './components/TopBar';
 import { comfyConnection, type ConnectionState } from './lib/serviceStatus';
@@ -646,6 +646,8 @@ function App() {
     skipQuestions: false,
   });
   const [skillRunStatus, setSkillRunStatus] = useState<SkillRunStatus>({ phase: 'idle', label: '', completed: 0, total: 0 });
+  /** A show, a test or a skill run is going: the main process runs one at a time. */
+  const showRunning = isListTesting || isBenchmarking || skillRunStatus.phase === 'running' || Boolean(externalBenchmark?.running);
   const [demoPopup, setDemoPopup] = useState<DemoArtifact[] | null>(null);
   // Live "watch it work" stream for an in-flight skill test (build / recognize).
   const [liveBuild, setLiveBuild] = useState<{ model: string; kind: 'app' | 'image' | 'vision'; text: string; done: boolean; error?: string } | null>(null);
@@ -3545,9 +3547,31 @@ function App() {
 
   /** Resolves true only when the show finished with results: the Code round builds after nothing else. */
   const runListTest = useCallback(async (questionsOverride?: BenchmarkQuestion[]): Promise<boolean> => {
+    // One show at a time. During a show the wizard's done steps stay
+    // clickable, and Start began a second show on top of the first: the main
+    // process refused every contestant ("A benchmark is already running",
+    // reported as Ollama's words) and the first show ran on behind it. The
+    // show already running stays on screen.
+    if (showRunning) {
+      tellUser(SHOW_ALREADY_RUNNING);
+      return false;
+    }
     // The main process refuses every contestant during a speed test, and the
-    // show would end with no results; say so before starting.
+    // show would end with no results; say so before starting. As a failed run,
+    // as below: a toast alone left Simple Mode waiting on Compare with no Stop,
+    // or crowned the last show's winner again.
     if (rigScoreBusy(rigScoreSession.getState())) {
+      setRunProgress({
+        mode: 'speed-date',
+        phase: 'failed',
+        label: 'Speed Dating',
+        currentModel: 'Waiting',
+        completed: 0,
+        total: 0,
+        percent: 0,
+        message: RIG_SCORE_BUSY,
+        failureKind: 'other',
+      });
       tellUser(RIG_SCORE_BUSY);
       return false;
     }
@@ -3572,7 +3596,15 @@ function App() {
     // shortlisted models can all be platform-incompatible, which this filter
     // removes but the download step's count does not.
     if (runnableRows.length < MIN_CONTESTANTS) {
-      const why = runnableRows.length === 0
+      // Ollama was down when RigMatch last looked, so the installed list is
+      // stale: the offline poll runs every 15 s. Run again straight after
+      // starting Ollama said the models were not installed. Look now, and say
+      // what is true.
+      const stale = !ollama.ready && !shortlistedRows.every((row) => row.localProvider === 'lm-studio');
+      if (stale) void refreshProviderStatus();
+      const why = stale
+        ? 'Ollama was not answering when RigMatch last checked. RigMatch is checking again now; run the show again in a few seconds.'
+        : runnableRows.length === 0
         // Scoped to chat models for the same reason as onChooseForMe above.
         ? 'No installed chat models can run on this computer yet. Download at least two that fit.'
         : `Speed Dating needs at least ${MIN_CONTESTANTS} installed models that run on this computer.`;
@@ -3591,7 +3623,7 @@ function App() {
         total: runnableRows.length,
         percent: 0,
         message: why,
-        failureKind: 'too-few',
+        failureKind: stale ? 'unreachable' : 'too-few',
       });
       setActivity(why);
       return false;
@@ -3646,6 +3678,7 @@ function App() {
       // slow question was enough. Now that model sits out and the show goes on.
       const failures: RunFailure[] = [];
       let stoppedByUser = false;
+      let stoppedDuring: string | null = null;
       for (const [index, row] of runnableRows.entries()) {
         const progressId = `${listRunId}-${index}`;
         activeBenchmarkProgressIdRef.current = progressId;
@@ -3694,6 +3727,7 @@ function App() {
           // Stop ends the show. Anything else ends only this contestant's run.
           if (stopRunRef.current || failure.kind === 'stopped') {
             stoppedByUser = true;
+            stoppedDuring = row.displayName;
             break;
           }
           failures.push({ model: row.displayName, ...failure });
@@ -3780,6 +3814,34 @@ function App() {
         setActivity(ended.message);
         endBlindShow();
         void refreshProviderStatus();
+        return false;
+      }
+      // Stopped before every model had its turn: the finished scores are kept
+      // (above), and nobody is crowned from part of a show.
+      if ((stoppedByUser || stopRunRef.current) && results.length + failures.length < runnableRows.length) {
+        const message = stoppedPartwayMessage(results.map((result) => result.model), stoppedDuring, getFriendlyModelName);
+        await agentArcadeApi.appendLog({
+          level: 'info',
+          source: 'renderer',
+          message: 'Speed Dating stopped before every model finished',
+          details: { finished: results.map((result) => result.model), stoppedDuring, failures },
+        }).catch(() => undefined);
+        setRunProgress((current) => ({
+          mode: 'speed-date',
+          phase: 'failed',
+          label: 'Speed Dating',
+          currentModel: stoppedDuring ?? results[results.length - 1].model,
+          completed: current?.completed ?? results.length,
+          total: runnableRows.length,
+          percent: current?.percent ?? 0,
+          message,
+          failureKind: 'stopped',
+          failedModels: [...failures],
+          lastResult: current?.lastResult,
+        }));
+        if (uiMode !== 'beginner') tellUser(message);
+        setActivity(message);
+        endBlindShow();
         return false;
       }
       // Crowned at the fader the show was started at, which is where the Top
@@ -3892,7 +3954,7 @@ function App() {
       activeBenchmarkProgressIdRef.current = null;
       setIsListTesting(false);
     }
-  }, [benchmarkPromptPlan, benchmarkQuestionCount, currentSuiteName, loadLogs, ollama, recordRuns, saveTestReport, refreshProviderStatus, selectNav, selectedHost, shortlistedRows, system.hostname, system.platform, uiMode, skillJudgeFor, rigStampForModel, tellUser, autoJudgeModels, judgeEndpoints, blindOn, beginBlindShow, finishBlindShow, endBlindShow, sampling]);
+  }, [benchmarkPromptPlan, benchmarkQuestionCount, currentSuiteName, showRunning, loadLogs, ollama, recordRuns, saveTestReport, refreshProviderStatus, selectNav, selectedHost, shortlistedRows, system.hostname, system.platform, uiMode, skillJudgeFor, rigStampForModel, tellUser, autoJudgeModels, judgeEndpoints, blindOn, beginBlindShow, finishBlindShow, endBlindShow, sampling]);
 
   /**
    * A skill run that throws must not leave the mini bar spinning forever.
@@ -4507,6 +4569,12 @@ function App() {
    * runs: questions, questions and then an app, or a skill test alone.
    */
   const startSimpleShow = useCallback(() => {
+    // A show is running: Start leaves it alone (see runListTest). Clearing the
+    // state below would cut the running show's results out of its own round.
+    if (showRunning) {
+      tellUser(SHOW_ALREADY_RUNNING);
+      return;
+    }
     // Clear the last round's ending before starting this one: the wizard
     // releases its Compare step when the run it is watching goes from running
     // to finished, and a 'complete' left over from the previous show is
@@ -4529,7 +4597,7 @@ function App() {
       return;
     }
     void runSkillTestsAfterRun(models, wizardSkill as 'app-builder' | 'vision' | 'listening').catch(reportSkillRunFailure);
-  }, [reportSkillRunFailure, runListTest, runSkillTestsAfterRun, shortlistedRows, wizardRound, wizardSkill]);
+  }, [reportSkillRunFailure, runListTest, runSkillTestsAfterRun, shortlistedRows, showRunning, tellUser, wizardRound, wizardSkill]);
 
   const closeRunSheet = useCallback(() => {
     setPendingRunMode(null);

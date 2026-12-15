@@ -1,5 +1,5 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
-const { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, screen, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, safeStorage, screen, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
@@ -989,6 +989,18 @@ app.whenReady().then(() => {
   });
 
   registerHandlers();
+  // Electron's default menu has Reload on Ctrl+R and Force Reload on Ctrl+Shift+R.
+  // The show runs in the window, so a reload threw a running show away: the
+  // model answering finished unseen, nobody else ran, and nothing said so.
+  // Built copies get the default menu without the View menu; copy, paste,
+  // undo and the Mac's Quit and Hide stay. Development keeps Reload.
+  if (!isDev()) {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      process.platform === 'darwin' ? { role: 'appMenu' } : { role: 'fileMenu' },
+      { role: 'editMenu' },
+      { role: 'windowMenu' },
+    ]));
+  }
   createWindow();
 
   app.on('activate', () => {
