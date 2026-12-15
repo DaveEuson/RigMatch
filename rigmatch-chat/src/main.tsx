@@ -37,3 +37,9 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+// index.html's error handler is for a page that never started: it replaces the
+// whole page with the error. Once React is running, a stray error in a click
+// handler must not wipe the chat and the window's only close button with it;
+// render errors are the ErrorBoundary's, and the rest go to the console.
+window.onerror = null;
