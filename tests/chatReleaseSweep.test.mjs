@@ -81,8 +81,10 @@ test('deleting a chat asking two counts and names both models', () => {
 
 test("a link in an answer opens in the system's browser, never in Chat's window", () => {
   assert.match(app, /document\.addEventListener\("click", onLinkClick, true\);/);
-  assert.match(app, /event\.preventDefault\(\);\s*const url = new URL\(link\.href, window\.location\.href\);/);
-  assert.match(app, /void invoke\("open_link", \{ url: url\.href \}\)/);
+  // Through externalLinkTarget, which opens nothing for an address that does
+  // not parse (tests/chatLinks.test.mjs).
+  assert.match(app, /event\.preventDefault\(\);\s*const target = externalLinkTarget\(link\.href, window\.location\.href\);/);
+  assert.match(app, /if \(target\) void invoke\("open_link", \{ url: target \}\)/);
   // The Rust side opens web addresses only, and is registered.
   assert.match(rust, /fn web_link\(link: &str\) -> Result<String, String> \{[\s\S]*?matches!\(parsed\.scheme\(\), "http" \| "https"\)/);
   assert.match(rust, /fn open_link\(url: String\) -> Result<\(\), String> \{\s*open_in_browser\(&web_link\(&url\)\?\)\s*\}/);
