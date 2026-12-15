@@ -75,7 +75,7 @@ export const HOST_LINES = {
     'You tested Ajax, the agent model made for Odysseus. Ladies and gentlemen, a true Trojan hero!',
   ],
   stopped: [
-    // This screen only shows when no model finished: there are no scores to keep.
+    // A show stopped before every model finished: it crowns nobody.
     "Show's stopped. No harm done, and your lineup is still picked.",
     "We'll call it there. Come back any time; the stage stays set.",
   ],

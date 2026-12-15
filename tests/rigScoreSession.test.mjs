@@ -104,9 +104,10 @@ test('App sees a running speed test, counts it as the card being busy, and shows
   assert.match(app, /const gpuBusy = [^\n]*\|\| rigScoreRunning;/);
   assert.match(app, /if \(gpuBusy \|\| skillRunStatus\.phase === 'running'\) \{\n\s*await answer\(\{ started: false/);
   // Both ways a show starts say so instead of starting.
+  // A show refused this way also ends as a failed run (bug scan 2026-12-15, 5).
   for (const start of ['const startBenchmark = useCallback(async', 'const runListTest = useCallback(async']) {
-    const body = app.slice(app.indexOf(start), app.indexOf(start) + 600);
-    assert.match(body, /if \(rigScoreBusy\(rigScoreSession\.getState\(\)\)\) \{\n\s*tellUser\(RIG_SCORE_BUSY\);/, start);
+    const body = app.slice(app.indexOf(start), app.indexOf(start) + 1600);
+    assert.match(body, /if \(rigScoreBusy\(rigScoreSession\.getState\(\)\)\) \{\n(?:[^\n]*\n){0,12}?\s*tellUser\(RIG_SCORE_BUSY\);/, start);
   }
   assert.match(app, /disabled=\{isBenchmarking \|\| isListTesting \|\| rigScoreRunning\}/);
   // The load strip names it from any screen, with a Stop.
