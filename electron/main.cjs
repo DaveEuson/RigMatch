@@ -36,7 +36,7 @@ const { DRAWING_ANSWER_TOKENS, DRAWING_TIMEOUT_MS, checkDrawing, drawingTimedOut
 const { noteStillReleasing, runRigTier, unloadOllamaModel } = require('./rigScoreRunner.cjs');
 const { runEndurance } = require('./enduranceRunner.cjs');
 const { fitFromPc, loadedFootprint } = require('./matchFit.cjs');
-const { localRequest } = require('./localHttp.cjs');
+const { localRequest, localStream } = require('./localHttp.cjs');
 const { gradeFor, totalsFromPrompts } = require('./benchmarkTotals.cjs');
 const { transientFailure, canRetest, mergeRetest } = require('./benchmarkRetest.cjs');
 const { secondJudge, combineMarks } = require('./judgePanel.cjs');
@@ -3172,7 +3172,10 @@ async function pullModel(request = {}, sender) {
   }, true);
 
   try {
-    const response = await fetch(`${baseUrl}/api/pull`, {
+    // node:http, not fetch: fetch also drops a body that sends nothing for 300
+    // seconds, and Ollama is that quiet while it checks a large download on a
+    // slow disk. stallMs above is the only timer (localHttp.cjs).
+    const response = await localStream(`${baseUrl}/api/pull`, {
       method: 'POST',
       signal: controller.signal,
       headers: {
@@ -3223,7 +3226,16 @@ async function pullModel(request = {}, sender) {
     let confirmed = false;
 
     while (true) {
-      const { value, done } = await reader.read();
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        // The connection closed partway: the same as a stream that stops, so
+        // the check below asks Ollama whether the model is there.
+        if (error?.code !== 'ECONNRESET') throw error;
+        chunk = { value: undefined, done: true };
+      }
+      const { value, done } = chunk;
       if (value) {
         keepAlive();
         buffer += decoder.decode(value, { stream: !done });
@@ -3294,7 +3306,8 @@ async function pullModel(request = {}, sender) {
       throw new Error(message);
     }
 
-    if (error?.message === 'fetch failed' || error?.name === 'TypeError') {
+    // node:http's connection errors carry a code such as ECONNREFUSED.
+    if (error?.name === 'TypeError' || typeof error?.code === 'string') {
       throw new Error(`Cannot reach local Ollama at ${getUrlOrigin(baseUrl)}. Make sure the Ollama app is installed and running on this computer.`);
     }
 
