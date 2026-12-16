@@ -381,19 +381,26 @@ const SPILL_RESERVED_RAM_GB = 6;
  * usual one: when it is not a mixture, would not fit in system memory beside
  * the system, or would run under MIN_SPILL_TOKENS_PER_SECOND. Not on a Mac,
  * where past its share of memory a model is swapped, not spilled.
+ *
+ * With no graphics memory that holds a model (USABLE_VRAM_MIN_GB) all of it
+ * waits in system memory, and the same test of speed decides. A PC with no
+ * card and 64 GB gave qwen3:30b an F, and the same PC with a 2 GB card a C.
  */
 export function mixtureSpillFit(row: GradeRow, hardware: GradeHardware): HardwareFit | null {
   if (row.fitOverride || !row.sizeGb || hardware.unifiedMemory || !hardware.ramGb) return null;
-  if (hardware.vramGb < USABLE_VRAM_MIN_GB || shareOf(row) >= 1) return null;
+  if (shareOf(row) >= 1) return null;
   if (getHardwareFit({ ...row, fitOverride: undefined }, hardware.vramGb).tone !== 'out-of-league') return null;
-  const spilled = row.sizeGb - hardware.vramGb * 0.9;
+  const vramGb = usableVram(hardware);
+  const spilled = row.sizeGb - vramGb * 0.9;
   if (spilled > hardware.ramGb - SPILL_RESERVED_RAM_GB) return null;
-  const speed = estimateTokensPerSecond(row, hardware, null);
+  const speed = estimateTokensPerSecond(row, { ...hardware, vramGb }, null);
   if (!speed || speed < MIN_SPILL_TOKENS_PER_SECOND) return null;
   return {
     tone: 'tight',
     label: `RAM assist · ${formatGb(row.sizeGb)}`,
-    detail: `Bigger than your ${formatGb(hardware.vramGb)} of graphics memory, but it runs only part of itself per word, so the ${formatGb(Math.max(0, spilled))} that does not fit can wait in system memory`,
+    detail: vramGb > 0
+      ? `Bigger than your ${formatGb(hardware.vramGb)} of graphics memory, but it runs only part of itself per word, so the ${formatGb(Math.max(0, spilled))} that does not fit can wait in system memory`
+      : 'Too big for the processor as a whole model, but it runs only part of itself per word, so the processor keeps up from system memory',
     recommend: true,
   };
 }
@@ -612,8 +619,12 @@ export function gradeModel(row: GradeRow, hardware: GradeHardware, evidence: Gra
   const speedSource = measured && measured > 0 ? 'measured' : evidence.bandwidthGbps ? 'this-pc' : 'estimate';
   const quality = qualityPoints(row, evidence);
   // On the processor a chat's memory comes out of system RAM, which nothing
-  // here measures, so room to chat neither helps nor hurts.
-  const context = vramGb <= 0 ? 50 : contextPoints(spareGb ?? 0, paramsBillions(row) ?? 1);
+  // here measures, so room to chat neither helps nor hurts. So does it for a
+  // model that spills past a card: the part in system memory keeps its share
+  // there. Counted as none, a 2 GB card made old 7B models a D that the
+  // processor alone made a C.
+  const spills = !hardware.unifiedMemory && (row.sizeGb ?? 0) > vramGb;
+  const context = vramGb <= 0 || spills ? 50 : contextPoints(spareGb ?? 0, paramsBillions(row) ?? 1);
   const raw = quality.points * 0.5 + speedPoints(tokensPerSecond ?? 0) * 0.25 + fitPts * 0.15 + context * 0.1;
   const points = Math.round(crowded ? Math.min(raw, 54) : squeezed ? Math.min(raw, 69) : raw);
 
