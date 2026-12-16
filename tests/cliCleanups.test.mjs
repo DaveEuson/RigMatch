@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { fakeOllama, simulatedModel } from './support/fakeOllama.mjs';
 
 const { flaggedHardware, joinNegativeVram, ollamaUrl, parseVramFlag } = await import('../cli/fitCheck.ts');
-const { measureModel, tierTooBig } = await import('../cli/measure.ts');
+const { belowTier, formatModelReport, measureGrade, measureModel } = await import('../cli/measure.ts');
 const { runMeasureCommand } = await import('../cli/measureCommand.ts');
 const { runEnduranceCommand } = await import('../cli/enduranceCommand.ts');
 const { fetchJson, installedOllamaModels } = await import('../cli/ollamaHttp.ts');
@@ -149,37 +149,75 @@ test('OLLAMA_HOST is read the way Ollama reads it: quotes, a bare ::1, and addre
 });
 
 // ---- 14: a tier model asked for by name keeps the fit guard ------------------------------
+// (bug scan 2026-12-14, finding 1: the guard is the model's own fit grade, not the tier's memory)
 
-test('--measure on a tier model this computer cannot hold says so, as the all-tiers run does, and loads nothing', async () => {
+test('--measure on a model graded F here says so, as the fit list does, and loads nothing', async () => {
   // qwen3:30b-a3b is 17.7 GB: on a 16 GB Mac it loaded as a plain model.
-  assert.match(tierTooBig('qwen3:30b-a3b', mac16), /^Not run: needs 26 GB of shared memory, and this computer has 16 GB\.$/);
-  assert.match(tierTooBig('qwen3:30b-a3b', card12), /^Not run: needs 24 GB of graphics memory, and this computer has 12 GB\.$/);
-  assert.equal(tierTooBig('qwen3:14b', card12), null, 'a tier this card holds');
-  assert.equal(tierTooBig('gemma3:12b', card12), null, 'not a tier model at all');
-  assert.equal(tierTooBig('qwen3:30b-a3b', { vramGb: 32, unifiedMemory: true }), null, 'a Mac with room');
+  // The fit list has it only as qwen3:30b, so it is graded by the tier's size.
+  assert.equal(measureGrade('qwen3:30b-a3b', mac16).verdict, 'wont-fit');
+  assert.equal(measureGrade('qwen3:30b-a3b', { vramGb: 12, unifiedMemory: false }).verdict, 'wont-fit', 'no system memory to spill into');
+  assert.equal(measureGrade('qwen3:30b-a3b', card12).verdict, 'barely-runs', 'a mixture runs from system memory past 12 GB');
+  assert.equal(measureGrade('qwen3:30b-a3b', { vramGb: 32, unifiedMemory: true }).verdict, 'runs-well', 'a Mac with room');
+  assert.equal(measureGrade('gemma3:12b', card12), null, 'not a tier model, and no grade from the list: no guard');
+  assert.deepEqual(measureGrade('qwen3:8b', card12, { verdict: 'wont-fit', summary: 'x' }), { verdict: 'wont-fit', summary: 'x' }, 'the list\'s grade first');
 
   let asked = 0;
   const run = async () => { asked += 1; throw new Error('never run'); };
   for (const installed of [['qwen3:30b-a3b'], []]) {
     const report = await measureModel('qwen3:30b-a3b', { installed, hardware: mac16, estimateTps: 20, run });
     assert.equal(report.status, 'too-big', `installed: ${installed.length > 0}`);
-    assert.match(report.message, /^Not run: needs 26 GB of shared memory/);
+    assert.equal(report.message, 'Not run: it grades F here. Bigger than all of your 16 GB of shared memory.');
   }
   assert.equal(asked, 0, 'nothing was sent to Ollama');
 
-  const ollama = await fakeOllama({ installed: ['qwen3:30b-a3b'] });
+  const ollama = await fakeOllama({ installed: ['qwen3:30b-a3b'], sizes: { 'qwen3:30b-a3b': 18.6 } });
   try {
     const env = envFor(ollama, { detectHardware: async () => mac16, platform: 'darwin' });
     const code = await runMeasureCommand({ model: 'qwen3:30b-a3b', json: true }, env);
     assert.equal(code, 1);
     const json = JSON.parse(env.out.text);
     assert.deepEqual([json.status, json.tier], ['too-big', null]);
-    assert.match(json.message, /needs 26 GB of shared memory/);
+    assert.match(json.message, /it grades F here\. Bigger than all of your 16 GB of shared memory/);
     assert.equal(ollama.calls.some((call) => call.path === '/api/generate'), false, 'the model was never loaded');
     assert.equal(env.err.text, '', 'no intro, and no read of the card, for a model that will not run');
   } finally {
     await ollama.close();
   }
+});
+
+test('--measure times a tier model on a computer under the tier\'s memory, without points, when its own grade says it runs', async () => {
+  // 0.11.4 refused all three with "Not run: needs 8 GB of graphics memory"; 0.11.3 measured them.
+  const card6 = { ...card12, gpu: 'NVIDIA GeForce RTX 3060 6GB', vramGb: 6 };
+  const card8 = { ...card12, gpu: 'NVIDIA GeForce RTX 4060', vramGb: 8 };
+  const noCard = { ...card12, gpu: '', vramGb: 0, noGpu: true, ramGb: 16 };
+  const asked = [];
+  const run = async (request) => { asked.push(request); return { kind: 'ok', runs: [], measure: null }; };
+  for (const [model, hardware] of [['qwen3:8b', card6], ['qwen3:14b', card8], ['llama3.2:3b', noCard]]) {
+    assert.notEqual(measureGrade(model, hardware).verdict, 'wont-fit', model);
+    assert.equal(belowTier(model, hardware).tier.model, model);
+    await measureModel(model, { installed: [model], hardware, estimateTps: 30, run }).catch(() => null);
+  }
+  assert.deepEqual(asked.map((request) => [request.tier, request.minVramGb]), [['model', 0], ['model', 0], ['model', 0]], 'each asked as a plain model');
+  assert.equal(belowTier('qwen3:8b', card12), null, 'a tier this card holds');
+  assert.equal(belowTier('gemma3:12b', card6), null, 'not a tier model at all');
+
+  const ollama = await fakeOllama({ installed: ['qwen3:8b'], sizes: { 'qwen3:8b': 5.2 } });
+  try {
+    const env = envFor(ollama, { detectHardware: async () => card6 });
+    const code = await runMeasureCommand({ model: 'qwen3:8b', json: false }, env);
+    assert.equal(code, 0, env.err.text);
+    assert.equal(ollama.calls.filter((call) => call.path === '/api/generate' && call.body?.keep_alive !== 0).length > 0, true, 'the model was run');
+    assert.match(env.out.text.replace(/\s+/g, ' '), /qwen3:8b is RigScore's Standard tier, which has points from 8 GB of graphics memory; this computer has 6 GB\. This is its own speed on the same test, without points\./);
+    assert.doesNotMatch(env.out.text, /Not run/);
+  } finally {
+    await ollama.close();
+  }
+  const noPoints = formatModelReport({
+    model: 'llama3.2:3b', estimateTps: 15, tier: null, belowTier: belowTier('llama3.2:3b', noCard), status: 'measured',
+    measure: { decodeTps: 14, prefillTps: 120, loadSeconds: 1.2, ttftSeconds: 3 }, stamp: {}, gpuShare: null, points: null,
+    band: { id: 'slow', label: 'Slow', feel: 'Readable' }, disturbed: false, disturbedBy: [],
+  });
+  assert.match(noPoints.replace(/\s+/g, ' '), /Light tier, which has points from 4 GB of graphics memory; this computer has none\./);
 });
 
 // ---- 15: --endurance reads the card --measure reads --------------------------------------

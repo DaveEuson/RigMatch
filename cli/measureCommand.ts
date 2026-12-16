@@ -14,7 +14,7 @@ import security from '../electron/security.cjs';
 import { catalogFor, rankModels, type FitHardware, type InstalledModel } from './fitCheck.ts';
 import {
   CLOUD_TAG, UNLOAD_SETTLE_MS, checkCard, cloudMessage, fitLine, formatIntro, formatModelDone, formatModelIntro, formatModelReport, formatProgress,
-  formatReport, formatTierDone, isCloudModel, measureModel, measureTiers, planTiers, runRequest, tierTooBig, toMeasureJson, toModelJson,
+  formatReport, formatTierDone, isCloudModel, measureGrade, measureModel, measureTiers, planTiers, runRequest, toMeasureJson, toModelJson,
   type CardNote, type CommandRunner, type MeasureDeps,
 } from './measure.ts';
 
@@ -212,9 +212,10 @@ export async function runMeasureCommand({ model, json }: { model: string | undef
       const target = { label: name, model: name };
       const entry = ranked.find((candidate) => candidate.row.name === name || candidate.row.aliases?.includes(name));
       const estimateTps = entry?.grade.tokensPerSecond ?? null;
-      // Not installed, or a tier this computer cannot hold: nothing to time, so no
-      // intro and no card read; the report says how to get it, or why it is not run.
-      if (names.includes(name) && !tierTooBig(name, hardware)) {
+      const grade = measureGrade(name, hardware, entry?.grade ?? null);
+      // Not installed, or graded F here: nothing to time, so no intro and no
+      // card read; the report says how to get it, or why it is not run.
+      if (names.includes(name) && grade?.verdict !== 'wont-fit') {
         card.before = await readCard();
         say(formatModelIntro(name, hardware, { estimateTps, sizeGb: entry?.row.sizeGb ?? null }, { show, columns, before: card.before }));
       }
@@ -222,6 +223,7 @@ export async function runMeasureCommand({ model, json }: { model: string | undef
         installed: names,
         hardware,
         estimateTps,
+        grade,
         run: (request) => runRequest(deps, request, (phase) => progress(formatProgress(target, phase))),
       });
       if (measured.status === 'measured') card.after = await readCard();
