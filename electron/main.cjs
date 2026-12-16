@@ -37,6 +37,7 @@ const { noteStillReleasing, runRigTier, unloadOllamaModel } = require('./rigScor
 const { runEndurance } = require('./enduranceRunner.cjs');
 const { fitFromPc, loadedFootprint } = require('./matchFit.cjs');
 const { localRequest, localStream } = require('./localHttp.cjs');
+const { thinksRegardless, withThinkingRoom } = require('./ollamaRequest.cjs');
 const { gradeFor, totalsFromPrompts } = require('./benchmarkTotals.cjs');
 const { transientFailure, canRetest, mergeRetest } = require('./benchmarkRetest.cjs');
 const { secondJudge, combineMarks } = require('./judgePanel.cjs');
@@ -4193,20 +4194,28 @@ async function runBenchmarkInner(request = {}, sender, signal) {
                 }
               },
             });
+            const empty = !verdict && !judgeFailure && !judgeOutput.trim();
             if (verdict) marks.push({ judge: judgeName, score: verdict.score, ...(verdict.reason ? { reason: verdict.reason } : {}) });
-            else issues.push(judgeFailure ? `${judgeName} could not be reached: ${getLogErrorMessage(judgeFailure).replace(/[.\s]+$/, '')}.` :`${judgeName} answered, but not with a score RigMatch could read: "${judgeOutput.replace(/\s+/g, ' ').trim().slice(0, 160)}".`);
+            else issues.push(judgeFailure ? `${judgeName} could not be reached: ${getLogErrorMessage(judgeFailure).replace(/[.\s]+$/, '')}.`
+              : empty ? `${judgeName} gave an empty answer.`
+                : `${judgeName} answered, but not with a score RigMatch could read: "${judgeOutput.replace(/\s+/g, ' ').trim().slice(0, 160)}".`);
             // A judge that timed out or could not be reached will do the same on
             // every answer after this one, at up to two minutes each: a hung judge
             // held a question for 120s while the time-left estimate climbed, and
             // then did it again on the next. The rest of this model's answers are
-            // marked without it. An unreadable verdict is one bad answer, not a dead
-            // judge, so it does not count; nor does the user pressing Stop.
-            if (judgeFailure && !signal?.aborted) {
+            // marked without it. So is a judge that answered with nothing, which
+            // will too: gpt-oss spent its whole allowance thinking every time, and
+            // reloaded 13 GB for each answer to do it. An unreadable verdict is one
+            // bad answer, not a dead judge, so it does not count; nor does the user
+            // pressing Stop.
+            if ((judgeFailure || empty) && !signal?.aborted) {
               judgesGaveUp.add(judgeName);
               await appendAppLog({
                 level: 'warn',
                 source: 'benchmark',
-                message: `Judge ${judgeName} stopped answering; the rest of ${model}'s answers are marked without it`,
+                message: empty
+                  ? `Judge ${judgeName} gave an empty answer; the rest of ${model}'s answers are marked without it`
+                  : `Judge ${judgeName} stopped answering; the rest of ${model}'s answers are marked without it`,
                 details: { model, judge: judgeName, promptId: prompt.id, error: serializeError(judgeFailure) },
               });
             }
@@ -4681,7 +4690,9 @@ async function runJudgeGenerate(baseUrl, judgeModel, judgePrompt, signal, pictur
     {
       method: 'POST',
       signal,
-      body: JSON.stringify({
+      // A judge that thinks whatever it is told (gpt-oss) spent all 200 tokens
+      // thinking and never gave a mark: it is asked to think briefly, with room.
+      body: JSON.stringify(withThinkingRoom({
         model: judgeModel,
         prompt: judgePrompt,
         ...(picture ? { images: [picture] } : {}),
@@ -4689,7 +4700,7 @@ async function runJudgeGenerate(baseUrl, judgeModel, judgePrompt, signal, pictur
         think: false,
         keep_alive: 0,
         options: { temperature: 0, top_p: 1, num_predict: 200 },
-      }),
+      })),
     },
     BENCHMARK_TIMEOUT_MS,
   );
@@ -4773,7 +4784,16 @@ function requestDrawingPicture(sender, svg) {
 
 async function runBenchmarkPromptParity(baseUrl, model, prompt, signal, options = benchmarkGenerateOptions()) {
   const requestUrl = `${baseUrl}/api/generate`;
-  let thinkingDisabled = BENCHMARK_THINK_DISABLED;
+  // A model that thinks whatever it is told (gpt-oss) is asked to think
+  // briefly, with room for it (withThinkingRoom), and is not said to have had
+  // thinking off.
+  const body = withThinkingRoom(buildBenchmarkGenerateBody({
+    model,
+    prompt,
+    keepAlive: BENCHMARK_KEEP_ALIVE,
+    options,
+  }));
+  let thinkingDisabled = body.think === false && BENCHMARK_THINK_DISABLED;
   let response;
 
   try {
@@ -4782,12 +4802,7 @@ async function runBenchmarkPromptParity(baseUrl, model, prompt, signal, options 
       {
         method: 'POST',
         signal,
-        body: JSON.stringify(buildBenchmarkGenerateBody({
-          model,
-          prompt,
-          keepAlive: BENCHMARK_KEEP_ALIVE,
-          options,
-        })),
+        body: JSON.stringify(body),
       },
       BENCHMARK_TIMEOUT_MS,
     );
@@ -4813,13 +4828,15 @@ async function runBenchmarkPromptParity(baseUrl, model, prompt, signal, options 
           prompt,
           stream: false,
           keep_alive: BENCHMARK_KEEP_ALIVE,
-          options,
+          options: body.options,
         }),
       },
       BENCHMARK_TIMEOUT_MS,
     );
   }
 
+  // Thinking came back, so it was not off, whatever was asked.
+  if (typeof response.thinking === 'string' && response.thinking.trim()) thinkingDisabled = false;
   const responseText = String(response.response || '');
   const evalCount = normalizePositiveNumber(response.eval_count) || estimateTokens(responseText);
   const evalDurationSeconds = normalizePositiveNumber(response.eval_duration)
@@ -4868,13 +4885,13 @@ async function runBenchmarkToolPrompt(baseUrl, model, prompt, signal, provider) 
     {
       method: 'POST',
       signal,
-      body: JSON.stringify(buildToolChatBody({
+      body: JSON.stringify(withThinkingRoom(buildToolChatBody({
         model,
         messages,
         keepAlive: BENCHMARK_KEEP_ALIVE,
         options: benchmarkGenerateOptions(),
         disableThinking: thinkingDisabled,
-      })),
+      }))),
     },
     BENCHMARK_TIMEOUT_MS,
   );
@@ -4919,7 +4936,8 @@ async function runBenchmarkToolPrompt(baseUrl, model, prompt, signal, provider) 
     totalDurationMs: durationNsToMs(sum('total_duration')),
     promptEvalDurationMs: durationNsToMs(sum('prompt_eval_duration')),
     loadDurationMs: durationNsToMs(replies[0]?.load_duration),
-    thinkingDisabled,
+    // As runBenchmarkPromptParity: off only when it was, by the request and the replies.
+    thinkingDisabled: thinkingDisabled && !thinksRegardless(model) && !replies.some((reply) => String(reply?.message?.thinking ?? '').trim()),
     toolAnswer: task
       ? { calls: outcome.turns.flatMap((turn) => turn.calls), verdict: { score: outcome.score, verdict: outcome.verdict } }
       : null,
