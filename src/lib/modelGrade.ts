@@ -74,6 +74,8 @@ export type GradeRow = Pick<ModelRow, 'params' | 'sizeGb' | 'fitOverride'> & Cap
   generationKind?: ModelRow['generationKind'];
   /** How the installed copy was squeezed, as Ollama or LM Studio names it ("Q4_K_M", "Q2_0", "4bit"). */
   quantization?: string;
+  /** The size a "latest" row is (ollamaCatalog.cjs latestSizeTag): "20b" for gpt-oss:latest. */
+  sizeTag?: string;
 };
 
 /**
@@ -152,6 +154,17 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
 /** "qwen3:30b-a3b": a Models row keeps the family in name and the whole tag in displayName. */
 const fullName = (row: { name: string; displayName?: string }) => row.displayName ?? row.name;
 
+/**
+ * The name a grade reads the model's size and build from: a "latest" row as
+ * the size it is (sizeTag, from ollamaCatalog.cjs), so gpt-oss:latest is read
+ * as gpt-oss:20b, a mixture of experts, and mixtral:latest as mixtral:8x7b.
+ */
+function gradeName(row: { name: string; displayName?: string; sizeTag?: string }): string {
+  const name = fullName(row);
+  const [family, tag = 'latest'] = name.split(':');
+  return row.sizeTag && tag.toLowerCase() === 'latest' ? `${family}:${row.sizeTag}` : name;
+}
+
 function familyOf(name: string): string {
   return name.toLowerCase().split(':')[0].split('/').pop() ?? '';
 }
@@ -201,9 +214,9 @@ type Squeeze = { bits: number; from: 'name' | 'size' };
  * comes out at or above what the label will say once it is installed (Bonsai
  * 2's are Q2_0): a download is never marked down harder than its copy will be.
  */
-function squeezedBits(row: Pick<GradeRow, 'name' | 'quantization' | 'params' | 'sizeGb'> & { displayName?: string }): Squeeze | null {
+function squeezedBits(row: Pick<GradeRow, 'name' | 'quantization' | 'params' | 'sizeGb' | 'sizeTag'> & { displayName?: string }): Squeeze | null {
   const label = String(row.quantization ?? '').trim();
-  const tag = fullName(row).toLowerCase().split(':')[1] ?? '';
+  const tag = gradeName(row).toLowerCase().split(':')[1] ?? '';
   const match = label
     ? label.match(/^[it]?q(\d)(?:_|$)/i) ?? label.match(/^(\d)[-_ ]?bits?$/i)
     : tag.match(/(?:^|[-_])[it]?q(\d)(?:_|-|$)/);
@@ -259,10 +272,27 @@ const MEASURED_READ_SHARE: Record<string, number> = {
   'gemma4:e2b': 0.37, 'gemma4:e4b': 0.37, 'gemma4:latest': 0.37, gemma4: 0.58,
 };
 
-/** A table's entry for family:tag, else for the tag's size ("26b" of "26b-mlx": the same model, built another way), else for the family. */
+/**
+ * A table's entry for family:tag, else for the tag's size ("26b" of "26b-mlx":
+ * the same model, built another way), else for the family.
+ *
+ * An LM Studio key or a Hugging Face name ("openai/gpt-oss-20b",
+ * "hf.co/unsloth/gpt-oss-20b-GGUF:F16") has no family:tag. Its last part is
+ * read as one, split at each hyphen in turn, so both are gpt-oss:20b: they were
+ * graded as dense models, "Too big" on an 8 GB card where Ollama's copy of the
+ * same weights is a C.
+ */
 function keyedBySize(table: Record<string, number>, lowerName: string): number | undefined {
   const [family, tag = ''] = lowerName.split(':');
-  return table[`${family}:${tag}`] ?? table[`${family}:${tag.split('-')[0]}`] ?? table[family];
+  const own = table[`${family}:${tag}`] ?? table[`${family}:${tag.split('-')[0]}`] ?? table[family];
+  if (own !== undefined || !family.includes('/')) return own;
+  const last = family.split('/').pop() ?? '';
+  if (table[last] !== undefined) return table[last];
+  for (let at = last.indexOf('-'); at > 0; at = last.indexOf('-', at + 1)) {
+    const found = table[`${last.slice(0, at)}:${last.slice(at + 1).split('-')[0]}`];
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 /**
@@ -298,16 +328,16 @@ export function activeShare(name: string, totalB: number | null, description?: s
   return described && totalB ? clamp(described / totalB, 0.02, 1) : 1;
 }
 
-type SizedRow = { name: string; displayName?: string; params: string; sizeGb: number | null; description?: string };
+type SizedRow = { name: string; displayName?: string; sizeTag?: string; params: string; sizeGb: number | null; description?: string };
 
 function shareOf(row: SizedRow): number {
-  return activeShare(fullName(row), paramsBillions(row), row.description);
+  return activeShare(gradeName(row), paramsBillions(row), row.description);
 }
 
 function readGbPerToken(row: SizedRow, sizeGb: number): number {
   const share = shareOf(row);
   if (share < 1) return sizeGb * Math.min(1, share * EXPERT_ROUTING_COST);
-  return sizeGb * (keyedBySize(MEASURED_READ_SHARE, fullName(row).toLowerCase()) ?? 1);
+  return sizeGb * (keyedBySize(MEASURED_READ_SHARE, gradeName(row).toLowerCase()) ?? 1);
 }
 
 /** Graphics memory a model can be held in: none when it is only a carve-out (USABLE_VRAM_MIN_GB). */

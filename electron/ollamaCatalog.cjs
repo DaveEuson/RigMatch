@@ -179,6 +179,31 @@ function inferParamsFromTag(tag, sizeGb) {
   return `${match[1]}${match[2].toUpperCase()}`;
 }
 
+/** A tag that names a size: "20b", "0.6b", "e4b", "8x7b" (the rule rigmatch-fit lists by, cli/fitCheck.ts). */
+const SIZE_TAG = /^(?:\d+(?:\.\d+)?[mb]|e\d+(?:\.\d+)?b|\d+x\d+(?:\.\d+)?b)$/i;
+
+/**
+ * The size a family's "latest" is, from the family's sizes ({ tag: { sizeGb,
+ * cloudOnly } }): the size with the same download. Null when none matches.
+ *
+ * ollama.com lists latest as a row of its own, and graded under that name it
+ * lost what the size's name says: gpt-oss:latest is gpt-oss:20b, a mixture of
+ * experts that reads 3.6B of its 21B for each word, and was graded as a dense
+ * model, "Too big" on an 8 GB card where gpt-oss:20b is a C.
+ */
+function latestSizeTag(sizes) {
+  const latestGb = sizes?.latest?.sizeGb;
+  if (!latestGb) return null;
+  return Object.keys(sizes).find((tag) => SIZE_TAG.test(tag) && !sizes[tag].cloudOnly && sizes[tag].sizeGb === latestGb) ?? null;
+}
+
+/** A "latest" row with its size: the tag (modelGrade.ts grades by it), and the size's parameters when its own label names none. */
+function withLatestSize(row, sizeTag) {
+  if (row.tag !== 'latest' || !sizeTag) return row;
+  const params = /^\d/.test(String(row.params)) ? row.params : inferParamsFromTag(sizeTag, row.sizeGb);
+  return { ...row, sizeTag, params };
+}
+
 function inferParamsFromModelName(model) {
   const match = String(model || '').match(/(?:^|[-_:])(\d+(?:\.\d+)?)(m|b)(?:[-_:]|$)/i);
   if (!match) return null;
@@ -374,10 +399,12 @@ function parseOllamaFamilySizes(name, html, ggufSizes = {}) {
 function parseOllamaFamilyRows(name, html) {
   const source = String(html || '');
   const facts = parseOllamaFamilyFacts(source);
-  const described = scanOllamaFamilyRows(name, source).map(({ inputs, cloudOnly, sizeRangeGb, ...row }) => {
+  const scanned = scanOllamaFamilyRows(name, source);
+  const sizeTag = latestSizeTag(Object.fromEntries(scanned.map((row) => [row.tag, row])));
+  const described = scanned.map(({ inputs, cloudOnly, sizeRangeGb, ...row }) => {
     const capabilities = ollamaCapabilitiesFor({ name, tag: row.tag, inputs, badges: facts.badges, description: facts.description });
     return {
-      ...row,
+      ...withLatestSize(row, sizeTag),
       // Two sizes the page alone could not tell apart: kept for the snapshot,
       // which read the registry, to settle (applyCapabilitySnapshot).
       ...(sizeRangeGb && !row.appleSizeGb ? { sizeRangeGb } : {}),
@@ -396,6 +423,7 @@ function parseOllamaFamilyRows(name, html) {
  * library listing said about it (its pulls).
  */
 function snapshotFamilyRows(entry, facts) {
+  const sizeTag = latestSizeTag(facts.sizes ?? {});
   const rows = Object.entries(facts.sizes ?? {}).filter(([tag]) => isValidOllamaTag(tag)).map(([tag, size]) => {
     const sizeGb = size.sizeGb ?? null;
     const capabilities = ollamaCapabilitiesFor({
@@ -405,7 +433,7 @@ function snapshotFamilyRows(entry, facts) {
       badges: facts.badges ?? [],
       description: facts.description ?? '',
     });
-    return {
+    return withLatestSize({
       ...entry,
       id: `${entry.name}:${tag}`,
       tag,
@@ -416,7 +444,7 @@ function snapshotFamilyRows(entry, facts) {
       ...(capabilities ? { capabilities } : {}),
       ...(facts.description ? { description: facts.description } : {}),
       ...(size.cloudOnly ? { cloudOnly: true } : {}),
-    };
+    }, sizeTag);
   });
   return sortOllamaFamilyRows(rows).slice(0, OLLAMA_FAMILY_TAG_LIMIT);
 }
@@ -476,7 +504,7 @@ function applyCapabilitySnapshot(entries, snapshot) {
       description: facts.description ?? '',
     });
     const takesSize = (entry.sizeGb == null || entry.live === false) && sizes[tag]?.sizeGb;
-    return {
+    return withLatestSize({
       ...entry,
       ...(tag !== entry.tag ? { tag, id: `${entry.name}:${tag}` } : {}),
       ...(capabilities ? { capabilities } : {}),
@@ -484,7 +512,7 @@ function applyCapabilitySnapshot(entries, snapshot) {
       ...(sizes[tag]?.cloudOnly ? { cloudOnly: true } : {}),
       ...(takesSize ? { sizeGb: sizes[tag].sizeGb } : {}),
       ...(takesSize && sizes[tag].appleSizeGb ? { appleSizeGb: sizes[tag].appleSizeGb } : {}),
-    };
+    }, latestSizeTag(sizes));
   });
 }
 
@@ -504,6 +532,7 @@ module.exports = {
   catalogSizesInGiB,
   inferParamsFromTag,
   inferParamsFromModelName,
+  latestSizeTag,
   sortOllamaFamilyRows,
   parseOllamaFamilyFacts,
   parseOllamaRowFacts,
