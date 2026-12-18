@@ -242,6 +242,7 @@ import {
   resultsOfShow,
   writeAdvancedLabResults,
   wasJudged,
+  replacesBestAttempt,
   checkState,
   type DemoArtifact,
   type AdvancedLabResult,
@@ -4506,8 +4507,8 @@ function App() {
   }, [runImprovePass]);
 
   // Auto-improve: run up to N improve passes back to back, each feeding the
-  // latest code forward, and keep the BEST-scoring attempt (with judge grading on,
-  // "best" genuinely means "most working"). Stops early on a strong score or when
+  // latest code forward, and keep the BEST attempt: a judged score beats an
+  // unjudged one, then the higher score wins (replacesBestAttempt). Stops early on a strong score or when
   // the user hits Stop. Always ends showing something — the best attempt so far.
   const autoImproveAppBuilder = useCallback(async (previousDemo: DemoArtifact, times: number) => {
     const { model, html: startHtml } = previousDemo;
@@ -4535,8 +4536,9 @@ function App() {
       latestHtml = attempt.html;
       reviewNote = extractJudgedProblem(attempt.result.checks);
       const passJudged = wasJudged(attempt.result);
-      if ((attempt.result.score ?? 0) >= (best.score ?? 0)) {
-        best = { model, kind: 'app', html: attempt.html, judged: passJudged, grade: attempt.result.grade, score: attempt.result.score };
+      const candidate: DemoArtifact = { model, kind: 'app', html: attempt.html, judged: passJudged, grade: attempt.result.grade, score: attempt.result.score };
+      if (replacesBestAttempt(candidate, best)) {
+        best = candidate;
         writeAdvancedLabResults({ ...readAdvancedLabResults(), [model]: attempt.result });
       }
       // A strong score only ends the loop when the JUDGE actually verified this

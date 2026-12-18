@@ -37,6 +37,22 @@ export function wasJudged(result: AdvancedLabResult): boolean {
   return (result.checks ?? []).some((check) => check.label.startsWith('Judged'));
 }
 
+/**
+ * Whether an Auto-improve pass replaces the best attempt so far. A judged score
+ * always beats an unjudged one: a structural 100 says only that the code has a
+ * canvas and key handlers, and it kept a broken original over a judged 90,
+ * which then ended the loop (bug scan 2026-12-15, finding 16). Between two of
+ * a kind the higher score wins, and a tie goes to the newer attempt.
+ */
+export function replacesBestAttempt(
+  next: Pick<DemoArtifact, 'judged' | 'score'>,
+  best: Pick<DemoArtifact, 'judged' | 'score'>,
+): boolean {
+  const nextJudged = next.judged === true;
+  if (nextJudged !== (best.judged === true)) return nextJudged;
+  return (next.score ?? 0) >= (best.score ?? 0);
+}
+
 /** One line in a result's rubric: a pass, a miss, or not checked at all. */
 export type AdvancedLabCheck = {
   label: string;
