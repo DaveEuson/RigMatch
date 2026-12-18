@@ -117,10 +117,22 @@ test('a frame or another page may not write to the clipboard', () => {
   assert.match(refusal('clipboard-sanitized-write', {}), /own page/);
 });
 
+test('notifications and the microphone are RigMatch\'s own page\'s too, never a frame\'s', () => {
+  // A model-written App Builder preview posted desktop notifications as
+  // RigMatch (bug scan 2026-12-15, finding 18).
+  const own = { requestingUrl: appUrl, isMainFrame: true };
+  assert.equal(refusal('notifications', own), null, 'What\'s New\'s new-model alerts');
+  assert.equal(refusal('media', { ...own, mediaTypes: ['audio'] }), null, 'the listening test');
+  assert.equal(refusal('audioCapture', own), null);
+  for (const frame of [{ requestingUrl: 'rigmatch-preview://app/p1', isMainFrame: false }, { requestingUrl: appUrl, isMainFrame: false }, { requestingUrl: appUrl }, {}]) {
+    assert.match(refusal('notifications', frame), /only RigMatch's own page may use notifications/, JSON.stringify(frame));
+    assert.match(refusal('media', { ...frame, mediaTypes: ['audio'] }), /only RigMatch's own page may use media/, JSON.stringify(frame));
+  }
+  assert.match(refusal('notifications', { requestingUrl: 'https://evil.test/', isMainFrame: true }), /own page/);
+});
+
 test('the rest of the allowlist is unchanged', () => {
-  assert.equal(refusal('notifications', {}), null);
-  assert.equal(refusal('media', { mediaTypes: ['audio'] }), null);
-  assert.match(refusal('media', { mediaTypes: ['audio', 'video'] }), /only audio/);
+  assert.match(refusal('media', { requestingUrl: appUrl, isMainFrame: true, mediaTypes: ['audio', 'video'] }), /only audio/);
   for (const permission of ['clipboard-read', 'geolocation', 'midi', 'usb', 'serial']) {
     assert.match(refusal(permission, { requestingUrl: appUrl, isMainFrame: true }), /not in ALLOWED_PERMISSIONS/, permission);
   }
