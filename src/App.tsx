@@ -2968,7 +2968,7 @@ function App() {
     if (needed.length === 0) return true;
 
     setActivity(`Downloading ${needed.map((m) => m.label).join(' + ')} — ${formatBytesGb(totalBytes)} in total.`);
-    for (const item of needed) {
+    for (const [index, item] of needed.entries()) {
       // A video model and its encoder are two files; Stop during the first
       // must not be followed by the second starting anyway.
       if (pullQueueShouldStop()) return false;
@@ -3001,6 +3001,8 @@ function App() {
           // gated file, and the downloader keeps it off the CDN.
           sha256: item.sha256,
           token: item.gated ? readHuggingFaceToken() || undefined : undefined,
+          // Free space is checked for the whole model before its first file.
+          laterBytes: needed.slice(index + 1).reduce((sum, later) => sum + later.bytes, 0),
         });
       } catch (error) {
         // A canceled stream lands here too; say stopped rather than failed,
