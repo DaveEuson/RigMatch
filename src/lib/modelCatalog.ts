@@ -2064,6 +2064,8 @@ export function getPlatformFit(displayName: string, platform: string): { compati
 
 /** Graphics memory below this holds no model: an integrated GPU's carve-out, or an old 1 GB card. */
 export const USABLE_VRAM_MIN_GB = 2;
+/** The biggest download the processor runs well on its own, with no graphics memory to help. */
+const PROCESSOR_MODEL_MAX_GB = 4;
 
 export function getHardwareFit(row: Pick<ModelRow, 'params' | 'sizeGb' | 'fitOverride'>, vramGb: number): HardwareFit {
   // A video model is sized by the Video Lab's rules, which know ComfyUI
@@ -2098,7 +2100,7 @@ export function getHardwareFit(row: Pick<ModelRow, 'params' | 'sizeGb' | 'fitOve
   // with nothing found, which read as "cannot tell" even for a 70B model.
   if (vramGb < USABLE_VRAM_MIN_GB) {
     const card = vramGb > 0 ? `${formatGb(vramGb)} of graphics memory is too little to hold a model` : 'no graphics memory was found';
-    return sizeGb <= 4
+    return sizeGb <= PROCESSOR_MODEL_MAX_GB
       ? {
         tone: 'tight',
         label: 'Small pick',
@@ -2161,6 +2163,20 @@ export function getHardwareFit(row: Pick<ModelRow, 'params' | 'sizeGb' | 'fitOve
       detail: ramAssist
         ? `${formatGb(sizeGb)} may spill past ${vramLabel}, but it is close enough for a cautious trial.`
         : `${formatGb(sizeGb)} is close to the limit for ${vramLabel}. Short tests are safer.`,
+      recommend: true,
+    };
+  }
+
+  // What the processor runs on its own (the rule above, under
+  // USABLE_VRAM_MIN_GB) is never too big beside a small card, which holds part
+  // of it while the processor runs the rest. Without this a 3 GB qwen3.5:4b was
+  // a "Small pick" with 1.9 GB of graphics memory and "Too big" with 2 GB: an
+  // MX450, a GT 1030, a GTX 1050 laptop.
+  if (sizeGb <= PROCESSOR_MODEL_MAX_GB) {
+    return {
+      tone: 'tight',
+      label: `RAM assist · ${formatGb(sizeGb)}`,
+      detail: `${formatGb(sizeGb)} is more than ${vramLabel} holds, so the processor runs the rest from system memory.`,
       recommend: true,
     };
   }
