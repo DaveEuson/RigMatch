@@ -478,6 +478,16 @@ function createWindow() {
   // queries a page can make without prompting. Both are needed, or a permission
   // denied at the prompt still reads as "granted" when queried.
   win.webContents.session.setPermissionCheckHandler((_contents, permission, _origin, details) => decide(permission, details));
+  // WebRTC is the one way out the preview CSP cannot close: a model-written
+  // App Builder preview sent UDP to a STUN address while the dialog said the
+  // network was blocked. RigMatch's own page never uses WebRTC, so no frame in
+  // this window may send UDP outside a proxy, frames nested inside a preview
+  // included. The preview wrapper also takes RTCPeerConnection away
+  // (labPreview.ts). Left open: a srcdoc frame the preview makes gets a fresh
+  // RTCPeerConnection and can still reach a TURN server over TCP. Electron 42
+  // has no switch that turns WebRTC off, ignores CSP's webrtc 'block', and
+  // fires no will-frame-navigate for about:srcdoc.
+  win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
 
   if (isDev()) {
     win.loadURL('http://127.0.0.1:5173');
