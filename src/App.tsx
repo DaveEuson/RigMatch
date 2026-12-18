@@ -91,6 +91,7 @@ import {
   reportResults,
   reportRows,
   reportStorageCandidates,
+  reportSaveNote,
   rerankReport,
   rescoreEntry,
 } from './lib/runReports';
@@ -186,6 +187,7 @@ import {
   toRunHardware,
   toRunHistoryEntry,
   writeRunHistory,
+  runHistorySaveNote,
   type RunHistory,
 } from './lib/runHistory';
 import { estimateBenchmarkMs, estimateSpeedDateMs } from './lib/runEstimates';
@@ -366,6 +368,18 @@ const QUICK_CHECK_WARNING_KEY = QUICK_CHECK_SHEET_STORAGE_KEY;
 const initialHosts = isDesktopRuntime ? [] : demoHosts.filter((host) => host.isLocal);
 const initialSelectedHostId = initialHosts[0]?.id ?? 'localhost';
 
+// Start empty on desktop: pre-picking five models made the wizard tick "Pick"
+// as done before the user chose anything, showed the alternatives grayed out
+// as "Lineup full", and told people to pick while having already picked for
+// them. Simple Mode offers an explicit "Choose for me" instead. The browser
+// demo keeps a filled lineup so the flow can be explored without setup.
+// "Clear all data" starts from here too: it refilled the five, Pick showed
+// done and offered "Download 5 models" unchecked against the card (bug scan
+// 2026-12-15, finding 27).
+function startingShortlist(): Set<string> {
+  return new Set(isDesktopRuntime ? [] : DEFAULT_SHORTLIST_IDS);
+}
+
 const LM_STUDIO_HOST_ID = 'lm-studio-localhost';
 /** LM Studio's row in My PC's host table: the full refresh and the reconnect check both add it. */
 function lmStudioHostFor(status: OllamaStatus, hostname: string): NetworkHost {
@@ -453,14 +467,7 @@ function App() {
   useEffect(() => {
     queuedModelIdsRef.current = queuedModelIds;
   }, [queuedModelIds]);
-  // Start empty on desktop: pre-picking five models made the wizard tick "Pick"
-  // as done before the user chose anything, showed the alternatives grayed out
-  // as "Lineup full", and told people to pick while having already picked for
-  // them. Simple Mode offers an explicit "Choose for me" instead. The browser
-  // demo keeps a filled lineup so the flow can be explored without setup.
-  const [shortlistIds, setShortlistIds] = useState<Set<string>>(
-    () => new Set(isDesktopRuntime ? [] : DEFAULT_SHORTLIST_IDS),
-  );
+  const [shortlistIds, setShortlistIds] = useState<Set<string>>(startingShortlist);
   const [isScanningRig, setIsScanningRig] = useState(false);
   const [isBenchmarking, setIsBenchmarking] = useState(false);
   const [externalBenchmark, setExternalBenchmark] = useState<BenchmarkStatus | null>(null);
@@ -578,9 +585,7 @@ function App() {
     // the demo page; it is never persisted and never reaches desktop.
     if (!isDesktopRuntime) return demoRunHistory();
     const stored = readRunHistory();
-    const seeded = seedFromBenchmarkResults(stored, savedHistory?.benchmarkByModel ?? {}, savedHistory?.modelScores ?? {});
-    if (seeded !== stored) writeRunHistory(seeded);
-    return seeded;
+    return seedFromBenchmarkResults(stored, savedHistory?.benchmarkByModel ?? {}, savedHistory?.modelScores ?? {});
   });
   // Derived, not tracked separately: before 0.3.8 this was its own useState that
   // was never persisted, so every trend reset on close.
@@ -1101,11 +1106,7 @@ function App() {
         gpuContention: runGpuContentionRef.current,
       });
     });
-    setRunHistory((current) => {
-      const next = appendRuns(current, entries);
-      if (next !== current) writeRunHistory(next);
-      return next;
-    });
+    setRunHistory((current) => appendRuns(current, entries));
   }, [currentSuiteName, system]);
   /**
    * Keep a finished test as a report that can be reopened: its ranking and
@@ -1297,6 +1298,20 @@ function App() {
     // an unrelated message and appear to fix it.
     setSimpleNoticeAction(action ?? null);
   }, []);
+
+  // What a save of the test timeline or the test history came to. A store that
+  // could not be saved at all is said once, until a save of it lands again; a
+  // partial save is a status line each time, as for the scores' history.
+  const saveFailedRef = useRef(new Set<string>());
+  const noteSaveOutcome = useCallback((store: 'timeline' | 'reports', note: string | null, failed: boolean) => {
+    if (failed) {
+      if (!saveFailedRef.current.has(store) && note) tellUser(note);
+      saveFailedRef.current.add(store);
+      return;
+    }
+    saveFailedRef.current.delete(store);
+    if (note) setActivity(note);
+  }, [tellUser]);
 
   // A Lab result storage refused is held for the session (labResults.ts). Said
   // once here, since the test's own screen reports a clean finish either way.
@@ -1549,11 +1564,7 @@ function App() {
       setPendingScoreClear(null);
       // Clear the timeline too — otherwise "clear all" leaves trends behind and
       // the next run reports a delta against a score the user thought was gone.
-      setRunHistory(() => {
-        const cleared = emptyRunHistory();
-        writeRunHistory(cleared);
-        return cleared;
-      });
+      setRunHistory(emptyRunHistory());
       // Reports carry every model's answers. Written here because the save
       // effect skips an empty list.
       setRunReports([]);
@@ -1570,11 +1581,7 @@ function App() {
     setBenchmarkByModel((current) => removeBenchmarkResults(current, aliases));
     setListTestResult((current) => removeListTestScores(current, aliases));
     setClearedTopMatches((current) => removeSetValues(current, aliases));
-    setRunHistory((current) => {
-      const next = removeRuns(current, aliases);
-      if (next !== current) writeRunHistory(next);
-      return next;
-    });
+    setRunHistory((current) => removeRuns(current, aliases));
     clearModelFromBlindTaste(aliases);
     setRunReports((current) => {
       const next = removeModelFromReports(current, aliases);
@@ -2073,7 +2080,7 @@ function App() {
       setListTestResult(null);
     setReportReady(false);
       setQueuedModelIds(new Set<string>());
-      setShortlistIds(new Set(DEFAULT_SHORTLIST_IDS));
+      setShortlistIds(startingShortlist());
       setPendingRunMode(null);
       setPendingSingleModel(null);
       setBenchmarkQuestionCount(10);
@@ -2700,11 +2707,7 @@ function App() {
         : current));
       setRunReports((current) => replaceRunInReports(current, retested, rescoreEntry, rerankReport));
       // The timeline keeps one entry per run, so the run's entry takes the new score in place.
-      setRunHistory((current) => {
-        const next = replaceRunScores(current, retested, toTestedModelScore(retested).preciseTotal);
-        if (next !== current) writeRunHistory(next);
-        return next;
-      });
+      setRunHistory((current) => replaceRunScores(current, retested, toTestedModelScore(retested).preciseTotal));
       const answer = retested.prompts.find((prompt) => prompt.id === promptId);
       tellUser(answer?.timedOut
         ? `${label} ran out of time again, so the score is unchanged. Something may still be using the graphics card.${busyNote}`
@@ -4763,8 +4766,19 @@ function App() {
    */
   useEffect(() => {
     if (runReports.length === 0) return;
-    writeLocalJsonWithFallback(RUN_REPORTS_STORAGE_KEY, reportStorageCandidates(runReports));
-  }, [runReports]);
+    const written = writeLocalJsonWithFallback(RUN_REPORTS_STORAGE_KEY, reportStorageCandidates(runReports));
+    noteSaveOutcome('reports', reportSaveNote(written), written < 0);
+  }, [runReports, noteSaveOutcome]);
+
+  // Every change to the timeline is written here, the one place that can say
+  // when storage refused it. writeRunHistory kept the newest 50 runs when the
+  // full write failed and told nobody: up to 150 runs and their trends were
+  // gone at the next launch (bug scan 2026-12-15, finding 26).
+  useEffect(() => {
+    if (!isDesktopRuntime) return;
+    const written = writeRunHistory(runHistory);
+    noteSaveOutcome('timeline', runHistorySaveNote(written), written !== null && written.saved < 0);
+  }, [runHistory, noteSaveOutcome]);
 
   useEffect(() => {
     writeLocal(UI_MODE_STORAGE_KEY, uiMode);

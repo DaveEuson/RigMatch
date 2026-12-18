@@ -98,6 +98,22 @@ export function reportStorageCandidates(reports: StoredRunReport[]): Array<() =>
 }
 
 /**
+ * What to tell the user after test history landed on rung `written` of
+ * reportStorageCandidates, or null when they were saved as usual. The write's
+ * result was ignored, so answers and whole reports went without a word.
+ */
+export function reportSaveNote(written: number): string | null {
+  if (written < 0) {
+    return 'RigMatch could not save your test history: there is no storage space left for it. It stays until RigMatch closes. Clearing old scores or chats in Settings makes room.';
+  }
+  if (written === 0) return null;
+  if (written === 1) return 'Storage is nearly full, so test history kept answers for your 3 latest tests only. Every test is still listed.';
+  if (written === 2) return 'Storage is nearly full, so test history kept answers for your latest test only. Every test is still listed.';
+  if (written === 3) return 'Storage is nearly full, so test history kept no answers. Every test is still listed.';
+  return 'Storage is nearly full, so test history kept only your 10 latest tests, without their answers.';
+}
+
+/**
  * The reports with one model's results and answers taken out, for "Clear
  * score". A report left with nobody in it goes; one whose winner was cleared
  * is headed by the next in its ranking. The same list back when the model is
