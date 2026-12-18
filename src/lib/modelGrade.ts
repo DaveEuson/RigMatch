@@ -74,6 +74,8 @@ export type GradeRow = Pick<ModelRow, 'params' | 'sizeGb' | 'fitOverride'> & Cap
   generationKind?: ModelRow['generationKind'];
   /** How the installed copy was squeezed, as Ollama or LM Studio names it ("Q4_K_M", "Q2_0", "4bit"). */
   quantization?: string;
+  /** The size a "latest" row is (ollamaCatalog.cjs latestSizeTag): "20b" for gpt-oss:latest. */
+  sizeTag?: string;
 };
 
 /**
@@ -152,6 +154,17 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
 /** "qwen3:30b-a3b": a Models row keeps the family in name and the whole tag in displayName. */
 const fullName = (row: { name: string; displayName?: string }) => row.displayName ?? row.name;
 
+/**
+ * The name a grade reads the model's size and build from: a "latest" row as
+ * the size it is (sizeTag, from ollamaCatalog.cjs), so gpt-oss:latest is read
+ * as gpt-oss:20b, a mixture of experts, and mixtral:latest as mixtral:8x7b.
+ */
+function gradeName(row: { name: string; displayName?: string; sizeTag?: string }): string {
+  const name = fullName(row);
+  const [family, tag = 'latest'] = name.split(':');
+  return row.sizeTag && tag.toLowerCase() === 'latest' ? `${family}:${row.sizeTag}` : name;
+}
+
 function familyOf(name: string): string {
   return name.toLowerCase().split(':')[0].split('/').pop() ?? '';
 }
@@ -201,9 +214,9 @@ type Squeeze = { bits: number; from: 'name' | 'size' };
  * comes out at or above what the label will say once it is installed (Bonsai
  * 2's are Q2_0): a download is never marked down harder than its copy will be.
  */
-function squeezedBits(row: Pick<GradeRow, 'name' | 'quantization' | 'params' | 'sizeGb'> & { displayName?: string }): Squeeze | null {
+function squeezedBits(row: Pick<GradeRow, 'name' | 'quantization' | 'params' | 'sizeGb' | 'sizeTag'> & { displayName?: string }): Squeeze | null {
   const label = String(row.quantization ?? '').trim();
-  const tag = fullName(row).toLowerCase().split(':')[1] ?? '';
+  const tag = gradeName(row).toLowerCase().split(':')[1] ?? '';
   const match = label
     ? label.match(/^[it]?q(\d)(?:_|$)/i) ?? label.match(/^(\d)[-_ ]?bits?$/i)
     : tag.match(/(?:^|[-_])[it]?q(\d)(?:_|-|$)/);
@@ -259,10 +272,27 @@ const MEASURED_READ_SHARE: Record<string, number> = {
   'gemma4:e2b': 0.37, 'gemma4:e4b': 0.37, 'gemma4:latest': 0.37, gemma4: 0.58,
 };
 
-/** A table's entry for family:tag, else for the tag's size ("26b" of "26b-mlx": the same model, built another way), else for the family. */
+/**
+ * A table's entry for family:tag, else for the tag's size ("26b" of "26b-mlx":
+ * the same model, built another way), else for the family.
+ *
+ * An LM Studio key or a Hugging Face name ("openai/gpt-oss-20b",
+ * "hf.co/unsloth/gpt-oss-20b-GGUF:F16") has no family:tag. Its last part is
+ * read as one, split at each hyphen in turn, so both are gpt-oss:20b: they were
+ * graded as dense models, "Too big" on an 8 GB card where Ollama's copy of the
+ * same weights is a C.
+ */
 function keyedBySize(table: Record<string, number>, lowerName: string): number | undefined {
   const [family, tag = ''] = lowerName.split(':');
-  return table[`${family}:${tag}`] ?? table[`${family}:${tag.split('-')[0]}`] ?? table[family];
+  const own = table[`${family}:${tag}`] ?? table[`${family}:${tag.split('-')[0]}`] ?? table[family];
+  if (own !== undefined || !family.includes('/')) return own;
+  const last = family.split('/').pop() ?? '';
+  if (table[last] !== undefined) return table[last];
+  for (let at = last.indexOf('-'); at > 0; at = last.indexOf('-', at + 1)) {
+    const found = table[`${last.slice(0, at)}:${last.slice(at + 1).split('-')[0]}`];
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 /**
@@ -298,16 +328,16 @@ export function activeShare(name: string, totalB: number | null, description?: s
   return described && totalB ? clamp(described / totalB, 0.02, 1) : 1;
 }
 
-type SizedRow = { name: string; displayName?: string; params: string; sizeGb: number | null; description?: string };
+type SizedRow = { name: string; displayName?: string; sizeTag?: string; params: string; sizeGb: number | null; description?: string };
 
 function shareOf(row: SizedRow): number {
-  return activeShare(fullName(row), paramsBillions(row), row.description);
+  return activeShare(gradeName(row), paramsBillions(row), row.description);
 }
 
 function readGbPerToken(row: SizedRow, sizeGb: number): number {
   const share = shareOf(row);
   if (share < 1) return sizeGb * Math.min(1, share * EXPERT_ROUTING_COST);
-  return sizeGb * (keyedBySize(MEASURED_READ_SHARE, fullName(row).toLowerCase()) ?? 1);
+  return sizeGb * (keyedBySize(MEASURED_READ_SHARE, gradeName(row).toLowerCase()) ?? 1);
 }
 
 /** Graphics memory a model can be held in: none when it is only a carve-out (USABLE_VRAM_MIN_GB). */
@@ -381,19 +411,26 @@ const SPILL_RESERVED_RAM_GB = 6;
  * usual one: when it is not a mixture, would not fit in system memory beside
  * the system, or would run under MIN_SPILL_TOKENS_PER_SECOND. Not on a Mac,
  * where past its share of memory a model is swapped, not spilled.
+ *
+ * With no graphics memory that holds a model (USABLE_VRAM_MIN_GB) all of it
+ * waits in system memory, and the same test of speed decides. A PC with no
+ * card and 64 GB gave qwen3:30b an F, and the same PC with a 2 GB card a C.
  */
 export function mixtureSpillFit(row: GradeRow, hardware: GradeHardware): HardwareFit | null {
   if (row.fitOverride || !row.sizeGb || hardware.unifiedMemory || !hardware.ramGb) return null;
-  if (hardware.vramGb < USABLE_VRAM_MIN_GB || shareOf(row) >= 1) return null;
+  if (shareOf(row) >= 1) return null;
   if (getHardwareFit({ ...row, fitOverride: undefined }, hardware.vramGb).tone !== 'out-of-league') return null;
-  const spilled = row.sizeGb - hardware.vramGb * 0.9;
+  const vramGb = usableVram(hardware);
+  const spilled = row.sizeGb - vramGb * 0.9;
   if (spilled > hardware.ramGb - SPILL_RESERVED_RAM_GB) return null;
-  const speed = estimateTokensPerSecond(row, hardware, null);
+  const speed = estimateTokensPerSecond(row, { ...hardware, vramGb }, null);
   if (!speed || speed < MIN_SPILL_TOKENS_PER_SECOND) return null;
   return {
     tone: 'tight',
     label: `RAM assist · ${formatGb(row.sizeGb)}`,
-    detail: `Bigger than your ${formatGb(hardware.vramGb)} of graphics memory, but it runs only part of itself per word, so the ${formatGb(Math.max(0, spilled))} that does not fit can wait in system memory`,
+    detail: vramGb > 0
+      ? `Bigger than your ${formatGb(hardware.vramGb)} of graphics memory, but it runs only part of itself per word, so the ${formatGb(Math.max(0, spilled))} that does not fit can wait in system memory`
+      : 'Too big for the processor as a whole model, but it runs only part of itself per word, so the processor keeps up from system memory',
     recommend: true,
   };
 }
@@ -612,8 +649,12 @@ export function gradeModel(row: GradeRow, hardware: GradeHardware, evidence: Gra
   const speedSource = measured && measured > 0 ? 'measured' : evidence.bandwidthGbps ? 'this-pc' : 'estimate';
   const quality = qualityPoints(row, evidence);
   // On the processor a chat's memory comes out of system RAM, which nothing
-  // here measures, so room to chat neither helps nor hurts.
-  const context = vramGb <= 0 ? 50 : contextPoints(spareGb ?? 0, paramsBillions(row) ?? 1);
+  // here measures, so room to chat neither helps nor hurts. So does it for a
+  // model that spills past a card: the part in system memory keeps its share
+  // there. Counted as none, a 2 GB card made old 7B models a D that the
+  // processor alone made a C.
+  const spills = !hardware.unifiedMemory && (row.sizeGb ?? 0) > vramGb;
+  const context = vramGb <= 0 || spills ? 50 : contextPoints(spareGb ?? 0, paramsBillions(row) ?? 1);
   const raw = quality.points * 0.5 + speedPoints(tokensPerSecond ?? 0) * 0.25 + fitPts * 0.15 + context * 0.1;
   const points = Math.round(crowded ? Math.min(raw, 54) : squeezed ? Math.min(raw, 69) : raw);
 
