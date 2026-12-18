@@ -879,10 +879,12 @@ test('--measure <model> end to end, on any machine: a plain model is timed besid
     assert.deepEqual(ollama.unloads(), ['gemma3:12b', 'gemma3:12b'], 'once for each run');
     assert.equal(ollama.calls.some((call) => call.path === '/api/pull'), false);
 
-    // Not installed: the pull command, nothing run, and exit 1.
-    const missing = await runCli(['--measure', 'phi4:14b'], { OLLAMA_HOST: ollama.host });
+    // Not installed: the pull command, nothing run, and exit 1. A model small
+    // enough to run on any machine: one graded F here (phi4:14b with no graphics
+    // card, as on CI) is refused before this, with no download command.
+    const missing = await runCli(['--measure', 'llama3.2:1b'], { OLLAMA_HOST: ollama.host });
     assert.equal(missing.code, 1);
-    assert.match(missing.stdout, /phi4:14b is not installed\. Get it with: ollama pull phi4:14b, then measure again\./);
+    assert.match(missing.stdout, /llama3\.2:1b is not installed\. Get it with: ollama pull llama3\.2:1b, then measure again\./);
     // A name Ollama would not take.
     const bad = await runCli(['--measure', 'x y'], { OLLAMA_HOST: ollama.host });
     assert.match(bad.stderr, /"x y" is not a model name Ollama uses/);
