@@ -411,22 +411,71 @@ fn conversations_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, Stri
     store_path(app, "conversations.json")
 }
 
-fn read_json_file(path: &std::path::Path) -> Result<Option<String>, String> {
+/// The previous save of a store, kept by `write_json_file`.
+fn previous_path(path: &std::path::Path) -> std::path::PathBuf {
+    path.with_extension("json.bak")
+}
+
+/// Empty, or only zero bytes and whitespace: what a crash leaves when the
+/// rename reached the disk and the data did not.
+fn is_blank(text: &str) -> bool {
+    text.chars().all(|c| c == '\0' || c.is_whitespace())
+}
+
+/// Whether a store starts blank. Its first bytes are enough: a saved store
+/// starts with `{`, and a crash leaves zero bytes from the start.
+fn starts_blank(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 512];
+    match std::fs::File::open(path).and_then(|mut file| file.read(&mut head)) {
+        Ok(read) => head[..read].iter().all(|&b| b == 0 || b.is_ascii_whitespace()),
+        Err(_) => false,
+    }
+}
+
+fn read_one(path: &std::path::Path) -> Result<Option<String>, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        // Nothing saved yet is the ordinary first-run case, not a failure.
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(err.to_string()),
     }
 }
 
-/// Write beside the target and rename over it, so a crash or a full disk
-/// part-way through leaves the previous history intact rather than a truncated
-/// file. `rename` replaces an existing destination on every platform Tauri
-/// targets, Windows included.
+/// The store, or its previous save when the store is missing or blank.
+/// Nothing saved yet is the ordinary first-run case, not a failure.
+fn read_json_file(path: &std::path::Path) -> Result<Option<String>, String> {
+    match read_one(path)? {
+        Some(text) if !is_blank(&text) => Ok(Some(text)),
+        current => match read_one(&previous_path(path)) {
+            Ok(Some(previous)) if !is_blank(&previous) => Ok(Some(previous)),
+            _ => Ok(current),
+        },
+    }
+}
+
+/// Write beside the target, flush it to the disk, and rename it over the
+/// target, so a crash or a full disk part-way through leaves a complete file.
+/// `rename` replaces an existing destination on every platform Tauri targets,
+/// Windows included.
+///
+/// Without the flush, NTFS could keep the rename and lose the data after a
+/// crash or power cut, leaving history as an empty, unreadable file; saves run
+/// every few seconds while a reply streams (bug scan 2026-12-15, finding 25).
+/// The previous save is moved aside as `.json.bak` first, and reading falls
+/// back to it; a blank store is not, so it never replaces a good backup.
+/// Moving it aside is best effort: if antivirus or a sync tool holds the old
+/// backup, the store is replaced directly, as before.
 fn write_json_file(path: &std::path::Path, contents: &str) -> Result<(), String> {
+    use std::io::Write;
     let temp = path.with_extension("json.writing");
-    std::fs::write(&temp, contents.as_bytes()).map_err(|e| e.to_string())?;
+    {
+        let mut file = std::fs::File::create(&temp).map_err(|e| e.to_string())?;
+        file.write_all(contents.as_bytes()).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+    }
+    if !starts_blank(path) {
+        let _ = std::fs::rename(path, previous_path(path));
+    }
     std::fs::rename(&temp, path).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -1187,6 +1236,83 @@ mod tests {
 
         // The scratch file must not survive a successful write.
         assert!(!path.with_extension("json.writing").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn each_save_keeps_the_one_before_it() {
+        let dir = std::env::temp_dir().join("rigmatch-store-previous");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("conversations.json");
+
+        write_json_file(&path, "first").unwrap();
+        assert!(!previous_path(&path).exists(), "nothing to keep on the first save");
+        write_json_file(&path, "second").unwrap();
+        write_json_file(&path, "third").unwrap();
+        assert_eq!(read_json_file(&path).unwrap().unwrap(), "third");
+        assert_eq!(std::fs::read_to_string(previous_path(&path)).unwrap(), "second");
+        assert!(!path.with_extension("json.writing").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_store_a_crash_left_blank_reads_as_the_save_before_it() {
+        // Bug scan 2026-12-15, finding 25: the rename survived a crash and the
+        // data did not, so history read back as zero bytes.
+        let dir = std::env::temp_dir().join("rigmatch-store-blank");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("conversations.json");
+        std::fs::write(previous_path(&path), "{\"version\":1}").unwrap();
+
+        for damaged in ["", "\0\0\0\0", " \n"] {
+            std::fs::write(&path, damaged).unwrap();
+            assert_eq!(read_json_file(&path).unwrap().unwrap(), "{\"version\":1}", "{damaged:?}");
+        }
+        // Missing: a crash between moving the old save aside and the new
+        // one into place.
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(read_json_file(&path).unwrap().unwrap(), "{\"version\":1}");
+
+        // The next save replaces the blank store and keeps the good backup.
+        std::fs::write(&path, "\0\0\0\0").unwrap();
+        write_json_file(&path, "{\"version\":2}").unwrap();
+        assert_eq!(read_json_file(&path).unwrap().unwrap(), "{\"version\":2}");
+        assert_eq!(std::fs::read_to_string(previous_path(&path)).unwrap(), "{\"version\":1}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_readable_store_wins_over_its_previous_save() {
+        let dir = std::env::temp_dir().join("rigmatch-store-current");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("conversations.json");
+        std::fs::write(previous_path(&path), "older").unwrap();
+        // Unparseable but not blank: the window's own unreadable-file flow
+        // decides, and backs it up first.
+        std::fs::write(&path, "{\"version\":1,\"conv").unwrap();
+        assert_eq!(read_json_file(&path).unwrap().unwrap(), "{\"version\":1,\"conv");
+        // Blank with no previous save reads as it is, not as an error.
+        std::fs::write(&path, "").unwrap();
+        std::fs::remove_file(previous_path(&path)).unwrap();
+        assert_eq!(read_json_file(&path).unwrap().unwrap(), "");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_held_backup_does_not_stop_the_save() {
+        // Stands in for antivirus holding the old .bak: a directory there
+        // makes moving the store aside fail.
+        let dir = std::env::temp_dir().join("rigmatch-store-held-backup");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("conversations.json");
+        write_json_file(&path, "first").unwrap();
+        std::fs::create_dir_all(previous_path(&path).join("held")).unwrap();
+        write_json_file(&path, "second").unwrap();
+        assert_eq!(read_json_file(&path).unwrap().unwrap(), "second");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
