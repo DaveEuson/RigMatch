@@ -64,8 +64,11 @@ function sandboxedWindow() {
 function runWrapped(modelHtml) {
   const wrapped = buildSandboxedPreviewHtml(modelHtml);
   const head = wrapped.slice(0, wrapped.indexOf('</head>'));
-  const shim = /<script>([\s\S]*?)<\/script>/.exec(head)?.[1];
-  assert.ok(shim, 'the wrapper puts a script in its own <head>');
+  // The wrapper writes this exact tag itself, so plain string search is enough.
+  const open = head.indexOf('<script>');
+  const close = head.indexOf('</script>', open);
+  assert.ok(open !== -1 && close !== -1, 'the wrapper puts a script in its own <head>');
+  const shim = head.slice(open + '<script>'.length, close);
   const { win, shown } = sandboxedWindow();
   vm.runInContext(shim, win);
   return { win, shown, wrapped };
