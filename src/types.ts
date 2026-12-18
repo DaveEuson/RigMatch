@@ -694,12 +694,14 @@ export type AgentArcadeApi = {
    * has already been verified against the running server, so a hit is safe to
    * offer; a miss falls back to the folder picker.
    */
-  comfyLocateFolder?: (baseUrl: string, serverCheckpoints: string[]) => Promise<{
+  /** serverCheckpoints is null when ComfyUI is stopped or busy: nothing to check against. */
+  comfyLocateFolder?: (baseUrl: string, serverCheckpoints: string[] | null) => Promise<{
     found: boolean; folder?: string; roots?: string[]; source: string;
     verdict?: { ok: boolean; reason?: string };
   }>;
-  comfyVerifyFolder?: (folder: string, serverCheckpoints: string[]) =>
-    Promise<{ ok: boolean; root?: string; reason?: string; warning?: string | null }>;
+  /** checked is false when serverCheckpoints was null and the folder was taken unchecked. */
+  comfyVerifyFolder?: (folder: string, serverCheckpoints: string[] | null) =>
+    Promise<{ ok: boolean; root?: string; reason?: string; warning?: string | null; checked?: boolean }>;
   comfyDownloadModel?: (request: {
     root: string; folder: string; filename: string; url: string;
     expectedBytes?: number; progressId?: string;
