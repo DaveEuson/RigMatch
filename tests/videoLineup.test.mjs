@@ -344,9 +344,13 @@ test('a judged frame is scored with its answer, and progress says so in place', 
     ...fakeClock(),
   });
   const [unjudged] = await run(undefined);
-  // "Yes" to everything is not all right: a prompt can ask whether something
-  // is absent, so this judge earns less than full marks, and should.
-  const [judged] = await run(async () => 'Yes', (p) => phases.push(p.phase));
+  // A judge that answers each question, and misses the first: less than full
+  // marks. One that says Yes to everything leaves the frame unjudged instead.
+  const looks = async (_frame, question) => {
+    const index = PROMPT.propositions.findIndex((p) => question.startsWith(p.question));
+    return index === 0 || PROMPT.propositions[index]?.expected === false ? 'No' : 'Yes';
+  };
+  const [judged] = await run(looks, (p) => phases.push(p.phase));
   assert.equal(unjudged.result.judged, false);
   assert.equal(judged.result.judged, true);
   assert.ok(judged.result.adherence > 0);

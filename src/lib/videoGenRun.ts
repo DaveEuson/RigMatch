@@ -155,12 +155,12 @@ export async function runVideoGeneration(options: VideoRunOptions): Promise<Vide
     }
 
     const frameDataUrl = frameRefs.length ? await transport.image(frameRefs[0]) : undefined;
-    const adherence = judge && frameDataUrl
-      ? (await judgeFrame(judge, frameDataUrl, imagePrompt)).adherence
-      : null;
+    const { adherence, sameAnswer } = judge && frameDataUrl
+      ? await judgeFrame(judge, frameDataUrl, imagePrompt)
+      : { adherence: null, sameAnswer: false };
 
     const scored = scoreVideoGeneration({
-      produced: true, elapsedMs, frames, fps, width, height, adherence,
+      produced: true, elapsedMs, frames, fps, width, height, adherence, sameAnswer,
     });
 
     return { ...base, promptId, frameDataUrl, videoRef, adherence, elapsedMs, ...scored };
@@ -220,7 +220,7 @@ export async function judgeVideoResult(
   imagePrompt: ImagePrompt,
 ): Promise<VideoRunResult> {
   if (result.error || !result.frameDataUrl) return result;
-  const { adherence } = await judgeFrame(judge, result.frameDataUrl, imagePrompt);
+  const { adherence, sameAnswer } = await judgeFrame(judge, result.frameDataUrl, imagePrompt);
   const scored = scoreVideoGeneration({
     produced: true,
     elapsedMs: result.elapsedMs,
@@ -229,6 +229,7 @@ export async function judgeVideoResult(
     width: result.width,
     height: result.height,
     adherence,
+    sameAnswer,
   });
   return { ...result, adherence, ...scored };
 }
