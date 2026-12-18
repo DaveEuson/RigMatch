@@ -43,6 +43,7 @@ const { transientFailure, canRetest, mergeRetest } = require('./benchmarkRetest.
 const { secondJudge, combineMarks } = require('./judgePanel.cjs');
 const { samplingFromParameters, answerOptions } = require('./modelSettings.cjs');
 const security = require('./security.cjs');
+const appLog = require('./appLog.cjs');
 const { chatMessageText, chatHistory } = require('./chatDock.cjs');
 const gpuContention = require('./gpuContention.cjs');
 const gpuProbe = require('./gpuProbe.cjs');
@@ -1654,24 +1655,11 @@ function getLogFilePath() {
   return path.join(app.getPath('userData'), 'rigmatch-log.jsonl');
 }
 
-const LOG_MAX_BYTES = 10 * 1024 * 1024; // 10 MB — rotate when exceeded
-
-async function rotateLogIfNeeded(filePath) {
-  try {
-    const stat = await fs.stat(filePath);
-    if (stat.size < LOG_MAX_BYTES) return;
-    const rotated = `${filePath}.1`;
-    try { await fs.unlink(rotated); } catch { /* no previous backup */ }
-    await fs.rename(filePath, rotated);
-  } catch { /* file doesn't exist yet, nothing to rotate */ }
-}
-
+// Never throws: a failed log write must not fail the action it describes
+// (appLog.cjs). Every caller can await it, in a catch block or a finally.
 async function appendAppLog(entry = {}) {
   const logEntry = normalizeLogEntry(entry);
-  const filePath = getLogFilePath();
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await rotateLogIfNeeded(filePath);
-  await fs.appendFile(filePath, `${JSON.stringify(logEntry)}\n`, 'utf8');
+  await appLog.appendLogLine(getLogFilePath(), logEntry);
   return logEntry;
 }
 
@@ -3685,8 +3673,8 @@ async function runBenchmark(request = {}, sender) {
     // Free the card before the next contestant loads, however this run ended.
     //
     // Guarded, because this used to be able to strand the app. Both exit paths
-    // of unloadBenchmarkModel end in an unguarded appendAppLog, which does a
-    // bare fs.mkdir + fs.appendFile — so one failed log write (full disk,
+    // of unloadBenchmarkModel ended in an appendAppLog that could throw (it
+    // no longer does: appLog.cjs) — so one failed log write (full disk,
     // permissions, a roaming profile) threw out of this finally block *before*
     // the line below, leaving benchmarkRunning true for the life of the
     // process. Every later run then died with "A benchmark is already
