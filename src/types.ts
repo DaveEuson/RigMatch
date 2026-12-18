@@ -134,6 +134,13 @@ export type CatalogModel = {
   /** This size runs only in Ollama's cloud and cannot be downloaded. */
   cloudOnly?: boolean;
   /**
+   * For a "latest" row, the size it is: ollama.com lists latest beside the
+   * sizes, as the same download as one of them (ollamaCatalog.cjs
+   * latestSizeTag). The grade reads it, so gpt-oss:latest is graded as the
+   * mixture of experts gpt-oss:20b is.
+   */
+  sizeTag?: string;
+  /**
    * What runs this model. Absent means Ollama, which is nearly everything.
    *
    * Deliberately a property of the row rather than a separate screen: someone
