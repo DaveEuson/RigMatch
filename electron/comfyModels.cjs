@@ -190,6 +190,21 @@ const sleepFor = (ms, signal) => new Promise((resolve) => {
   signal?.addEventListener('abort', done, { once: true });
 });
 
+/** Left free on the drive after a download: a system drive at zero bytes stops working. */
+const FREE_SPACE_RESERVE = 2 ** 30;
+
+/** Free bytes on the drive that holds a folder. */
+async function freeBytesOn(dir) {
+  const stats = await fs.statfs(dir);
+  return Number(stats.bavail) * Number(stats.bsize);
+}
+
+/** As the screens show sizes (generationCatalog.ts formatBytesGb). */
+const gb = (bytes) => `${(bytes / 2 ** 30).toFixed(1)} GB`;
+
+/** The drive itself is out of room, which no retry fixes. */
+const isDiskFull = (error) => error?.code === 'ENOSPC' || error?.code === 'EDQUOT';
+
 /** A failure a later attempt can continue from, because the bytes so far are good. */
 function resumable(error) {
   const wrapped = error instanceof Error ? error : new Error(String(error));
@@ -289,7 +304,7 @@ function readContentRange(response) {
  * Bring the .part file up to date with the server, resuming it if there is one.
  * Returns how big the part now is, and the SHA-256 of all of it.
  */
-async function fetchIntoPart({ url, partPath, wantBytes, token, signal, onProgress, fetchImpl, stallTimeoutMs }) {
+async function fetchIntoPart({ url, partPath, wantBytes, token, signal, onProgress, fetchImpl, stallTimeoutMs, openPart }) {
   if (signal?.aborted) throw signal.reason ?? new Error('The download was stopped.');
   let have = await sizeOf(partPath);
   // Bigger than the file can be: whatever this is, it is not a prefix of it.
@@ -353,7 +368,7 @@ async function fetchIntoPart({ url, partPath, wantBytes, token, signal, onProgre
   let lastByteAt = Date.now();
 
   const source = Readable.fromWeb(response.body);
-  const out = createWriteStream(partPath, { flags: append ? 'a' : 'w' });
+  const out = openPart(partPath, { flags: append ? 'a' : 'w' });
   let writeError = null;
   out.on('error', (error) => { writeError = writeError ?? error; });
 
@@ -429,6 +444,15 @@ async function fetchIntoPart({ url, partPath, wantBytes, token, signal, onProgre
 
   // A disk that cannot take the file is not a dropped connection, and
   // retrying would only fail the same way.
+  if (writeError && isDiskFull(writeError)) {
+    // The part is deleted: it holds the space the person now has to find, and
+    // as a hidden .part nothing on screen would tell them it is there.
+    const kept = await sizeOf(partPath);
+    await fs.rm(partPath, { force: true }).catch(() => {});
+    throw new Error(`The drive ${path.parse(partPath).root} is full: it ran out of space after `
+      + `${gb(kept)}${total ? ` of ${gb(total)}` : ''}. The part already downloaded was deleted to give `
+      + 'that space back. Free some space, then start the download again.');
+  }
   if (writeError) throw writeError;
   if (failure) {
     if (signal?.aborted) throw failure;
@@ -456,12 +480,14 @@ async function fetchIntoPart({ url, partPath, wantBytes, token, signal, onProgre
  * and then whenever the download is started again. Stop discards it: a 40 GB
  * fragment nobody asked to keep is not left on the disk.
  */
-async function downloadModel({ root, folder, filename, url, expectedBytes, sha256, token }, onProgress, signal, options = {}) {
+async function downloadModel({ root, folder, filename, url, expectedBytes, sha256, token, laterBytes }, onProgress, signal, options = {}) {
   const {
     fetchImpl = fetch,
     resumeDelaysMs = RESUME_DELAYS_MS,
     sleep = sleepFor,
     stallTimeoutMs = STALL_TIMEOUT_MS,
+    freeBytes = freeBytesOn,
+    openPart = createWriteStream,
   } = options;
   const safeName = assertSafeFilename(filename);
   const safeUrl = assertModelUrl(url);
@@ -479,13 +505,29 @@ async function downloadModel({ root, folder, filename, url, expectedBytes, sha25
   }
 
   const partPath = `${finalPath}.part`;
+
+  // Checked before a byte is fetched, against what this file still needs and
+  // what the model's later files will (`laterBytes`), so a 43 GB file is not
+  // fetched for a model whose next file cannot fit. A drive that filled
+  // partway used to end in "ENOSPC" and a hidden .part.
+  if (wantBytes) {
+    const later = Number.isFinite(laterBytes) && laterBytes > 0 ? laterBytes : 0;
+    const needed = wantBytes - Math.min(await sizeOf(partPath), wantBytes) + later;
+    const free = await freeBytes(dir).catch(() => null);
+    if (free !== null && free < needed + FREE_SPACE_RESERVE) {
+      throw new Error(`There is not enough free space on ${path.parse(dir).root}: this download needs `
+        + `${gb(needed)} more and the drive has ${gb(free)} free. RigMatch also leaves 1 GB free so the `
+        + 'computer keeps working. Free some space, then start the download again.');
+    }
+  }
+
   let resumes = 0;
   let refetched = false;
 
   for (;;) {
     let part;
     try {
-      part = await fetchIntoPart({ url: safeUrl, partPath, wantBytes, token, signal, onProgress, fetchImpl, stallTimeoutMs });
+      part = await fetchIntoPart({ url: safeUrl, partPath, wantBytes, token, signal, onProgress, fetchImpl, stallTimeoutMs, openPart });
     } catch (error) {
       if (signal?.aborted) {
         await fs.rm(partPath, { force: true }).catch(() => {});
