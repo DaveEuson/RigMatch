@@ -186,8 +186,12 @@ export function textJudgeCandidates(
     .sort((a, b) => (b.sizeGb ?? 0) - (a.sizeGb ?? 0) || byName(a, b));
   // A safety classifier or extractor (isSpecialistModel) labels text rather
   // than marks it, so it goes to the back with the weak judges: the largest
-  // installed model was picked, and gpt-oss-safeguard:20b is often that.
-  const weak = (row: (typeof rows)[number]) => WEAK_TEXT_JUDGE.test(nameOf(row)) || isSpecialistModel(nameOf(row));
+  // installed model was picked, and gpt-oss-safeguard:20b is often that. So
+  // does a model that thinks whatever it is told (THINKS_REGARDLESS): gpt-oss
+  // never gave a mark before main.cjs gave it room to think, and the thinking
+  // still slows every verdict.
+  const weak = (row: (typeof rows)[number]) => WEAK_TEXT_JUDGE.test(nameOf(row)) || isSpecialistModel(nameOf(row))
+    || THINKS_REGARDLESS.test(nameOf(row));
   return [
     ...fitsFirst(text.filter((row) => !weak(row))),
     ...fitsFirst(text.filter(weak)),
@@ -200,6 +204,13 @@ export function textJudgeCandidates(
  * while validating the image judge, and both equally useless on prose.
  */
 const WEAK_TEXT_JUDGE = /\bocr\b|deepseek-ocr|got-ocr|olmocr|bakllava|^llava|\/llava/i;
+
+/**
+ * Models Ollama cannot stop thinking: gpt-oss ignores think:false. The same
+ * list as electron/ollamaRequest.cjs's, which gives them room to think
+ * (tests/gptOssThinking.test.mjs checks the two agree).
+ */
+export const THINKS_REGARDLESS = /(?:^|\/)gpt-oss(?:-safeguard)?(?=[:-]|$)/i;
 
 /**
  * Whether a model can sit in the Speed Dating lineup at all.
