@@ -189,8 +189,9 @@ test('one model: its real speed beside the estimate, with points only when it is
   const missing = await measureModel('phi4:14b', { installed: [], hardware, estimateTps: 30, run: async () => { throw new Error('never run'); } });
   assert.deepEqual([missing.status, missing.command], ['missing', 'ollama pull phi4:14b']);
   assert.equal(tierFor('qwen3:30b-a3b', hardware), null, 'too big for 12 GB: no points');
+  // Refused by its own fit grade: with no system memory to spill into, it does not fit 12 GB.
   const tooBig = await measureModel('qwen3:30b-a3b', { installed: ['qwen3:30b-a3b'], hardware, estimateTps: 20, run: async () => { throw new Error('never run'); } });
-  assert.deepEqual([tooBig.status, tooBig.message], ['too-big', 'Not run: needs 24 GB of graphics memory, and this computer has 12 GB.'], 'refused, not measured as a plain model');
+  assert.deepEqual([tooBig.status, tooBig.message], ['too-big', 'Not run: it grades F here. Too big for your 12 GB of graphics memory.']);
 });
 
 /** A command runner that answers nvidia-smi and the process list from fixed text. */
@@ -878,10 +879,12 @@ test('--measure <model> end to end, on any machine: a plain model is timed besid
     assert.deepEqual(ollama.unloads(), ['gemma3:12b', 'gemma3:12b'], 'once for each run');
     assert.equal(ollama.calls.some((call) => call.path === '/api/pull'), false);
 
-    // Not installed: the pull command, nothing run, and exit 1.
-    const missing = await runCli(['--measure', 'phi4:14b'], { OLLAMA_HOST: ollama.host });
+    // Not installed: the pull command, nothing run, and exit 1. A model small
+    // enough to run on any machine: one graded F here (phi4:14b with no graphics
+    // card, as on CI) is refused before this, with no download command.
+    const missing = await runCli(['--measure', 'llama3.2:1b'], { OLLAMA_HOST: ollama.host });
     assert.equal(missing.code, 1);
-    assert.match(missing.stdout, /phi4:14b is not installed\. Get it with: ollama pull phi4:14b, then measure again\./);
+    assert.match(missing.stdout, /llama3\.2:1b is not installed\. Get it with: ollama pull llama3\.2:1b, then measure again\./);
     // A name Ollama would not take.
     const bad = await runCli(['--measure', 'x y'], { OLLAMA_HOST: ollama.host });
     assert.match(bad.stderr, /"x y" is not a model name Ollama uses/);

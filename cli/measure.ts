@@ -16,7 +16,7 @@
 import runner from '../electron/rigScoreRunner.cjs';
 import contention from '../electron/gpuContention.cjs';
 import probe from '../electron/gpuProbe.cjs';
-import { pullCommand } from '../src/lib/modelGrade.ts';
+import { pullCommand, type FitGrade } from '../src/lib/modelGrade.ts';
 import {
   RIG_HEADLINE_TIER,
   RIG_REFERENCE_MACHINE,
@@ -47,7 +47,8 @@ import {
 } from '../src/lib/rigScoreRun.ts';
 import { speedBand, type SpeedBand } from '../src/lib/rigScoreScale.ts';
 import { gpuWord } from '../src/lib/machineWords.ts';
-import { MARQUEE_BORDER, describeHardware, marquee, wrap, type FitHardware } from './fitCheck.ts';
+import { formatGb } from '../src/lib/format.ts';
+import { MARQUEE_BORDER, describeHardware, marquee, rankModels, wrap, type FitHardware } from './fitCheck.ts';
 
 type Phase = Omit<RigProgress, 'id'>;
 
@@ -466,6 +467,8 @@ export type ModelReport = {
   estimateTps: number | null;
   /** The tier this model is, when it is one: then it has points. */
   tier: RigTier | null;
+  /** A tier model measured on a computer under the tier's memory: no points, and the report says why. */
+  belowTier?: TierShort | null;
   /** What the graphics card was doing before and after the run (checkCard); filled in by the caller. */
   card?: { before: CardNote | null; after: CardNote | null };
 } & (
@@ -481,31 +484,53 @@ export function tierFor(model: string, hardware: Pick<FitHardware, 'vramGb' | 'u
   return tierAvailability(tier, { vramGb: hardware.vramGb, isUnifiedMemory: hardware.unifiedMemory }, [model]).kind === 'ready' ? tier : null;
 }
 
+export type TierShort = { tier: RigTier; needGb: number; haveGb: number; shared?: boolean };
+
 /**
- * Why a tier model, asked for by name, is not run here: this computer cannot
- * hold it, as the all-tiers run says. Null for a model that is no tier's, and
- * for a tier this computer can hold.
+ * A tier model on a computer under the tier's memory (Standard wants 8 GB):
+ * it has no points here, but it is measured as any model is when its own fit
+ * grade says it runs. Null for a model that is no tier's, and for a tier this
+ * computer holds.
  */
-export function tierTooBig(model: string, hardware: Pick<FitHardware, 'vramGb' | 'unifiedMemory'>): string | null {
+export function belowTier(model: string, hardware: Pick<FitHardware, 'vramGb' | 'unifiedMemory'>): TierShort | null {
   const tier = RIG_TIERS.find((entry) => entry.model === model);
   if (!tier) return null;
   const availability = tierAvailability(tier, { vramGb: hardware.vramGb, isUnifiedMemory: hardware.unifiedMemory }, [model]);
-  return availability.kind === 'too-big' ? tooBigText(availability) : null;
+  return availability.kind === 'too-big' ? { tier, needGb: availability.needGb, haveGb: availability.haveGb, ...(availability.shared ? { shared: true } : {}) } : null;
+}
+
+type MeasureHardware = Pick<FitHardware, 'vramGb' | 'unifiedMemory'> & Partial<Pick<FitHardware, 'gpu' | 'ramGb' | 'noGpu'>>;
+
+/**
+ * The fit grade that decides whether --measure runs a model: the fit list's,
+ * or for a tier model the list has no grade for (qwen3:30b-a3b is listed only
+ * as qwen3:30b), the tier's own size graded the same way.
+ */
+export function measureGrade(model: string, hardware: MeasureHardware, listed: Pick<FitGrade, 'verdict' | 'summary'> | null = null) {
+  if (listed && listed.verdict !== 'unknown') return listed;
+  const tier = RIG_TIERS.find((entry) => entry.model === model);
+  if (!tier) return listed;
+  const params = /:(\d+(?:\.\d+)?b)/i.exec(model)?.[1].toUpperCase() ?? '';
+  return rankModels([{ name: model, params, sizeGb: tier.sizeGb }], hardware)[0].grade;
 }
 
 export async function measureModel(
   model: string,
-  { installed, hardware, estimateTps, run }: {
+  { installed, hardware, estimateTps, grade = null, run }: {
     installed: readonly string[];
-    hardware: Pick<FitHardware, 'vramGb' | 'unifiedMemory'>;
+    hardware: MeasureHardware;
     estimateTps: number | null;
+    /** The model's fit grade from the fit list, when it has one. */
+    grade?: Pick<FitGrade, 'verdict' | 'summary'> | null;
     run: (request: RigRunRequest) => Promise<RigRunReply>;
   },
 ): Promise<ModelReport> {
-  const base = { model, estimateTps, tier: tierFor(model, hardware) };
+  const base = { model, estimateTps, tier: tierFor(model, hardware), belowTier: belowTier(model, hardware) };
+  // Refused only when the model's own fit grade is F, as the fit list says:
+  // the tier minimums refused qwen3:8b on a 6 GB card the list grades A.
   // Before "not installed", as the all-tiers run does: no download command for a model this computer cannot hold.
-  const tooBig = tierTooBig(model, hardware);
-  if (tooBig) return { ...base, status: 'too-big', message: tooBig };
+  const fit = measureGrade(model, hardware, grade);
+  if (fit?.verdict === 'wont-fit') return { ...base, status: 'too-big', message: `Not run: it grades F here. ${fit.summary}.` };
   if (!installed.includes(model)) return { ...base, status: 'missing', command: pullCommand(model) };
   if (base.tier) {
     const outcome = assembleTierResult(base.tier, await run(rigRunRequest(base.tier, `fit-${base.tier.id}`)), new Date().toISOString(), Boolean(hardware.unifiedMemory));
@@ -716,7 +741,8 @@ export function formatModelReport(report: ModelReport, { show = false, columns, 
     const prose = [`${report.band.label}: ${report.band.feel.charAt(0).toLowerCase()}${report.band.feel.slice(1)}`,
       ...notesFor(report.model, report, sharedMemory),
       report.tier ? `${report.model} is RigScore's ${report.tier.label} tier, so it has points against the reference computer, an ${RIG_REFERENCE_MACHINE}.`
-        : 'Points are for the four RigScore tier models (--measure on its own runs them). This is this model\'s own speed on the same test.',
+        : report.belowTier ? `${report.model} is RigScore's ${report.belowTier.tier.label} tier, which has points from ${report.belowTier.needGb} GB of ${report.belowTier.shared ? 'shared' : 'graphics'} memory; this computer has ${report.belowTier.haveGb > 0 ? formatGb(report.belowTier.haveGb) : 'none'}. This is its own speed on the same test, without points.`
+          : 'Points are for the four RigScore tier models (--measure on its own runs them). This is this model\'s own speed on the same test.',
       'Estimated is the fit grade\'s guess from the size and the hardware; writing is measured.',
       ...afterNote(report.card?.after, sharedMemory)];
     lines.push(...prose.flatMap((text) => wrap(text, columns)));
