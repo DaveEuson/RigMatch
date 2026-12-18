@@ -145,18 +145,41 @@ export function scoreAdherence(
 }
 
 /**
+ * Whether a judge's answers say anything about this picture, frame or clip.
+ *
+ * Every benchmark prompt mixes questions whose answer is yes with ones whose
+ * answer is no, so a judge that gives them all the same answer has not told
+ * this one from any other. Each picture prompt has four yes and one no, so a
+ * judge that says Yes throughout scored 0.8, exactly the pass line: a blank
+ * picture scored 90 and could win. llava, the fallback picture judge, leans
+ * that way. The Gemma 4 listeners did the same with No on audio.
+ */
+export function judgeTellsApart(verdicts: (boolean | null)[]): boolean {
+  const answers = verdicts.filter((verdict): verdict is boolean => verdict !== null);
+  return answers.length < 2 || answers.some((answer) => answer !== answers[0]);
+}
+
+/**
  * Ask a judge every proposition, one at a time, and total the verdicts.
  *
  * A judge that throws on one question does not sink the run: that answer
  * becomes unreadable, and if enough of them are unreadable the adherence
  * reports as unavailable rather than as a low number. A picture, a clip's
  * middle frame and a clip of audio are all judged this way; they differ only
- * in what `ask` hands the judge.
+ * in what `ask` hands the judge. A judge that gives every question the same
+ * answer leaves it unjudged too (judgeTellsApart), with `sameAnswer` set so
+ * the result can say why.
  */
 export async function askPropositions(
   ask: (question: string) => Promise<string>,
   prompt: ImagePrompt,
-): Promise<{ adherence: number | null; answered: number; correct: number; verdicts: (boolean | null)[] }> {
+): Promise<{
+  adherence: number | null;
+  answered: number;
+  correct: number;
+  verdicts: (boolean | null)[];
+  sameAnswer: boolean;
+}> {
   const verdicts: (boolean | null)[] = [];
   for (const proposition of prompt.propositions) {
     try {
@@ -165,7 +188,11 @@ export async function askPropositions(
       verdicts.push(null);
     }
   }
-  return { ...scoreAdherence(prompt.propositions, verdicts), verdicts };
+  const scored = scoreAdherence(prompt.propositions, verdicts);
+  if (scored.adherence !== null && !judgeTellsApart(verdicts)) {
+    return { ...scored, adherence: null, verdicts, sameAnswer: true };
+  }
+  return { ...scored, verdicts, sameAnswer: false };
 }
 
 export type ImageRunFacts = {
@@ -176,6 +203,8 @@ export type ImageRunFacts = {
   /** True when ComfyUI had to spill out of VRAM, the clearest "too big" signal. */
   spilledVram?: boolean;
   adherence: number | null;
+  /** Unjudged because the judge gave every question the same answer. */
+  sameAnswer?: boolean;
 };
 
 /**
@@ -235,7 +264,9 @@ export function scoreImageGeneration(facts: ImageRunFacts): {
       unchecked: !judged,
       detail: judged
         ? `The judge confirmed ${Math.round((facts.adherence ?? 0) * 100)}% of what the prompt asked for.`
-        : 'The judge could not answer enough questions to score adherence, so this run is unjudged.',
+        : facts.sameAnswer
+          ? 'The judge gave every question the same answer, so it could not tell what is in the picture. This run is unjudged.'
+          : 'The judge could not answer enough questions to score adherence, so this run is unjudged.',
     },
     {
       label: 'Usable speed',

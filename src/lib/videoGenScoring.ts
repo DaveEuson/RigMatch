@@ -63,6 +63,8 @@ export type VideoRunFacts = {
   height: number;
   /** Frame adherence, or null when the judge could not answer enough. */
   adherence: number | null;
+  /** Unjudged because the judge gave every question the same answer. */
+  sameAnswer?: boolean;
 };
 
 /**
@@ -102,7 +104,9 @@ export function scoreVideoGeneration(facts: VideoRunFacts): {
       unchecked: !judged,
       detail: judged
         ? `The judge confirmed ${Math.round((facts.adherence ?? 0) * 100)}% of the prompt in the middle frame.`
-        : 'No judge could read the frame, so this run is unjudged.',
+        : facts.sameAnswer
+          ? 'The judge gave every question the same answer, so it could not tell what is in the frame. This run is unjudged.'
+          : 'No judge could read the frame, so this run is unjudged.',
     },
     {
       label: 'Usable speed',
