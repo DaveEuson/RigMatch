@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useState } from 'react';
 import { formatDateTime, formatGb } from '../lib/format';
 import { isEmbeddingModel } from '../lib/modelCatalog';

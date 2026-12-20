@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * The pal check's runner: one model plays a person in a short instant-message
  * chat, one line at a time, through Ollama's /api/chat, so every reply is
