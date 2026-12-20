@@ -104,8 +104,9 @@ function fromReport(report: StoredRunReport): TestEntry {
   if (results.length === 1) {
     return {
       id: `report:${report.id}`,
-      kind: 'model',
-      what: 'Single test',
+      // A show only one contestant finished is still a show.
+      kind: report.fromShow ? 'show' : 'model',
+      what: report.fromShow ? 'Show · 1 model finished' : 'Single test',
       models,
       at: report.completedAt,
       headline: `${formatMatchScore(results[0])} · ${results[0].grade} · ${questions}`,

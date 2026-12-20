@@ -48,7 +48,7 @@ test('the show is crowned at the fader it ran at, not at Balanced', () => {
   assert.equal(has(/const winner = results\.find\(\(result\) => result\.model === ranked\[0\]\.model\) \?\? results\[0\];/), true);
   // The report, the report bar and History's "last show" rank at the fader too.
   assert.equal(has(/: rankMatchResults\(listTestResult\.results, balances\[runChannel\]\)/), true);
-  assert.equal(has(/saveTestReport\(results, winner\.model, runBalance\)/), true);
+  assert.equal(has(/saveTestReport\(results, winner\.model, runBalance, true\)/), true);
   assert.equal(has(/listTestResult=\{shownShowResult\}/), true);
 });
 

@@ -10,6 +10,7 @@ import { PromptStatusPill } from './ScoreVisuals';
 import { DrawingAnswer, DrawingTile } from './DrawingGallery';
 import { MessageSquare } from 'lucide-react';
 import { useState } from 'react';
+import { judgeFallbackNote, judgeFellBack } from '../lib/judgeFallback';
 
 export function SpeedDateTranscriptPanel({
   rows,
@@ -131,6 +132,11 @@ export function SpeedDateTranscriptPanel({
 
       {/* ── By Model view ─────────────────────────────────────────── */}
       {viewMode === 'by-model' && (benchmark ? (
+        <>
+        {/* Said once for the run: a fallback to rules read as judged. */}
+        {judgeFallbackNote(benchmark.prompts) && (
+          <p className="speed-date-judge-note" role="note">{judgeFallbackNote(benchmark.prompts)}</p>
+        )}
         <ol className="speed-date-qa-list" aria-label={`${activeRow?.displayName} saved answers`}>
           {benchmark.prompts.map((prompt, index) => (
             <li key={`${activeRow?.displayName}-${prompt.id}-${index}`}>
@@ -155,6 +161,11 @@ export function SpeedDateTranscriptPanel({
                         that anyone died, scores 72 exactly like one that does.
                         Only a judge can see the difference, so say when there
                         was not one. */}
+                    {judgeFellBack(prompt) && (
+                      <span className="prompt-unjudged" title={prompt.judgeIssue}>
+                        not judged
+                      </span>
+                    )}
                     {prompt.scoredBy === 'unjudged' && (
                       <span
                         className="prompt-unjudged"
@@ -185,6 +196,7 @@ export function SpeedDateTranscriptPanel({
             </li>
           ))}
         </ol>
+        </>
       ) : (
         <div className="speed-date-qa-pending">
           {isLiveModel ? (

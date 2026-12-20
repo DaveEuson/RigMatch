@@ -307,6 +307,7 @@ import { CUSTOM_IMAGE_PROMPT_ID } from './lib/imageGenScoring';
 import { describeComfyBusy, getComfyStatus, locateComfyFolder } from './lib/comfyTransport';
 import { ensureComfyRunning } from './lib/comfyStarter';
 import { readComfySettings } from './lib/comfySettings';
+import { judgeFallbackNote } from './lib/judgeFallback';
 import {
   CODE_TASK_PRESETS,
   DEFAULT_CODE_LANGUAGE,
@@ -1121,7 +1122,7 @@ function App() {
    * Subjects run on yi:9b had nowhere to show up).
    */
   /** The run as a report: its results ranked at the fader it ran at, so the winner heads them. */
-  const saveTestReport = useCallback((results: BenchmarkResult[], winner: string, balance: number = BALANCED): string | undefined => {
+  const saveTestReport = useCallback((results: BenchmarkResult[], winner: string, balance: number = BALANCED, fromShow = false): string | undefined => {
     if (!results.length) return undefined;
     const completedAt = new Date().toISOString();
     const report: StoredRunReport = {
@@ -1131,6 +1132,7 @@ function App() {
       results: reportResults(results, currentSuiteName, balance),
       questionCount: Math.max(...results.map((r) => r.prompts.length)),
       suiteName: currentSuiteName,
+      ...(fromShow ? { fromShow: true } : {}),
       // The whole result, not just its prompts: the transcript panel reads
       // scores off it too, and storing the shape it already expects means a
       // reopened report renders through exactly the same component.
@@ -1144,6 +1146,10 @@ function App() {
     [modelRows, queuedModelIds],
   );
   const pullCanPause = canPauseDownload(isPullingModels, modelRows.find((row) => row.displayName === pullingModel));
+  // Who the Run sheet counts. Simple Mode runs the picks on the PC and goes on
+  // without one whose download failed, so its estimate and "N contestants"
+  // leave that one out; the full sheet refuses to start until all are there.
+  const sheetContestants = sheetSimple ? shortlistedRows.filter((row) => row.installed) : shortlistedRows;
   const diskGuard = useMemo(
     () => getDiskGuard(modelRows, queuedRows, system.storage.availableGb),
     [modelRows, queuedRows, system.storage.availableGb],
@@ -2581,7 +2587,8 @@ function App() {
           grade: result.scores.grade,
         },
       });
-      setActivity(`${result.model} finished with ${result.scores.grade} grade and ${result.scores.total} match score.`);
+      const judgeNote = judgeFallbackNote(result.prompts, result.model);
+      setActivity(`${result.model} finished with ${result.scores.grade} grade and ${result.scores.total} match score.${judgeNote ? ` ${judgeNote}` : ''}`);
       // Run Logs previously only recorded failures — both appendLog calls lived in
       // catch blocks — so a panel whose whole purpose is showing what ran was
       // empty after every successful run.
@@ -3755,9 +3762,15 @@ function App() {
             message: `Speed Dating went on without ${row.displayName}`,
             details: { model: row.displayName, reason: failure.reason, error: raw },
           }).catch(() => undefined);
+          // Its question count and scores go with it: kept, they were added on
+          // top of its place in the count ("Progress 50%" for one that never
+          // ran) and shown as the next contestant's answers so far.
           setRunProgress((current) => (current ? {
             ...current,
             completed: index + 1,
+            questionIndex: 0,
+            completedQuestions: 0,
+            questionScores: {},
             failedModels: [...failures],
             message: `${getFriendlyModelName(row.displayName)} couldn't finish. ${failure.reason}`,
           } : current));
@@ -3783,12 +3796,24 @@ function App() {
           message: isStopped
             ? `Stopped early — ${index + 1} of ${runnableRows.length} models tested.`
             : blindShow ? `${index + 1} of ${runnableRows.length} contestants have answered.` : `${result.model} scored ${result.scores.total} (${result.scores.grade}).`,
-          questionIndex: result.prompts.length - 1,
-          questionTotal: result.prompts.length,
-          questionLabel: result.prompts[result.prompts.length - 1]?.label,
-          questionPrompt: result.prompts[result.prompts.length - 1]?.prompt,
-          completedQuestions: result.prompts.length,
-          questionScores: Object.fromEntries(result.prompts.map((prompt) => [prompt.id, prompt.sobrietyScore])),
+          // The next contestant has answered nothing yet. This one's scores,
+          // kept, were shown as the next one's "answers so far", and its
+          // questions were counted twice. The last one keeps its own.
+          ...(!isStopped && runnableRows[index + 1] ? {
+            questionIndex: 0,
+            questionTotal: plan.length,
+            questionLabel: plan[0]?.label,
+            questionPrompt: plan[0]?.prompt,
+            completedQuestions: 0,
+            questionScores: {},
+          } : {
+            questionIndex: result.prompts.length - 1,
+            questionTotal: result.prompts.length,
+            questionLabel: result.prompts[result.prompts.length - 1]?.label,
+            questionPrompt: result.prompts[result.prompts.length - 1]?.prompt,
+            completedQuestions: result.prompts.length,
+            questionScores: Object.fromEntries(result.prompts.map((prompt) => [prompt.id, prompt.sobrietyScore])),
+          }),
           lastResult: {
             model: result.model,
             total: result.scores.total,
@@ -3912,7 +3937,11 @@ function App() {
       if (failures.length) tellUser(droppedOutMessage(failures, getFriendlyModelName));
       // In the same render as the result, so no screen shows it before the pick step covers them.
       if (blindShow) finishBlindShow(results, ranked.map(({ model, total, grade }) => ({ model, total, grade })), winner.model);
-      setReadyReportId(saveTestReport(results, winner.model, runBalance) ?? null);
+      setReadyReportId(saveTestReport(results, winner.model, runBalance, true) ?? null);
+      // A show set up with judges, scored by rules where they gave no usable
+      // mark, read as judged: nothing said so.
+      const judgeNotes = results.map((result) => judgeFallbackNote(result.prompts, result.model)).filter(Boolean);
+      if (judgeNotes.length > 0) setActivity(judgeNotes.join(' '));
       // The report bar announces the winner; a toast as well said it twice,
       // on screen and to screen readers, and by the model's raw id.
       setReportReady(true);
@@ -6058,12 +6087,12 @@ function App() {
             const hardware = toRunHardware(system);
             if (pendingRunMode === 'speed-date') {
               const estimate = estimateSpeedDateMs(runHistory, {
-                models: shortlistedRows.map((row) => row.displayName),
+                models: sheetContestants.map((row) => row.displayName),
                 questionCount: benchmarkQuestionCount,
                 hardware,
               });
               return estimate.source === 'measured'
-                ? estimate.ms / Math.max(1, shortlistedRows.length)
+                ? estimate.ms / Math.max(1, sheetContestants.length)
                 : null;
             }
             const estimate = estimateBenchmarkMs(runHistory, {
@@ -6073,7 +6102,7 @@ function App() {
             });
             return estimate.source === 'measured' ? estimate.ms : null;
           })()}
-          shortlistedCount={shortlistedRows.length}
+          shortlistedCount={sheetContestants.length}
           uninstalledContestantCount={shortlistedRows.filter((r) => !r.installed).length}
           questionCount={benchmarkQuestionCount}
           benchmarkQuestions={benchmarkQuestions}

@@ -262,10 +262,17 @@ export function RunSheet({
       ? isQuick
         ? `Runs three quick questions on ${selectedModel}. Use the show to compare a lineup.`
         : `Tests only ${selectedModel} with ${questionCount} questions. Use the show to compare a lineup.`
-      : simpleRound === 'vision' ? `${contestants} each describe the same picture, one at a time.`
-        : simpleRound === 'listening' ? `${contestants} each write down the same short clip, one at a time.`
-          : simpleRound === 'code' ? `${contestants} answer the same questions, then each builds a small app. One at a time; each is unloaded before the next.`
-            : `${contestants} answer the same questions, one at a time. Each is unloaded before the next.`;
+      // One contestant has no one to share the questions with: "1 contestant
+      // answer the same questions" read as broken.
+      : shortlistedCount === 1
+        ? simpleRound === 'vision' ? `${contestants} describes a picture.`
+          : simpleRound === 'listening' ? `${contestants} writes down a short clip.`
+            : simpleRound === 'code' ? `${contestants} answers the questions, then builds a small app.`
+              : `${contestants} answers the questions.`
+        : simpleRound === 'vision' ? `${contestants} each describe the same picture, one at a time.`
+          : simpleRound === 'listening' ? `${contestants} each write down the same short clip, one at a time.`
+            : simpleRound === 'code' ? `${contestants} answer the same questions, then each builds a small app. One at a time; each is unloaded before the next.`
+              : `${contestants} answer the same questions, one at a time. Each is unloaded before the next.`;
 
   const gpuName = system.gpu.model && system.gpu.model !== 'Unknown GPU' ? system.gpu.model : 'graphics card';
   const onBattery = system.battery.hasBattery && system.battery.acConnected === false;

@@ -97,19 +97,28 @@ function parseJudgeScore(text) {
     }
   }
 
-  // 2) An explicit "score": 85 (or score = 85) even if the surrounding JSON was broken.
-  //    Capture the whole number (\d+, not \d{1,3}) so "1000" is range-checked and
-  //    rejected rather than truncated to a valid-looking "100".
-  const scoreKey = raw.match(/score\s*["']?\s*[:=]\s*["']?\s*(\d+)/i);
+  // A mark out of something else, as out of 100: "Score: 8/10" was read as 8.
+  // Only a mark no bigger than what it is out of counts.
+  const outOf = (mark, scale) => {
+    if (scale === undefined) return inRange(mark);
+    return scale > 0 && scale <= 100 && mark <= scale ? inRange((mark / scale) * 100) : null;
+  };
+
+  // 2) An explicit "score": 85 (or score = 85, or "Score: 8/10") even if the
+  //    surrounding JSON was broken. Capture the whole number (\d+, not \d{1,3})
+  //    so "1000" is range-checked and rejected rather than truncated to a
+  //    valid-looking "100".
+  const scoreKey = raw.match(/score\s*["']?\s*[:=]\s*["']?\s*(\d+(?:\.\d+)?)(?:\s*(?:\/|out of)\s*(\d+))?/i);
   if (scoreKey) {
-    const n = inRange(Number(scoreKey[1]));
+    const n = outOf(Number(scoreKey[1]), scoreKey[2] === undefined ? undefined : Number(scoreKey[2]));
     if (n != null) return n;
   }
 
-  // 3) "85/100" or "85%".
-  const ratio = raw.match(/\b(\d+)\s*(?:\/\s*100|%)/);
+  // 3) "85/100", "85%", or "8/10". Other fractions in a verdict ("3/4 tests
+  //    passed") are counts, not the mark.
+  const ratio = raw.match(/\b(\d+(?:\.\d+)?)\s*(?:\/\s*(100|10)\b|%)/);
   if (ratio) {
-    const n = inRange(Number(ratio[1]));
+    const n = outOf(Number(ratio[1]), ratio[2] === undefined ? undefined : Number(ratio[2]));
     if (n != null) return n;
   }
 
