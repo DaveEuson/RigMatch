@@ -29,6 +29,20 @@ test('a bad model tag is not reported as a mystery 404', () => {
   assert.match(describeRunError('pull model manifest: file does not exist'), /not found in the library/i);
 });
 
+test('an Ollama too old for the model is told to update, not to check the spelling', () => {
+  // Word for word what Ollama 0.35.1 answered for qwen4:35b-a3b-q4_K_M, a tag that exists.
+  const raw = 'pull model manifest: 412: \nThe model you are attempting to pull requires a newer version of Ollama.\n\nPlease download the latest version at:\n\n\thttps://ollama.com/download\n';
+  const out = describeRunError(raw);
+  assert.match(out, /newer Ollama/i);
+  assert.match(out, /update ollama/i);
+  assert.doesNotMatch(out, /not found in the library/i, 'the name was right');
+});
+
+test('a manifest error that is not a missing tag is not called one', () => {
+  const raw = 'pull model manifest: Get "https://registry.ollama.ai/v2/library/x/manifests/y": dial tcp: lookup registry.ollama.ai: no such host';
+  assert.doesNotMatch(describeRunError(raw), /not found in the library/i);
+});
+
 test('a permission error names the likely cause', () => {
   assert.match(describeRunError('EPERM: operation not permitted, open C:\\Temp\\x'), /permission/i);
 });
