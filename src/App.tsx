@@ -275,7 +275,8 @@ import { drawableModels, recipeFootprintGb } from './lib/pictureRecipes';
 import { batchSeed } from './lib/videoGen';
 import { toVideoLabResult } from './lib/videoGenChallenge';
 import { downloadPlan, formatBytesGb, generationCatalogRows, generationModelById } from './lib/generationCatalog';
-import { readHuggingFaceToken } from './lib/huggingFaceToken';
+import { readHuggingFaceToken, writeHuggingFaceToken } from './lib/huggingFaceToken';
+import { useHuggingFaceToken } from './hooks/useHuggingFaceToken';
 import { goalById, goalsAfterWelcome, presetIdForGoal } from './lib/goals';
 import { isDockWorthyPullProgress, modelMatchesTask, nextDockExpiry } from './lib/modelCatalog';
 import { chooseLineup } from './lib/chooseLineup';
@@ -778,6 +779,9 @@ function App() {
     [system.platform, system.memory.totalGb, system.gpu.vramGb, system.gpu.model, system.gpu.isUnifiedMemory],
   );
 
+  // Read from the encrypted store after the first render: a gated video row
+  // changes from "Needs a token" once it is.
+  const huggingFaceToken = useHuggingFaceToken();
   const modelRows = useMemo(
     () => {
       // A mixture of experts too big for graphics memory can still run with
@@ -795,7 +799,7 @@ function App() {
       // their own. Someone who wants to make a video searches for "makes
       // video"; that video comes from Hugging Face and runs on ComfyUI is our
       // problem, not a category they should have to learn.
-      const hasToken = Boolean(readHuggingFaceToken());
+      const hasToken = Boolean(huggingFaceToken);
       const generation: ModelRow[] = generationCatalogRows(comfyFolders)
         .map((entry) => {
           // Sized the way the Video Lab sizes it: ComfyUI offloads what VRAM
@@ -830,7 +834,7 @@ function App() {
         });
       return [...generation, ...rows];
     },
-    [catalog, localModels, comfyFolders, videoMachine, system.gpu.vramGb, system.gpu.isUnifiedMemory, system.memory.totalGb, system.gpu.model],
+    [catalog, localModels, comfyFolders, videoMachine, system.gpu.vramGb, system.gpu.isUnifiedMemory, system.memory.totalGb, system.gpu.model, huggingFaceToken],
   );
 
   const selectedRow = modelRows.find(
@@ -2106,6 +2110,8 @@ function App() {
       // and, worst of them, the OpenRouter API key, which stayed in the field
       // and would be written back the next time it changed.
       resetJudgeSettings();
+      // The sweep clears local storage; the token's encrypted copy goes here.
+      void writeHuggingFaceToken('');
       setModelNotes({});
       setRunHistory(emptyRunHistory());
       // The picks, and the switch: it is a setting, and settings go.
@@ -4220,7 +4226,11 @@ function App() {
         if (!outcome) continue;
         result = toVideoLabResult(outcome.result, selection.imagePrompt, undefined, {
           model: entry.name,
-          gpu: videoMachine.gpuName,
+          // This dialog unloads ComfyUI only where Settings says it is
+          // RigMatch's alone. A model that started warm looks faster than it
+          // is, so only an unloaded run is kept as this machine's measured
+          // time (measuredSecondsFor reads the GPU name). The score is kept.
+          gpu: readComfySettings().dedicated ? videoMachine.gpuName : undefined,
         });
         setLiveBuild({ model: entry.name, kind: 'image', text: '', done: true, error: result.error });
       } else {

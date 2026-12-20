@@ -104,7 +104,7 @@ const {
 const { downloadModel, verifyComfyFolder } = require('./comfyModels.cjs');
 const { locateComfyRoots } = require('./comfyLocate.cjs');
 const { findComfyLaunchers, launchComfy } = require('./comfyLaunch.cjs');
-const { smoothRate } = require('./downloadRate.cjs');
+const { createPullProgressTracker, normalizeByteCount, normalizePullProgressLine } = require('./pullProgress.cjs');
 const { createSecretStore, createSecretHandlers } = require('./secretStore.cjs');
 
 const OLLAMA_LOCAL_URL = 'http://127.0.0.1:11434';
@@ -444,6 +444,11 @@ function createWindow() {
   // app's own files from any other file on the disk — the packaged case has to
   // be decided on the path instead.
   const appRoot = path.join(__dirname, '..', 'dist');
+  // The page that was making a Chat picture, clip or sound is gone.
+  win.webContents.on('did-start-navigation', (details) => {
+    if (details?.isMainFrame && !details.isSameDocument) failRunningJobs('RigMatch reloaded before it finished. Ask again.');
+  });
+  win.webContents.on('render-process-gone', () => failRunningJobs('RigMatch stopped before it finished. Ask again.'));
   win.webContents.on('will-navigate', (event, url) => {
     let allowed = false;
     try {
@@ -620,6 +625,17 @@ function rememberJob(id, patch) {
   // each one holds a file path rather than an image, so this is a small map.
   while (generationJobs.size > GENERATION_JOB_LIMIT) {
     generationJobs.delete(generationJobs.keys().next().value);
+  }
+}
+
+/**
+ * Every job still running fails with this reason. The page makes them, so a
+ * reload (Ctrl+R works in a packaged build) or a crashed page left them
+ * "running" until Chat gave up on them hours later.
+ */
+function failRunningJobs(reason) {
+  for (const [id, job] of generationJobs) {
+    if (job.status === 'running') rememberJob(id, { status: 'failed', error: reason, finishedAt: Date.now() });
   }
 }
 
@@ -2872,6 +2888,10 @@ async function getOllamaCatalog(options = {}) {
       fetchOllamaHtml(OLLAMA_NAMESPACE_URL, 7000).then(extractOllamaNamespaceModels).catch(() => []),
     ]);
     const libraryModels = libraryPages.flatMap((html) => extractOllamaLibraryModels(html));
+    // A page that answers 200 and lists no models (a Cloudflare challenge, a
+    // company proxy's block page) is not a scan: kept as one, it replaced the
+    // cache for ten minutes with the bundled list under a "live scan" label.
+    if (libraryModels.length === 0) throw new Error('ollama.com sent a page with no models on it');
     const pullsMap = new Map();
     const seenNames = new Set();
     // Namespace models go first so they always survive the family/detail
@@ -3369,80 +3389,6 @@ function createPullProgressEmitter(sender, baseUpdate) {
       sender.send('ollama:pullProgress', update);
     }
   };
-}
-
-function createPullProgressTracker() {
-  return {
-    lastDigest: null,
-    lastCompletedBytes: null,
-    lastTotalBytes: null,
-    lastSampleBytes: null,
-    lastSampleAt: 0,
-    lastSpeedBps: null,
-  };
-}
-
-function normalizePullProgressLine(line, tracker) {
-  const trimmed = String(line || '').trim();
-  if (!trimmed) return null;
-
-  let chunk;
-  try {
-    chunk = JSON.parse(trimmed);
-  } catch {
-    return null;
-  }
-
-  const status = String(chunk.status || 'Downloading');
-  const statusLower = status.toLowerCase();
-  const completedBytes = normalizeByteCount(chunk.completed);
-  const totalBytes = normalizeByteCount(chunk.total);
-  const digest = chunk.digest || tracker.lastDigest || null;
-  const now = Date.now();
-
-  if (digest !== tracker.lastDigest || (completedBytes !== null && tracker.lastSampleBytes !== null && completedBytes < tracker.lastSampleBytes)) {
-    // A new layer restarts the byte count, not the connection: the speed so
-    // far still describes it, so it carries over instead of starting blank.
-    tracker.lastDigest = digest;
-    tracker.lastSampleBytes = completedBytes;
-    tracker.lastSampleAt = now;
-  } else if (completedBytes !== null && tracker.lastSampleBytes !== null && tracker.lastSampleAt > 0) {
-    const elapsedMs = Math.max(1, now - tracker.lastSampleAt);
-    const deltaBytes = Math.max(0, completedBytes - tracker.lastSampleBytes);
-    // Smoothed: lines arrive milliseconds apart and Ollama's parallel parts
-    // land in bursts, so the raw reading swung tenfold (see downloadRate.cjs).
-    tracker.lastSpeedBps = smoothRate(tracker.lastSpeedBps, (deltaBytes / elapsedMs) * 1000, elapsedMs);
-    tracker.lastSampleBytes = completedBytes;
-    tracker.lastSampleAt = now;
-  } else if (completedBytes !== null) {
-    tracker.lastSampleBytes = completedBytes;
-    tracker.lastSampleAt = now;
-  }
-
-  if (completedBytes !== null) tracker.lastCompletedBytes = completedBytes;
-  if (totalBytes !== null) tracker.lastTotalBytes = totalBytes;
-
-  const percent = completedBytes !== null && totalBytes !== null && totalBytes > 0
-    ? Math.min(statusLower === 'success' ? 100 : 99, Math.round((completedBytes / totalBytes) * 100))
-    : statusLower === 'success'
-      ? 100
-      : null;
-
-  return {
-    phase: statusLower === 'success' ? 'complete' : 'pulling',
-    status: statusLower === 'success' ? 'Download complete' : status,
-    percent,
-    completedBytes,
-    totalBytes,
-    speedBps: tracker.lastSpeedBps,
-    digest,
-    error: chunk.error ? String(chunk.error) : null,
-  };
-}
-
-function normalizeByteCount(value) {
-  const numberValue = Number(value);
-  return Number.isFinite(numberValue) && numberValue >= 0 ? numberValue : null;
 }
 
 async function deleteModel(request = {}) {
@@ -5268,7 +5214,7 @@ async function sendChat(request = {}, sender = null) {
   // works there.
   const ask = async (payload) => {
     if (wantStream) {
-      const streamed = await streamAdvancedGenerate(`${baseUrl}/api/chat`, payload, CHAT_TIMEOUT_MS, sender, request.streamId, model);
+      const streamed = await streamAdvancedGenerate(`${baseUrl}/api/chat`, payload, CHAT_TIMEOUT_MS, sender, request.streamId, model, { idleTimeout: true });
       return { text: streamed.response || '', error: streamed.error, doneReason: streamed.done_reason };
     }
     const response = await fetchJson(`${baseUrl}/api/chat`, { method: 'POST', body: JSON.stringify(payload) }, CHAT_TIMEOUT_MS);
@@ -5435,11 +5381,19 @@ async function runAdvancedGenerate(request = {}, sender = null) {
 // error message says "stopped" rather than "timed out".
 const activeAdvancedStreams = new Map();
 
-async function streamAdvancedGenerate(url, body, timeoutMs, sender, streamId, model) {
+async function streamAdvancedGenerate(url, body, timeoutMs, sender, streamId, model, { idleTimeout = false } = {}) {
   const controller = new AbortController();
   const streamEntry = { controller, stoppedByUser: false };
   if (streamId) activeAdvancedStreams.set(streamId, streamEntry);
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timer = setTimeout(() => controller.abort(), timeoutMs);
+  // A chat reply is cut off only by silence: with one clock for the whole
+  // reply, load time included, a long answer still streaming was stopped at
+  // four minutes. A lab test keeps its limit on the whole run.
+  const stillTalking = () => {
+    if (!idleTimeout) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), timeoutMs);
+  };
   const emit = (payload) => {
     if (sender && !sender.isDestroyed()) sender.send('advanced-generate:progress', { streamId, model, ...payload });
   };
@@ -5490,6 +5444,7 @@ async function streamAdvancedGenerate(url, body, timeoutMs, sender, streamId, mo
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      stillTalking();
       bytes += value.length;
       if (bytes > JSON_RESPONSE_MAX_BYTES) throw new Error('Streamed response was too large');
       buffer += decoder.decode(value, { stream: true });

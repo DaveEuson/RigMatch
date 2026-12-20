@@ -236,8 +236,10 @@ export function AdvancedCapabilityLab({
   );
   const isRunning = runState.phase === 'running';
   const isLargeModel = (activeModelInfo?.sizeGb ?? 0) >= Math.max(8, system.gpu.vramGb || 0);
-  // Listed only while its program answers, so a listed model can run.
-  const canRun = Boolean(activeModelInfo) && !isRunning;
+  // Listed only while its program answers, so a listed model can run. "Write
+  // my own" with an empty box built Tetris and reported it as your app.
+  const appPromptReady = appPromptId !== 'custom' || appCustomPrompt.trim().length > 0;
+  const canRun = Boolean(activeModelInfo) && !isRunning && appPromptReady;
   const imageResultKey = `image:${activeCheckpoint}`;
   const visibleImageResult = imageRunState.result?.model === activeCheckpoint
     ? imageRunState.result
@@ -441,7 +443,7 @@ export function AdvancedCapabilityLab({
           )}
           <div className="advanced-lab-safeguards">
             <span>No auto-downloads</span>
-            <span>3 minute timeout</span>
+            <span>4 minute timeout</span>
             <span>{activeModelInfo?.sizeGb ? `${formatGb(activeModelInfo.sizeGb)} installed` : 'Installed models only'}</span>
           </div>
           {isLargeModel && (
@@ -451,7 +453,7 @@ export function AdvancedCapabilityLab({
             </div>
           )}
           <div className="advanced-lab-actions">
-            <button type="button" className="primary-button compact" onClick={() => void startChallenge()} disabled={!canRun}>
+            <button type="button" className="primary-button compact" onClick={() => void startChallenge()} disabled={!canRun} title={appPromptReady ? undefined : 'Describe the app to build first.'}>
               <RefreshCw className={isRunning ? 'spin' : ''} aria-hidden="true" />
               {isRunning ? 'Running Lab Test' : 'Run App Builder'}
             </button>

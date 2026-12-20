@@ -92,3 +92,11 @@ test('scoring the real pair against a proper passage', () => {
     assert.ok(scored.score >= 95, `${label} scored ${scored.score}, which would read as a failure`);
   }
 });
+
+test('"&" and "%" count as the words they stand for', () => {
+  // Stripped before they were mapped, so the symbols vanished and the score fell to 67.
+  assert.deepEqual(normalizeTranscript('Salt & pepper, fifty %'), ['salt', 'and', 'pepper', 'fifty', 'percent']);
+  const written = scoreTranscription('salt and pepper fifty percent', 'Salt & pepper... fifty %');
+  const spoken = scoreTranscription('salt and pepper fifty percent', 'salt and pepper fifty percent');
+  assert.deepEqual(written, spoken);
+});

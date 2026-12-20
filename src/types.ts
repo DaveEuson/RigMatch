@@ -634,10 +634,13 @@ export type ComfyStatus = {
   execInfo?: unknown;
 };
 
+/** The credentials electron/secretStore.cjs will keep. */
+export type SecretName = 'openrouter-key' | 'hf-token';
+
 export type SecretBridge = {
   /** `error` is a call that failed on a computer that does have encryption; `available: false` is one that has none. */
-  get: (name: 'openrouter-key') => Promise<{ available: boolean; value: string; error?: boolean }>;
-  set: (name: 'openrouter-key', value: string) => Promise<{ available: boolean; error?: boolean }>;
+  get: (name: SecretName) => Promise<{ available: boolean; value: string; error?: boolean }>;
+  set: (name: SecretName, value: string) => Promise<{ available: boolean; error?: boolean }>;
 };
 
 export type AgentArcadeApi = {

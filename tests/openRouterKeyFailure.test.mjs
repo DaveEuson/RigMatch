@@ -136,8 +136,8 @@ test('the IPC handlers say "failed" for a failed call and "no encryption" only f
     const handlers = createSecretHandlers(createSecretStore({ file, safeStorage: fakeSafeStorage() }));
     assert.deepEqual(handlers.set('openrouter-key', 'sk-or-test-123'), { available: true, error: true });
     assert.equal(existsSync(`${file}.tmp`), false, 'the half-made temp file is removed');
-    assert.deepEqual(handlers.set('hf-token', 'x'), { available: true, error: true }, 'a name that is not kept');
-    assert.deepEqual(handlers.get('hf-token'), { available: true, value: '', error: true });
+    assert.deepEqual(handlers.set('github-token', 'x'), { available: true, error: true }, 'a name that is not kept');
+    assert.deepEqual(handlers.get('github-token'), { available: true, value: '', error: true });
 
     const none = createSecretHandlers(createSecretStore({ file: join(folder, 'other.json'), safeStorage: fakeSafeStorage(false) }));
     assert.deepEqual(none.set('openrouter-key', 'sk-or-test-123'), { available: false });

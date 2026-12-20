@@ -15,9 +15,12 @@
  * storage instead of nothing, or the old encrypted key would come back.
  */
 import { OPENROUTER_KEY_STORAGE_KEY } from './appConfig.ts';
-import type { SecretBridge } from '../types.ts';
+import type { SecretBridge, SecretName } from '../types.ts';
 
-const NAME = 'openrouter-key';
+/** A credential: its name in the encrypted store, and its old local storage key. */
+export type SecretSlot = { name: SecretName; storageKey: string };
+
+const OPENROUTER: SecretSlot = { name: 'openrouter-key', storageKey: OPENROUTER_KEY_STORAGE_KEY };
 /** What local storage holds after a clear the encrypted store could not carry out. */
 const CLEARED = '__rigmatch-cleared__';
 
@@ -25,17 +28,17 @@ type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export type OpenRouterKeyPlace = 'secure' | 'local';
 
-const readLocal = (storage: Storage | null) => {
-  try { return storage?.getItem(OPENROUTER_KEY_STORAGE_KEY) ?? ''; } catch { return ''; }
+const readLocal = (storage: Storage | null, key: string) => {
+  try { return storage?.getItem(key) ?? ''; } catch { return ''; }
 };
-const writeLocal = (storage: Storage | null, value: string) => {
+const writeLocal = (storage: Storage | null, key: string, value: string) => {
   try {
-    if (value) storage?.setItem(OPENROUTER_KEY_STORAGE_KEY, value);
-    else storage?.removeItem(OPENROUTER_KEY_STORAGE_KEY);
+    if (value) storage?.setItem(key, value);
+    else storage?.removeItem(key);
   } catch { /* storage unavailable: the key is not remembered */ }
 };
-const removeLocal = (storage: Storage | null) => {
-  try { storage?.removeItem(OPENROUTER_KEY_STORAGE_KEY); } catch { /* ignore */ }
+const removeLocal = (storage: Storage | null, key: string) => {
+  try { storage?.removeItem(key); } catch { /* ignore */ }
 };
 
 /** The store kept it: it has encryption, and the call did not fail. */
@@ -43,11 +46,22 @@ const took = (reply: { available: boolean; error?: boolean } | null) => Boolean(
 
 /** The key, and where it is kept from now on. */
 export async function loadOpenRouterKey(bridge: SecretBridge | undefined, storage: Storage | null): Promise<{ value: string; place: OpenRouterKeyPlace }> {
-  const local = readLocal(storage);
+  return loadSecret(bridge, storage, OPENROUTER);
+}
+
+/** Saves the key (an empty one removes it) where loadOpenRouterKey said it is kept. */
+export async function saveOpenRouterKey(bridge: SecretBridge | undefined, storage: Storage | null, place: OpenRouterKeyPlace, value: string): Promise<OpenRouterKeyPlace> {
+  return saveSecret(bridge, storage, OPENROUTER, place, value);
+}
+
+/** Any credential in the store, moved there from local storage as the OpenRouter key is. */
+export async function loadSecret(bridge: SecretBridge | undefined, storage: Storage | null, slot: SecretSlot): Promise<{ value: string; place: OpenRouterKeyPlace }> {
+  const NAME = slot.name;
+  const local = readLocal(storage, slot.storageKey);
   const cleared = local === CLEARED;
   const typed = cleared ? '' : local;
   if (!bridge) {
-    if (cleared) removeLocal(storage);
+    if (cleared) removeLocal(storage, slot.storageKey);
     return { value: typed, place: 'local' };
   }
   const stored = await bridge.get(NAME).catch(() => null);
@@ -55,13 +69,13 @@ export async function loadOpenRouterKey(bridge: SecretBridge | undefined, storag
   if (!stored || stored.error) return { value: typed, place: 'local' };
   if (!stored.available) {
     // Nothing encrypted can be read here, so a marker has nothing left to hide.
-    if (cleared) removeLocal(storage);
+    if (cleared) removeLocal(storage, slot.storageKey);
     return { value: typed, place: 'local' };
   }
   if (cleared) {
     const emptied = await bridge.set(NAME, '').catch(() => null);
     if (took(emptied)) {
-      removeLocal(storage);
+      removeLocal(storage, slot.storageKey);
       return { value: '', place: 'secure' };
     }
     return { value: '', place: 'local' };
@@ -71,26 +85,27 @@ export async function loadOpenRouterKey(bridge: SecretBridge | undefined, storag
     // computer with no encryption, or after the store failed a save.
     const moved = await bridge.set(NAME, typed).catch(() => null);
     if (!took(moved)) return { value: typed, place: 'local' };
-    removeLocal(storage);
+    removeLocal(storage, slot.storageKey);
     return { value: typed, place: 'secure' };
   }
   return { value: stored.value, place: 'secure' };
 }
 
-/** Saves the key (an empty one removes it) where loadOpenRouterKey said it is kept. */
-export async function saveOpenRouterKey(bridge: SecretBridge | undefined, storage: Storage | null, place: OpenRouterKeyPlace, value: string): Promise<OpenRouterKeyPlace> {
+/** Saves a credential (an empty one removes it) where loadSecret said it is kept. */
+export async function saveSecret(bridge: SecretBridge | undefined, storage: Storage | null, slot: SecretSlot, place: OpenRouterKeyPlace, value: string): Promise<OpenRouterKeyPlace> {
+  const NAME = slot.name;
   if (bridge && (place === 'secure' || !value)) {
     const saved = await bridge.set(NAME, value).catch(() => null);
     if (took(saved)) {
-      removeLocal(storage);
+      removeLocal(storage, slot.storageKey);
       return 'secure';
     }
     // A clear the store could not carry out leaves the old key in it. Say so.
     if (!value && (!saved || saved.error)) {
-      writeLocal(storage, CLEARED);
+      writeLocal(storage, slot.storageKey, CLEARED);
       return 'local';
     }
   }
-  writeLocal(storage, value);
+  writeLocal(storage, slot.storageKey, value);
   return 'local';
 }

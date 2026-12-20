@@ -62,3 +62,11 @@ test('a test Chat asks for names a model and one of the things RigMatch tests', 
   assert.equal(testRequest({ kind: 'video', model: 'x'.repeat(201) }), null);
   assert.equal(testRequest(null), null);
 });
+
+test('a reload or a crashed page fails the Chat jobs it was making, instead of leaving them running', async () => {
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf-8').replace(/\r\n/g, '\n');
+  assert.match(main, /win\.webContents\.on\('did-start-navigation', \(details\) => \{\n\s+if \(details\?\.isMainFrame && !details\.isSameDocument\) failRunningJobs\(/);
+  assert.match(main, /win\.webContents\.on\('render-process-gone', \(\) => failRunningJobs\(/);
+  assert.match(main, /if \(job\.status === 'running'\) rememberJob\(id, \{ status: 'failed', error: reason, finishedAt: Date\.now\(\) \}\);/);
+});

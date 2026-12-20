@@ -102,6 +102,11 @@ function findComfyLaunchers(modelsRoot, platform = process.platform) {
  * CUDA error is invisible here; anyone debugging one should run the .bat
  * themselves, which is what they were doing before this button existed.
  */
+/** cmd's arguments for a launcher: quoted, with /s so only the outer quotes go. Needs windowsVerbatimArguments. */
+function windowsLaunchArgs(resolved) {
+  return ['/d', '/s', '/c', `""${resolved}""`];
+}
+
 function launchComfy(launcherPath) {
   const resolved = path.resolve(launcherPath);
   if (!fs.statSync(resolved).isFile()) {
@@ -109,12 +114,16 @@ function launchComfy(launcherPath) {
   }
   const cwd = path.dirname(resolved);
 
+  // The path goes to cmd in quotes, with /s so cmd strips only the outer pair.
+  // Passed bare, a folder such as "AI & Art" was split at the "&" and ComfyUI
+  // never started; Node quotes only an argument with a space in it.
   const child = process.platform === 'win32'
-    ? spawn('cmd.exe', ['/c', resolved], {
+    ? spawn('cmd.exe', windowsLaunchArgs(resolved), {
       cwd,
       detached: true,
       stdio: 'ignore',
       windowsHide: false,
+      windowsVerbatimArguments: true,
     })
     : spawn(resolved, [], { cwd, detached: true, stdio: 'ignore' });
 
@@ -129,4 +138,4 @@ function launchComfy(launcherPath) {
   });
 }
 
-module.exports = { findComfyLaunchers, launchComfy, launcherDirsFrom, WINDOWS_LAUNCHERS, UNIX_LAUNCHERS };
+module.exports = { findComfyLaunchers, launchComfy, launcherDirsFrom, windowsLaunchArgs, WINDOWS_LAUNCHERS, UNIX_LAUNCHERS };

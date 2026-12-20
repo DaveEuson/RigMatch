@@ -127,3 +127,15 @@ test('an installed ComfyUI model\'s side card offers no chat-only actions', () =
   assert.match(sideCard, /\{!makesMedia && \(!speedDateLineupFull \|\| shortlisted\) && \(/);
   assert.match(sideCard, /\{installed && !makesMedia && \(\s*<button[^>]*?onClick=\{\(\) => onChooseModel\(row\.displayName\)\}/);
 });
+
+test('App Builder will not run "Write my own" with an empty box, and says 4 minutes', () => {
+  // A blank prompt built Tetris and reported it as your app.
+  assert.match(lab, /const appPromptReady = appPromptId !== 'custom' \|\| appCustomPrompt\.trim\(\)\.length > 0;/);
+  assert.match(lab, /const canRun = Boolean\(activeModelInfo\) && !isRunning && appPromptReady;/);
+  assert.match(lab, /<span>4 minute timeout<\/span>/);
+  assert.doesNotMatch(lab, /3 minute timeout/);
+});
+
+test('the Run dialog keeps a warm video time out of this machine\'s measured times', () => {
+  assert.match(app, /gpu: readComfySettings\(\)\.dedicated \? videoMachine\.gpuName : undefined,/);
+});

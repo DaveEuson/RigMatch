@@ -40,13 +40,15 @@ export const STANDARD_PROFILE: SamplingProfile = {
  * shorter of two matching names, and matched on the bare filename so a folder
  * called `turbo-models` does not decide this for every checkpoint inside it.
  */
-const DISTILLED: Array<{ match: string; profile: SamplingProfile }> = [
+const DISTILLED: Array<{ match: string; unless?: RegExp; profile: SamplingProfile }> = [
   {
     match: 'lightning',
     profile: { steps: 4, cfg: 1, reason: 'SDXL-Lightning is distilled for 4 steps with guidance off.' },
   },
   {
     match: 'hyper',
+    // A word, not the distillation: hyperRealism_v30 ran at 4 steps and CFG 1.
+    unless: /hyper[-_ ]?(?:real|detail|photo)/,
     profile: { steps: 4, cfg: 1, reason: 'Hyper-SD is distilled for a handful of steps with guidance off.' },
   },
   {
@@ -76,7 +78,7 @@ export function samplingProfileFor(checkpoint: string): SamplingProfile {
   if (recipe) return { steps: recipe.steps, cfg: recipe.cfg, reason: recipe.reason };
 
   const hit = DISTILLED
-    .filter((entry) => name.includes(entry.match))
+    .filter((entry) => name.includes(entry.match) && !entry.unless?.test(name))
     .sort((a, b) => b.match.length - a.match.length)[0];
 
   return hit ? hit.profile : STANDARD_PROFILE;

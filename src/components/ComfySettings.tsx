@@ -1,7 +1,8 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useCallback, useState } from "react";
 import { AlertTriangle, Check, FolderOpen, RefreshCw, Search, X } from "lucide-react";
-import { readHuggingFaceToken, writeHuggingFaceToken } from "../lib/huggingFaceToken";
+import { writeHuggingFaceToken } from "../lib/huggingFaceToken";
+import { useHuggingFaceToken } from "../hooks/useHuggingFaceToken";
 import {
   COMFY_DEFAULT_BASE_URL,
   normalizeComfyUrl,
@@ -42,8 +43,11 @@ export function ComfySettings() {
   });
   const [folder, setFolder] = useState(initial.folder);
   const [folderNote, setFolderNote] = useState<{ tone: 'ok' | 'bad' | 'warn'; message: string } | null>(null);
-  const [token, setToken] = useState(() => readHuggingFaceToken());
-  const [savedToken, setSavedToken] = useState(() => readHuggingFaceToken());
+  // Read from the encrypted store after the first render, so the field
+  // follows the saved token until someone types in it.
+  const savedToken = useHuggingFaceToken();
+  const [typedToken, setToken] = useState<string | null>(null);
+  const token = typedToken ?? savedToken;
 
 
   const chooseFolder = useCallback(async () => {
@@ -113,14 +117,13 @@ export function ComfySettings() {
   }, [normalized, initial.baseUrl]);
 
   const saveToken = useCallback(() => {
-    writeHuggingFaceToken(token);
-    setSavedToken(token.trim());
+    void writeHuggingFaceToken(token);
+    setToken(null);
   }, [token]);
 
   const removeToken = useCallback(() => {
-    writeHuggingFaceToken('');
-    setToken('');
-    setSavedToken('');
+    void writeHuggingFaceToken('');
+    setToken(null);
   }, []);
 
   // Hugging Face tokens are hf_ and about 34 more characters. Another shape is
@@ -248,8 +251,8 @@ export function ComfySettings() {
           Most models download without one. A few publishers gate theirs — LTX-2.5 today — and ask you
           to accept their terms on Hugging Face first, after which the download needs your own access
           token. A read-only token from huggingface.co/settings/tokens is enough. RigMatch keeps it on
-          this computer, unencrypted like the OpenRouter key, and sends it only to huggingface.co for a
-          gated file — never to the download mirror Hugging Face redirects to.
+          this computer, encrypted by the system like the OpenRouter key, and sends it only to
+          huggingface.co for a gated file — never to the download mirror Hugging Face redirects to.
         </em>
       </div>
       <label className="settings-field">

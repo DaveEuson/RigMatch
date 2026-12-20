@@ -23,9 +23,6 @@
 const DIGIT_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
 const HOMOPHONES: Record<string, string> = {
-  // Written out by some models, symbolised by others.
-  percent: '%',
-  and: '&',
   // "oh" for zero when reading digits aloud.
   oh: 'zero',
   nought: 'zero',
@@ -45,6 +42,11 @@ const HOMOPHONES: Record<string, string> = {
 export function normalizeTranscript(text: string): string[] {
   return (text || '')
     .toLowerCase()
+    // Written out by some models, symbolised by others. Turned into words
+    // first: mapped after the strip below, "&" and "%" were already gone, so
+    // "salt & pepper… fifty %" scored 67 against the words it said.
+    .replace(/&/g, ' and ')
+    .replace(/%/g, ' percent ')
     // Strip anything that is not a letter, digit or space — punctuation,
     // markdown a model wrapped the answer in, quotes around the transcript.
     .replace(/[^a-z0-9\s]/g, ' ')
