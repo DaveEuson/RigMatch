@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { checkState, type AdvancedLabCheck } from '../lib/labResults';
 
 const CHECK_WORDS = { passed: 'Pass', failed: 'Miss', unchecked: 'Not checked' } as const;

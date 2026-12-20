@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 // Generated from the redesign's interface icon set (design_handoff_rigmatch/icons/ui).
 // Strokes use currentColor; fixed signal colors use the tokens. Edit the source
 // set and regenerate rather than editing these strings by hand. Two exceptions,

@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { accuracyCounted, balanceLabel, type RankedContender } from '../lib/balance';
 import { getScoreTone } from '../lib/format';
 import type { AdvancedLabResult } from '../lib/labResults';

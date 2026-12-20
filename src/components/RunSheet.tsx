@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { BenchmarkQuestion, BenchmarkQuestionCount, BenchmarkQuestionType } from '../benchmarkSuite';
 import { BENCHMARK_PRESETS, buildBenchmarkPromptPlan } from '../benchmarkSuite';
 import { CLOUD_JUDGE_PRESETS } from '../lib/appConfig';

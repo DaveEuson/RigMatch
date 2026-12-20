@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 // Bug scan 2026-12-15, finding 11: a failed log write threw out of the action
 // it described. With the log file unwritable, a model Ollama had deleted was
 // reported as "Model delete failed" and kept its row, and every show failed

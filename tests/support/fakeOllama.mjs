@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import http from 'node:http';
 import { RIG_REFERENCES, RIG_TIERS } from '../../src/lib/rigScore.ts';
 

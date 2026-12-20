@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { AudioLines, Code2, Eye, Film, Image as ImageIcon, LayoutGrid, MessageSquare, Mic, type LucideIcon } from 'lucide-react';
 import type { WorkbenchId } from './workbench';
 

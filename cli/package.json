@@ -19,7 +19,7 @@
   "dependencies": {
     "systeminformation": "^5.33.16"
   },
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
   "author": "Dave Euson <daveeuson@gmail.com>",
   "repository": {
     "type": "git",

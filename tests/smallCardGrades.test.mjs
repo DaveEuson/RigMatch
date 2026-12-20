@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 // A small graphics card, or none (bug scan 2026-12-15, findings 8 and 9).
 // From 2 GB of graphics memory up, anything over 1.15 times the card was
 // "Too big", while under 2 GB the processor took anything up to 4 GB: 59 chat

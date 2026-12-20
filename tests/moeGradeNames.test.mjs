@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 // A mixture of experts graded under another name than its size's: Ollama's
 // "latest" (gpt-oss:latest is gpt-oss:20b) and LM Studio or Hugging Face names
 // (openai/gpt-oss-20b). Both were graded as dense models, "Too big" on an 8 GB

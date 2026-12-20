@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Skill-test rubrics and grading — pure functions, no assets, no React, no
  * storage. Split out of labChallenges.ts (which imports .webp art and the IPC

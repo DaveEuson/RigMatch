@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Between the RigScore screen and its runner (electron/rigScoreRunner.cjs):
  * what to ask for, which tiers can be asked for, and what an answer means.

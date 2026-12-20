@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Where the OpenRouter key is kept: encrypted by the system through the main
  * process (electron/secretStore.cjs) wherever it can be, and in the page's

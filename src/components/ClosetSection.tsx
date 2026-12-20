@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { formatMatchScore } from '../lib/scoring';
 import type { ModelRow, TestedModelScore } from '../types';
 import { formatLocale } from '../lib/formatLocale';

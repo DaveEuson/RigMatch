@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useRef, useState } from 'react';
 import { ImagePlus, Mic, Square, X } from 'lucide-react';
 import type { ChatAction, ChatAttachment, ChatMessage } from '../types';

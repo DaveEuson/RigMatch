@@ -156,4 +156,4 @@ Needs Node.js 20 or later, on Windows, macOS or Linux.
 
 ## License
 
-Source-available, not open source. See [LICENSE](LICENSE). The source is at [github.com/DaveEuson/RigMatch](https://github.com/DaveEuson/RigMatch/tree/main/cli).
+[MIT](LICENSE). The source is at [github.com/DaveEuson/RigMatch](https://github.com/DaveEuson/RigMatch/tree/main/cli).

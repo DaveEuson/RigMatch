@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { BenchmarkQuestion } from '../benchmarkSuite.ts';
 import type { BenchmarkResult, ModelRow, TestedModelScore } from '../types';
 import { BALANCED } from './balance.ts';

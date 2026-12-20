@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { comparisonGroups } from '../lib/channelWinners';
 import type { AdvancedLabResult } from '../lib/labResults';
 import type { LineupRecord } from '../lib/videoLineup';
