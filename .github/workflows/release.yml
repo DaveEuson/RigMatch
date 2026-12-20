@@ -91,6 +91,13 @@ jobs:
         shell: bash
         run: node scripts/build-release-notes.mjs --check --version "${GITHUB_REF_NAME}"
 
+      # A tag on a commit whose packages say another version would publish that
+      # version's files under this tag's name, as Latest.
+      - name: Check the tag matches every package version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: node scripts/check-tag-version.mjs --tag "${GITHUB_REF_NAME}"
+
       # checks.yml runs this audit and the Rust one below every day. Change the
       # commands in both files together.
       - name: Audit npm dependencies

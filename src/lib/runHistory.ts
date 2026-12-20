@@ -110,6 +110,20 @@ export function toRunHardware(system: SystemProfile | null | undefined): RunHard
   };
 }
 
+/**
+ * The host of an Ollama or LM Studio that is not on this computer, or null.
+ * A run there was measured on that computer's hardware, not this one's.
+ */
+export function otherComputerHost(baseUrl: string | undefined): string | null {
+  try {
+    const host = new URL(baseUrl ?? '').hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (!host || host === 'localhost' || host === '::1' || host.startsWith('127.')) return null;
+    return host;
+  } catch {
+    return null;
+  }
+}
+
 /** Two runs are on "the same rig" when GPU, VRAM, and RAM all match. */
 export function sameHardware(a: RunHardware | undefined, b: RunHardware | undefined): boolean {
   if (!a || !b) return true; // Unknown provenance: never claim a hardware change.
@@ -126,7 +140,13 @@ export function toRunHistoryEntry(
     gpuContention?: RunHistoryEntry['gpuContention'];
   } = {},
 ): RunHistoryEntry {
-  const hardware = toRunHardware(options.system);
+  // A run on another computer's Ollama was recorded with this PC's hardware,
+  // so its delta against a run here read as the same rig. It is kept under
+  // that computer's address instead, which no run here can match.
+  const elsewhere = otherComputerHost(result.baseUrl);
+  const hardware = elsewhere
+    ? { gpu: `Another computer (${elsewhere})`, vramGb: 0, ramGb: 0, cpu: '', os: '' }
+    : toRunHardware(options.system);
   return {
     model: result.model,
     completedAt: result.completedAt,

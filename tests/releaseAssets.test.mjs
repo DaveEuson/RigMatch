@@ -13,11 +13,11 @@ const source = `${main.slice(from, end)}
 function getReleaseAssetTerms() { return TERMS; }`;
 const calls = main.slice(main.indexOf('function scoreReleaseAsset'), main.indexOf('function isRigmatchInstallerAsset'));
 
-function load(platform, arch, env = {}) {
+function load(platform, arch, env = {}, { zipCopy = false } = {}) {
   const terms = platform === 'linux'
     ? ['linux', 'x64', 'x86_64', 'amd64', 'appimage', 'deb']
     : ['win', 'windows', 'x64', 'exe', 'nsis', 'zip'];
-  const context = { process: { platform, arch, env }, URL, TERMS: terms };
+  const context = { process: { platform, arch, env }, URL, TERMS: terms, isWindowsZipCopy: () => zipCopy };
   vm.createContext(context);
   vm.runInContext(`${source.replace('function getReleaseAssetTerms() { return TERMS; }', '')}\n${calls}\nfunction getReleaseAssetTerms() { return TERMS; }`, context);
   return context;
@@ -32,6 +32,11 @@ const release = { assets: names.map((name) => ({ name })) };
 
 test('the real release assets are recognised', () => {
   assert.equal(load('win32', 'x64').pickRigmatchDownloadAsset(release).name, 'RigMatch-0.9.6-win-x64.exe');
+});
+
+test('a copy unpacked from the .zip is offered the .zip, not the setup build', () => {
+  // The setup build installed a second RigMatch beside the zip copy.
+  assert.equal(load('win32', 'x64', {}, { zipCopy: true }).pickRigmatchDownloadAsset(release).name, 'RigMatch-0.9.6-win-x64.zip');
 });
 
 test('a .deb install is offered the .deb, an AppImage the AppImage', () => {

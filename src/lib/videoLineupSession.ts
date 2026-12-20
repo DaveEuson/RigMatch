@@ -97,6 +97,17 @@ export function lineupSessionSnapshot(): LineupSession {
   return session;
 }
 
+/**
+ * Clear Data: the finished race goes, saved copy included. It stayed in memory,
+ * so the video Top Match was still there until a restart. A race still
+ * running is left to finish.
+ */
+export function forgetVideoLineup(): void {
+  if (session.running) return;
+  try { localStorage.removeItem(VIDEO_LINEUP_STORAGE_KEY); } catch { /* nothing saved */ }
+  update({ record: null, current: null, message: '', failed: false, endedAt: null, solo: null });
+}
+
 export type StartLineupOptions = {
   /** In the order they should run. */
   entries: VideoLineupEntry[];

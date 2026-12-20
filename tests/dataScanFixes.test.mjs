@@ -190,3 +190,21 @@ test('a history save that fails at every rung tells the user, once', () => {
   assert.match(historySaveNote(3), /not enough browser storage left for the answer transcripts or the in-app chats/);
   assert.match(app, /if \(!historySaveFailedRef\.current && note\) tellUser\(note\);/);
 });
+
+test('Clear all data forgets the last picture, video and sound races, not only what is saved', async () => {
+  const { readFileSync } = await import('node:fs');
+  const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf-8');
+  for (const forget of ['forgetVideoLineup();', 'forgetImageLineup();', 'forgetAudioLineup();']) {
+    assert.ok(appSource.includes(forget), `${forget} is called`);
+  }
+  // The session module needs the app's window bridge, so it is read, not run.
+  const video = readFileSync(new URL('../src/lib/videoLineupSession.ts', import.meta.url), 'utf-8').replace(/\r\n/g, '\n');
+  assert.match(video, /export function forgetVideoLineup\(\): void \{\n\s+if \(session\.running\) return;\n\s+try \{ localStorage\.removeItem\(VIDEO_LINEUP_STORAGE_KEY\); \}[^\n]*\n\s+update\(\{ record: null,/);
+});
+
+test('Clear all scores says it keeps skill test results and the races, because it does', async () => {
+  const { readFileSync } = await import('node:fs');
+  const modal = readFileSync(new URL('../src/components/ClearScoresModal.tsx', import.meta.url), 'utf-8');
+  assert.doesNotMatch(modal, /All model match scores and comparison results reset\./);
+  assert.match(modal, /Skill test results and the picture, video and sound races stay; Clear all data removes those\./);
+});

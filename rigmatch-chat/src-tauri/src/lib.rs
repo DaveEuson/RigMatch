@@ -856,26 +856,75 @@ async fn test_rig_model(kind: String, model: String) -> Result<serde_json::Value
     Ok(body)
 }
 
-// Launches RigMatch from the bundled companions layout:
-//   <install-root>/companions/rigmatch-chat.exe  →  <install-root>/RigMatch.exe
+/// What "Back to RigMatch" says when there is no RigMatch to open.
+const RIGMATCH_NOT_FOUND: &str =
+    "RigMatch was not found on this computer. Open it from your apps, or install it from rigmatch.ai.";
+
+/// Where RigMatch may be, for Chat at `exe`, in the order to try: beside the
+/// companions folder RigMatch ships Chat in, then where its installer puts it
+/// when Chat was installed on its own. `home` is LOCALAPPDATA on Windows.
+/// A Mac asks the system instead (open_rigmatch_ai).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn rigmatch_candidates(exe: &std::path::Path, home: Option<&std::path::Path>) -> Vec<std::path::PathBuf> {
+    let name = if cfg!(windows) { "RigMatch.exe" } else { "rigmatch" };
+    let mut candidates = Vec::new();
+    // <root>/companions/rigmatch-chat  →  <root>/RigMatch.exe (or rigmatch)
+    if let Some(root) = exe.parent().and_then(|companions| companions.parent()) {
+        candidates.push(root.join(name));
+    }
+    if cfg!(windows) {
+        if let Some(local) = home {
+            candidates.push(local.join("Programs").join("RigMatch").join(name));
+        }
+    } else {
+        candidates.push(std::path::PathBuf::from("/opt/RigMatch").join(name));
+    }
+    candidates
+}
+
+/// "Back to RigMatch". It did nothing on a Mac or on Linux, or with Chat
+/// installed on its own, and the page swallowed the error.
 #[tauri::command]
 fn open_rigmatch_ai() -> Result<(), String> {
-    let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
-    let install_root = exe_path
-        .parent()
-        .and_then(|companions| companions.parent())
-        .ok_or_else(|| "Cannot resolve install root".to_string())?;
-    let candidate = install_root.join("RigMatch.exe");
-    if candidate.exists() {
-        std::process::Command::new(&candidate)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        return Ok(());
+    #[cfg(target_os = "macos")]
+    {
+        // The system finds RigMatch.app by its bundle id wherever it was put,
+        // and brings it forward if it is already open.
+        let opened = std::process::Command::new("open")
+            .args(["-b", "ai.rigmatch.app"])
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        if opened {
+            return Ok(());
+        }
+        return Err(RIGMATCH_NOT_FOUND.to_string());
     }
-    Err(format!(
-        "RigMatch not found at {}",
-        candidate.display()
-    ))
+    #[cfg(not(target_os = "macos"))]
+    {
+        // RigMatch's AppImage passes its own path to what it starts. Chat's own
+        // AppImage would too, and that one is not RigMatch.
+        #[cfg(unix)]
+        if let Some(image) = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from) {
+            let is_chat = image
+                .file_name()
+                .map(|name| name.to_string_lossy().to_lowercase().contains("chat"))
+                .unwrap_or(true);
+            if !is_chat && image.exists() {
+                std::process::Command::new(&image).spawn().map_err(|e| e.to_string())?;
+                return Ok(());
+            }
+        }
+        let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
+        let home = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+        for candidate in rigmatch_candidates(&exe_path, home.as_deref()) {
+            if candidate.is_file() {
+                std::process::Command::new(&candidate).spawn().map_err(|e| e.to_string())?;
+                return Ok(());
+            }
+        }
+        Err(RIGMATCH_NOT_FOUND.to_string())
+    }
 }
 
 /// Odysseus: a separate, open-source AI workspace that can use the same Ollama.
@@ -1038,6 +1087,18 @@ fn open_windows_in(app: &tauri::App, dir: &std::path::Path) -> tauri::Result<()>
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rigmatch_is_looked_for_beside_the_companions_folder_first() {
+        let root = std::path::Path::new("install-root");
+        let exe = root.join("companions").join("rigmatch-chat");
+        let found = super::rigmatch_candidates(&exe, Some(std::path::Path::new("local")));
+        let name = if cfg!(windows) { "RigMatch.exe" } else { "rigmatch" };
+        assert_eq!(found[0], root.join(name));
+        if cfg!(windows) {
+            assert_eq!(found[1], std::path::Path::new("local").join("Programs").join("RigMatch").join(name));
+        }
+    }
+
     use super::*;
 
     #[test]

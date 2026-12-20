@@ -35,7 +35,8 @@ function chatMessageText(value) {
 /**
  * The conversation before this message, oldest first: the last
  * CHAT_HISTORY_TURNS turns that fit in CHAT_HISTORY_MAX_CHARS, the oldest
- * dropped first. Anything that is not a user or assistant turn is left out.
+ * dropped first, and the turn that crosses the line cut to fit. Anything that
+ * is not a user or assistant turn is left out.
  */
 function chatHistory(raw) {
   if (!Array.isArray(raw)) return [];
@@ -46,8 +47,16 @@ function chatHistory(raw) {
   const kept = [];
   let chars = 0;
   for (let index = turns.length - 1; index >= 0; index -= 1) {
-    chars += turns[index].content.length;
-    if (chars > CHAT_HISTORY_MAX_CHARS) break;
+    const room = CHAT_HISTORY_MAX_CHARS - chars;
+    const { content } = turns[index];
+    if (content.length > room) {
+      // A message may be longer than the whole history, so a long paste used
+      // to drop out with everything before it: it was answered once, and the
+      // follow-up reached a model that had never seen it. Its start is kept.
+      if (room > 200) kept.unshift({ ...turns[index], content: `${content.slice(0, room - 60).trimEnd()}\n[The rest of this message was cut to fit.]` });
+      break;
+    }
+    chars += content.length;
     kept.unshift(turns[index]);
   }
   return kept;
