@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useEffect, useMemo, useState } from 'react';
 import type { AppLogEntry, AppLogLevel } from '../types';
 import { formatLogDetails, formatLogTime } from '../lib/modelCatalog';

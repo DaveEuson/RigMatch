@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -184,9 +184,12 @@ test('Chat reads the variable in one place and sends every file through it', () 
   assert.doesNotMatch(shipped, /app_(?:local_data|config|cache|log)_dir|home_dir|data_local_dir|config_dir\(\)/);
 
   // Writing: the two store helpers, and nothing else. A new file written
-  // anywhere else would bypass the variable.
+  // anywhere else would bypass the variable. In order: starts_blank opens the
+  // store to read its first bytes; write_json_file creates the temp file,
+  // moves the previous save aside and renames the temp file in, all beside
+  // the store; back_up_json_file copies an unreadable store aside.
   const writes = shipped.match(/std::fs::(?:write|copy|rename|File|OpenOptions|create_dir_all|remove_file|remove_dir_all)/g);
-  assert.deepEqual(writes, ['std::fs::write', 'std::fs::rename', 'std::fs::copy'],
+  assert.deepEqual(writes, ['std::fs::File', 'std::fs::File', 'std::fs::rename', 'std::fs::rename', 'std::fs::copy'],
     'a new std::fs write in lib.rs: route the file through store_path so RIGMATCH_CHAT_DATA_DIR covers it');
   assert.match(shipped, /store_path\(app, "conversations\.json"\)/);
   assert.match(shipped, /store_path\(app, "memories\.json"\)/);

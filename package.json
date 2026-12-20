@@ -1,10 +1,11 @@
 {
   "name": "rigmatch-ai",
   "private": true,
-  "version": "0.11.0",
+  "version": "0.11.4",
   "packageManager": "npm@10.9.3",
   "description": "Find the best AI model your computer can run, 100% locally",
   "author": "Dave Euson <daveeuson@gmail.com>",
+  "license": "MIT",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -195,7 +196,7 @@
     "react-dom": "^19.2.6",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
-    "vite": "^8.3.5",
+    "vite": "^8.3.8",
     "wait-on": "^9.0.10"
   },
   "overrides": {

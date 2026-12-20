@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { Check, X } from 'lucide-react';
 import { recordEarVerdict, type AdvancedLabResult } from '../lib/labResults';
 

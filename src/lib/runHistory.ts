@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Append-only run history: the timeline of every benchmark a model has ever
  * completed on this machine.
@@ -399,19 +399,43 @@ export function readRunHistory(): RunHistory {
   }
 }
 
-export function writeRunHistory(history: RunHistory) {
-  if (typeof window === 'undefined') return;
+function countRuns(history: RunHistory): number {
+  return Object.values(history.runs).reduce((sum, entries) => sum + entries.length, 0);
+}
+
+/** How many of the timeline's runs a write saved: all, fewer, or -1 for none. */
+export type RunHistoryWrite = { saved: number; total: number };
+
+/**
+ * Write the timeline, returning what was saved, or null with no storage at
+ * all (no window). Out of space, it prunes hard and retries once rather than
+ * losing the whole timeline, and says so in the result: the caller tells the
+ * user (runHistorySaveNote).
+ */
+export function writeRunHistory(history: RunHistory): RunHistoryWrite | null {
+  if (typeof window === 'undefined') return null;
+  const total = countRuns(history);
   try {
     window.localStorage.setItem(RUN_HISTORY_STORAGE_KEY, JSON.stringify(history));
+    return { saved: total, total };
   } catch {
-    // Quota or unavailable storage: prune hard and retry once rather than
-    // losing the whole timeline.
     try {
-      window.localStorage.setItem(RUN_HISTORY_STORAGE_KEY, JSON.stringify(pruneToTotal(history, Math.floor(MAX_RUNS_TOTAL / 4))));
+      const pruned = pruneToTotal(history, Math.floor(MAX_RUNS_TOTAL / 4));
+      window.localStorage.setItem(RUN_HISTORY_STORAGE_KEY, JSON.stringify(pruned));
+      return { saved: countRuns(pruned), total };
     } catch {
-      // Storage genuinely unavailable (preview contexts) — history is optional.
+      return { saved: -1, total };
     }
   }
+}
+
+/** What to tell the user after writeRunHistory, or null when every run was saved. */
+export function runHistorySaveNote(written: RunHistoryWrite | null): string | null {
+  if (!written || written.saved === written.total) return null;
+  if (written.saved < 0) {
+    return 'RigMatch could not save the test timeline: there is no storage space left for it. It stays until RigMatch closes. Clearing old scores or chats in Settings makes room.';
+  }
+  return `Storage is nearly full, so the test timeline kept only its newest ${written.saved} of ${written.total} runs. The older ones go when RigMatch closes. Clearing old scores or chats in Settings makes room.`;
 }
 
 /**

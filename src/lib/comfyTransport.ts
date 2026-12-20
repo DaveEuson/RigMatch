@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Adapts the preload bridge to the transport the runners expect.
  *
@@ -146,6 +146,15 @@ export async function fetchComfyOutput(
 }
 
 /**
+ * The checkpoints a folder can be checked against, or null when there are
+ * none to check against: ComfyUI is stopped, or too busy to list them. An
+ * empty list means running with no models, and passed any folder as proven.
+ */
+export function checkpointListing(status: ComfyStatus): string[] | null {
+  return status.reachable && !status.busy && Array.isArray(status.checkpoints) ? status.checkpoints : null;
+}
+
+/**
  * Ask for the ComfyUI folder, then prove it is the right one.
  *
  * Proving matters: two ComfyUI installs is an ordinary setup, and picking the
@@ -154,7 +163,7 @@ export async function fetchComfyOutput(
  * with the checkpoints the running server lists.
  */
 export async function pickAndVerifyComfyFolder(baseUrl: string = comfyBaseUrl()): Promise<
-  { canceled: true } | { canceled: false; ok: boolean; root?: string; reason?: string; warning?: string | null }
+  { canceled: true } | { canceled: false; ok: boolean; root?: string; reason?: string; warning?: string | null; checked?: boolean }
 > {
   const api = agentArcadeApi;
   if (!api.comfyPickFolder || !api.comfyVerifyFolder) {
@@ -166,7 +175,7 @@ export async function pickAndVerifyComfyFolder(baseUrl: string = comfyBaseUrl())
   // Asked fresh rather than reused: the listing is what the folder is checked
   // against, and a stale one would compare against the wrong install.
   const status = await getComfyStatus(baseUrl);
-  const verdict = await api.comfyVerifyFolder(picked.folder, status.checkpoints ?? []);
+  const verdict = await api.comfyVerifyFolder(picked.folder, checkpointListing(status));
   return { canceled: false, ...verdict };
 }
 
@@ -198,7 +207,7 @@ export type ComfyLocateOutcome =
  */
 export type ComfyLocateDeps = {
   status: (baseUrl: string) => Promise<ComfyStatus>;
-  locate: ((baseUrl: string, checkpoints: string[]) =>
+  locate: ((baseUrl: string, checkpoints: string[] | null) =>
     Promise<{ found: boolean; folder?: string } | undefined>) | undefined;
   remember: (folder: string) => void;
 };
@@ -214,7 +223,7 @@ export async function locateComfyFolder(
   if (!deps.locate) return { found: false, reason: 'no-bridge' };
 
   const status = await deps.status(baseUrl);
-  const result = await deps.locate(baseUrl, status.checkpoints ?? []);
+  const result = await deps.locate(baseUrl, checkpointListing(status));
   if (result?.found && result.folder) {
     // Saved here, not by the caller. Both callers want it kept, and one of them
     // is a notice with a single button — the kind of place a follow-up write is

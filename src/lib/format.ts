@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { formatLocale } from './formatLocale.ts';
 
 /**
@@ -144,6 +144,16 @@ export function formatGb(value: number) {
   return `${Math.round(value * 10) / 10} GB`;
 }
 
+/**
+ * A model's size with one decimal every time, "2.0 GB" beside "4.7 GB", so a
+ * column of sizes reads as one format. formatGb drops a trailing zero, which
+ * suits a sentence ("12 GB of graphics memory") but not a list.
+ */
+export function formatModelGb(value: number) {
+  if (!Number.isFinite(value)) return '? GB';
+  return `${value.toFixed(1)} GB`;
+}
+
 export function formatMs(value: number) {
   if (!Number.isFinite(value)) return '? ms';
   if (value >= 1000) return `${Math.round((value / 1000) * 10) / 10}s`;
@@ -220,8 +230,19 @@ export function describeRunError(message: string, onMac: boolean = runningOnMac(
     return 'Your disk ran out of space partway through. Free some room — the Closet in Settings shows which models are taking the most — then start the download again. Partly-downloaded files are cleaned up automatically.';
   }
 
+  // The installed Ollama is too old for this model. The registry answers 412
+  // and Ollama reports it as "pull model manifest: 412: … requires a newer
+  // version of Ollama". This comes before the missing-tag rule on purpose:
+  // that rule used to catch every "pull model manifest" error, so a real tag
+  // (qwen4:35b-a3b-q4_K_M on Ollama 0.35.1) was reported as a misspelled one.
+  if (lower.includes('newer version of ollama') || /pull model manifest: 412\b/.test(lower)) {
+    return 'This model needs a newer Ollama than the one installed. Update Ollama from ollama.com/download, then start the download again.';
+  }
+
   // A tag that does not exist upstream, usually a typo or a renamed model.
-  if (lower.includes('file does not exist') || /\b404\b/.test(lower) || lower.includes('model not found') || lower.includes('pull model manifest')) {
+  // "pull model manifest" alone is not proof of that: the same prefix carries
+  // the too-old answer above and a registry that could not be reached.
+  if (lower.includes('file does not exist') || /\b404\b/.test(lower) || lower.includes('model not found')) {
     return 'That model name was not found in the library. Check the spelling, or pick it from the Models list so the exact tag comes from there.';
   }
 

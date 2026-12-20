@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { BenchmarkQuestion } from '../benchmarkSuite.ts';
 import type { BenchmarkResult, ModelRow, TestedModelScore } from '../types';
 import { BALANCED } from './balance.ts';
@@ -95,6 +95,22 @@ export function reportStorageCandidates(reports: StoredRunReport[]): Array<() =>
     () => reportsWithoutTranscripts(reports, 0),
     () => reportsWithoutTranscripts(reports, 0).slice(0, 10),
   ];
+}
+
+/**
+ * What to tell the user after test history landed on rung `written` of
+ * reportStorageCandidates, or null when they were saved as usual. The write's
+ * result was ignored, so answers and whole reports went without a word.
+ */
+export function reportSaveNote(written: number): string | null {
+  if (written < 0) {
+    return 'RigMatch could not save your test history: there is no storage space left for it. It stays until RigMatch closes. Clearing old scores or chats in Settings makes room.';
+  }
+  if (written === 0) return null;
+  if (written === 1) return 'Storage is nearly full, so test history kept answers for your 3 latest tests only. Every test is still listed.';
+  if (written === 2) return 'Storage is nearly full, so test history kept answers for your latest test only. Every test is still listed.';
+  if (written === 3) return 'Storage is nearly full, so test history kept no answers. Every test is still listed.';
+  return 'Storage is nearly full, so test history kept only your 10 latest tests, without their answers.';
 }
 
 /**

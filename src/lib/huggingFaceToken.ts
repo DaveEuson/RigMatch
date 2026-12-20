@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * The user's own Hugging Face access token, for the one kind of download that
  * needs it: a gated repository, where the model's publisher asks you to accept

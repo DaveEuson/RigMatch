@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BLIND_TASTE_EVENT, BLIND_TASTE_FOCUS_EVENT, readBlindTaste, rateTaste, takeTasteFocus } from '../lib/blindMode';
 

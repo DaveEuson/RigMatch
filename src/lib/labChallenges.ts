@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * The Advanced Lab / skill-test challenge layer: the app-builder prompts and
  * presets, the per-challenge scoring rubrics, and the runners that drive the
@@ -195,6 +195,40 @@ export async function getVisionTestImageDataUrl(src: string = DEFAULT_VISION_TES
     return url;
   } catch {
     return '';
+  }
+}
+
+/**
+ * What to draw for the picture a reading test showed: a built-in picture's
+ * own file, found by its id, or the small copy kept of an uploaded one.
+ */
+export function readingPictureSrc(result: Pick<AdvancedLabResult, 'imageDataUrl' | 'picture'>): string | undefined {
+  return result.imageDataUrl || VISION_TEST_IMAGES.find((image) => image.id === result.picture)?.src;
+}
+
+/**
+ * A small JPEG of an uploaded picture, to keep with its result. The picture
+ * itself can run to megabytes, and every result is saved in the 10 MB of
+ * storage the app has; undefined when it cannot be drawn.
+ */
+async function visionThumbnail(dataUrl: string, maxSide = 320): Promise<string | undefined> {
+  if (!dataUrl) return undefined;
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const width = img.naturalWidth || maxSide;
+    const height = img.naturalHeight || maxSide;
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.75);
+  } catch {
+    return undefined;
   }
 }
 
@@ -511,13 +545,18 @@ export async function runAdvancedVisionChallenge(
     if (data.error) throw new Error(data.error);
     const raw = data.response ?? '';
     const scored = scoreAdvancedVisionResponse(raw, data.done_reason ?? '', picture);
+    // A built-in picture is kept by its id, never as the picture: drawn to a
+    // PNG it is about 1.7 million characters, every result is saved in the
+    // app's 10 MB of storage, and three to five reading tests filled it. An
+    // uploaded picture keeps a small copy (readingPictureSrc draws either).
+    const shown = picture ? undefined : await visionThumbnail(imageDataUrl);
     return {
       model,
       challenge: 'image-recognition',
       ...scored,
       elapsedMs: Math.round(performance.now() - startedAt),
       response: raw,
-      imageDataUrl,
+      ...(shown ? { imageDataUrl: shown } : {}),
       ...(picture ? { picture } : {}),
       completedAt: new Date().toISOString(),
     };

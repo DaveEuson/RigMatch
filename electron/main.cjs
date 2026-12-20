@@ -1,5 +1,5 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
-const { app, BrowserWindow, dialog, ipcMain, protocol, screen, shell } = require('electron');
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, safeStorage, screen, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
@@ -33,15 +33,17 @@ const {
 } = require('./benchmarkScoring.cjs');
 const { scoreQualityWithJudge } = require('./judgeScoring.cjs');
 const { DRAWING_ANSWER_TOKENS, DRAWING_TIMEOUT_MS, checkDrawing, drawingTimedOut, drawingJudgeMode, drawingNote } = require('./drawingRound.cjs');
-const { runRigTier, unloadOllamaModel } = require('./rigScoreRunner.cjs');
+const { noteStillReleasing, runRigTier, unloadOllamaModel } = require('./rigScoreRunner.cjs');
 const { runEndurance } = require('./enduranceRunner.cjs');
 const { fitFromPc, loadedFootprint } = require('./matchFit.cjs');
-const { localRequest } = require('./localHttp.cjs');
+const { localRequest, localStream } = require('./localHttp.cjs');
+const { thinksRegardless, withThinkingRoom } = require('./ollamaRequest.cjs');
 const { gradeFor, totalsFromPrompts } = require('./benchmarkTotals.cjs');
 const { transientFailure, canRetest, mergeRetest } = require('./benchmarkRetest.cjs');
 const { secondJudge, combineMarks } = require('./judgePanel.cjs');
 const { samplingFromParameters, answerOptions } = require('./modelSettings.cjs');
 const security = require('./security.cjs');
+const appLog = require('./appLog.cjs');
 const { chatMessageText, chatHistory } = require('./chatDock.cjs');
 const gpuContention = require('./gpuContention.cjs');
 const gpuProbe = require('./gpuProbe.cjs');
@@ -102,6 +104,7 @@ const { downloadModel, verifyComfyFolder } = require('./comfyModels.cjs');
 const { locateComfyRoots } = require('./comfyLocate.cjs');
 const { findComfyLaunchers, launchComfy } = require('./comfyLaunch.cjs');
 const { smoothRate } = require('./downloadRate.cjs');
+const { createSecretStore, createSecretHandlers } = require('./secretStore.cjs');
 
 const OLLAMA_LOCAL_URL = 'http://127.0.0.1:11434';
 const LM_STUDIO_LOCAL_URL = 'http://127.0.0.1:1234/v1';
@@ -196,8 +199,11 @@ const BENCHMARK_REPEATS = 3; // median of 3 timed runs per prompt for a steadier
 const BENCHMARK_TIMEOUT_MS = 120000;
 const BENCHMARK_KEEP_ALIVE = '10m';
 // Measured: an unload request returns in ~107ms but the card is not free until
-// ~485ms. 3s leaves generous headroom for a larger model on a slower card.
-const UNLOAD_SETTLE_TIMEOUT_MS = 3000;
+// ~485ms. A big model on a slow card took longer than 3s, and the next speed
+// test tier then found it still loaded and blamed another program, so this
+// waits up to 15s, as the command line does (cli/measure.ts). It stops waiting
+// as soon as the card is free.
+const UNLOAD_SETTLE_TIMEOUT_MS = 15000;
 const BENCHMARK_GENERATE_OPTIONS = Object.freeze({
   temperature: 0,
   seed: 1,
@@ -294,7 +300,9 @@ const curatedCatalog = [
   catalogEntry('phi4', 'latest', 9.1, '14B', 'Quality'),
   catalogEntry('phi4-mini', 'latest', 2.5, '3.8B', 'Lightweight'),
   catalogEntry('phi3.5', 'latest', 2.2, '3.8B', 'Balanced'),
-  catalogEntry('phi3', 'mini', 2.3, '3.8B', 'Balanced'),
+  // ollama.com lists mini only under 3.8b (2.2 GB), so the snapshot never
+  // corrects this one; 2.3 made the list say 2.1 GB beside a 2.0 "Start here".
+  catalogEntry('phi3', 'mini', 2.2, '3.8B', 'Balanced'),
   catalogEntry('phi3', 'medium', 7.9, '14B', 'Quality'),
   catalogEntry('deepseek-r1', '1.5b', 1.1, '1.5B', 'Reasoning'),
   catalogEntry('deepseek-r1', '7b', 4.7, '7B', 'Reasoning'),
@@ -471,6 +479,16 @@ function createWindow() {
   // queries a page can make without prompting. Both are needed, or a permission
   // denied at the prompt still reads as "granted" when queried.
   win.webContents.session.setPermissionCheckHandler((_contents, permission, _origin, details) => decide(permission, details));
+  // WebRTC is the one way out the preview CSP cannot close: a model-written
+  // App Builder preview sent UDP to a STUN address while the dialog said the
+  // network was blocked. RigMatch's own page never uses WebRTC, so no frame in
+  // this window may send UDP outside a proxy, frames nested inside a preview
+  // included. The preview wrapper also takes RTCPeerConnection away
+  // (labPreview.ts). Left open: a srcdoc frame the preview makes gets a fresh
+  // RTCPeerConnection and can still reach a TURN server over TCP. Electron 42
+  // has no switch that turns WebRTC off, ignores CSP's webrtc 'block', and
+  // fires no will-frame-navigate for about:srcdoc.
+  win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
 
   if (isDev()) {
     win.loadURL('http://127.0.0.1:5173');
@@ -983,6 +1001,18 @@ app.whenReady().then(() => {
   });
 
   registerHandlers();
+  // Electron's default menu has Reload on Ctrl+R and Force Reload on Ctrl+Shift+R.
+  // The show runs in the window, so a reload threw a running show away: the
+  // model answering finished unseen, nobody else ran, and nothing said so.
+  // Built copies get the default menu without the View menu; copy, paste,
+  // undo and the Mac's Quit and Hide stay. Development keeps Reload.
+  if (!isDev()) {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      process.platform === 'darwin' ? { role: 'appMenu' } : { role: 'fileMenu' },
+      { role: 'editMenu' },
+      { role: 'windowMenu' },
+    ]));
+  }
   createWindow();
 
   app.on('activate', () => {
@@ -1095,7 +1125,7 @@ function registerHandlers() {
    * same standard as a hand-picked one — the whole point of that check is that
    * two ComfyUI installs on one machine is normal.
    */
-  handleLogged('comfy:locateFolder', 'comfy', async (_event, baseUrl, serverCheckpoints = []) => {
+  handleLogged('comfy:locateFolder', 'comfy', async (_event, baseUrl, serverCheckpoints = null) => {
     const located = await locateComfyRoots(baseUrl ?? COMFY_LOCAL_URL);
     for (const folder of located.roots) {
       const verdict = await verifyComfyFolder(folder, serverCheckpoints);
@@ -1233,6 +1263,18 @@ function registerHandlers() {
     return { ok: true };
   });
 
+  // A credential the person typed, encrypted by the system (secretStore.cjs).
+  // Not handleLogged: a failed call would write its arguments, the key among
+  // them, to the log.
+  const secrets = createSecretHandlers(createSecretStore({ file: path.join(app.getPath('userData'), 'secrets.json'), safeStorage }));
+  ipcMain.handle('secrets:get', (event, name) => {
+    assertTrustedIpcSender(event);
+    return secrets.get(name);
+  });
+  ipcMain.handle('secrets:set', (event, name, value) => {
+    assertTrustedIpcSender(event);
+    return secrets.set(name, value);
+  });
   handleLogged('logs:list', 'logs', (_event, limit) => readAppLogs(limit));
   handleLogged('logs:append', 'logs', (_event, entry) => appendAppLog(entry));
   handleLogged('logs:clear', 'logs', () => clearAppLogs());
@@ -1613,24 +1655,11 @@ function getLogFilePath() {
   return path.join(app.getPath('userData'), 'rigmatch-log.jsonl');
 }
 
-const LOG_MAX_BYTES = 10 * 1024 * 1024; // 10 MB — rotate when exceeded
-
-async function rotateLogIfNeeded(filePath) {
-  try {
-    const stat = await fs.stat(filePath);
-    if (stat.size < LOG_MAX_BYTES) return;
-    const rotated = `${filePath}.1`;
-    try { await fs.unlink(rotated); } catch { /* no previous backup */ }
-    await fs.rename(filePath, rotated);
-  } catch { /* file doesn't exist yet, nothing to rotate */ }
-}
-
+// Never throws: a failed log write must not fail the action it describes
+// (appLog.cjs). Every caller can await it, in a catch block or a finally.
 async function appendAppLog(entry = {}) {
   const logEntry = normalizeLogEntry(entry);
-  const filePath = getLogFilePath();
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await rotateLogIfNeeded(filePath);
-  await fs.appendFile(filePath, `${JSON.stringify(logEntry)}\n`, 'utf8');
+  await appLog.appendLogLine(getLogFilePath(), logEntry);
   return logEntry;
 }
 
@@ -2930,10 +2959,13 @@ const OLLAMA_CAPABILITY_SNAPSHOT = (() => {
 
 /**
  * The rows the app is given. Every size in them (the live pages, the bundled
- * list, the snapshot) is ollama.com's decimal GB until here.
+ * list, the snapshot) is ollama.com's decimal GB until here, and a tag with
+ * two builds still has both sizes: an Apple chip is given the MLX build's.
  */
 function catalogModels(entries) {
-  return catalogSizesInGiB(applyCapabilitySnapshot(entries, OLLAMA_CAPABILITY_SNAPSHOT));
+  return catalogSizesInGiB(applyCapabilitySnapshot(entries, OLLAMA_CAPABILITY_SNAPSHOT), {
+    apple: process.platform === 'darwin' && process.arch === 'arm64',
+  });
 }
 
 function mergeCatalogs(liveCatalog, fallback) {
@@ -3151,7 +3183,10 @@ async function pullModel(request = {}, sender) {
   }, true);
 
   try {
-    const response = await fetch(`${baseUrl}/api/pull`, {
+    // node:http, not fetch: fetch also drops a body that sends nothing for 300
+    // seconds, and Ollama is that quiet while it checks a large download on a
+    // slow disk. stallMs above is the only timer (localHttp.cjs).
+    const response = await localStream(`${baseUrl}/api/pull`, {
       method: 'POST',
       signal: controller.signal,
       headers: {
@@ -3202,7 +3237,16 @@ async function pullModel(request = {}, sender) {
     let confirmed = false;
 
     while (true) {
-      const { value, done } = await reader.read();
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        // The connection closed partway: the same as a stream that stops, so
+        // the check below asks Ollama whether the model is there.
+        if (error?.code !== 'ECONNRESET') throw error;
+        chunk = { value: undefined, done: true };
+      }
+      const { value, done } = chunk;
       if (value) {
         keepAlive();
         buffer += decoder.decode(value, { stream: !done });
@@ -3273,7 +3317,8 @@ async function pullModel(request = {}, sender) {
       throw new Error(message);
     }
 
-    if (error?.message === 'fetch failed' || error?.name === 'TypeError') {
+    // node:http's connection errors carry a code such as ECONNREFUSED.
+    if (error?.name === 'TypeError' || typeof error?.code === 'string') {
       throw new Error(`Cannot reach local Ollama at ${getUrlOrigin(baseUrl)}. Make sure the Ollama app is installed and running on this computer.`);
     }
 
@@ -3476,6 +3521,9 @@ async function unloadBenchmarkModel(baseUrl, model) {
     // keep_alive 0, then wait for /api/ps to show the card free
     // (unloadOllamaModel, shared with the command-line speed test).
     if (await unloadOllamaModel({ fetchJson, baseUrl, model, settleMs: UNLOAD_SETTLE_TIMEOUT_MS })) return;
+    // Still listed: the next speed test or context check waits for it, rather
+    // than taking RigMatch's own model for another program's.
+    noteStillReleasing(baseUrl, model);
     await appendAppLog({
       level: 'warn',
       source: 'benchmark',
@@ -3625,8 +3673,8 @@ async function runBenchmark(request = {}, sender) {
     // Free the card before the next contestant loads, however this run ended.
     //
     // Guarded, because this used to be able to strand the app. Both exit paths
-    // of unloadBenchmarkModel end in an unguarded appendAppLog, which does a
-    // bare fs.mkdir + fs.appendFile — so one failed log write (full disk,
+    // of unloadBenchmarkModel ended in an appendAppLog that could throw (it
+    // no longer does: appLog.cjs) — so one failed log write (full disk,
     // permissions, a roaming profile) threw out of this finally block *before*
     // the line below, leaving benchmarkRunning true for the life of the
     // process. Every later run then died with "A benchmark is already
@@ -3668,6 +3716,12 @@ async function retestBenchmarkPrompt(request = {}, sender) {
   const promptId = String(request?.promptId ?? '');
   const firstTry = Array.isArray(previous?.prompts) ? previous.prompts.find((prompt) => prompt?.id === promptId) : null;
   if (!firstTry) throw new Error('That answer is not part of this test.');
+  // A history saved when storage was nearly full keeps the scores but not the
+  // question's text (dropTranscripts in safeStorage.ts), and an empty question
+  // would be asked as the whole default test.
+  if (!String(firstTry.prompt ?? '').trim()) {
+    throw new Error('This question cannot be asked again: storage was nearly full when the test was saved, so its text was not kept. Test the model again instead.');
+  }
   if (!canRetest(firstTry)) {
     throw new Error('Only an answer the PC broke can be asked again. At temperature 0 a model gives the same answer each time, so anything else would come back unchanged.');
   }
@@ -3700,6 +3754,12 @@ async function runBenchmarkInner(request = {}, sender, signal) {
   const providerLabel = getLocalProviderLabel(provider);
   const questionCount = normalizeBenchmarkQuestionCount(request.questionCount);
   // A retest asks one saved question again, under its saved id (benchmarkRetest.cjs).
+  // Never the default set in its place, which normalizeBenchmarkQuestions gives
+  // for a question with no text: the model would sit a whole test, and its first
+  // answer would be taken for the retested one.
+  if (request.retestPrompt && !String(request.retestPrompt.prompt ?? '').trim()) {
+    throw new Error('This question cannot be asked again: its text was not kept.');
+  }
   const benchmarkPrompts = request.retestPrompt
     ? normalizeBenchmarkQuestions([request.retestPrompt]).map((prompt) => ({ ...prompt, id: String(request.retestPrompt.id) }))
     : buildBenchmarkPromptPlan(questionCount, request.questions);
@@ -4132,20 +4192,28 @@ async function runBenchmarkInner(request = {}, sender, signal) {
                 }
               },
             });
+            const empty = !verdict && !judgeFailure && !judgeOutput.trim();
             if (verdict) marks.push({ judge: judgeName, score: verdict.score, ...(verdict.reason ? { reason: verdict.reason } : {}) });
-            else issues.push(judgeFailure ? `${judgeName} could not be reached: ${getLogErrorMessage(judgeFailure).replace(/[.\s]+$/, '')}.` :`${judgeName} answered, but not with a score RigMatch could read: "${judgeOutput.replace(/\s+/g, ' ').trim().slice(0, 160)}".`);
+            else issues.push(judgeFailure ? `${judgeName} could not be reached: ${getLogErrorMessage(judgeFailure).replace(/[.\s]+$/, '')}.`
+              : empty ? `${judgeName} gave an empty answer.`
+                : `${judgeName} answered, but not with a score RigMatch could read: "${judgeOutput.replace(/\s+/g, ' ').trim().slice(0, 160)}".`);
             // A judge that timed out or could not be reached will do the same on
             // every answer after this one, at up to two minutes each: a hung judge
             // held a question for 120s while the time-left estimate climbed, and
             // then did it again on the next. The rest of this model's answers are
-            // marked without it. An unreadable verdict is one bad answer, not a dead
-            // judge, so it does not count; nor does the user pressing Stop.
-            if (judgeFailure && !signal?.aborted) {
+            // marked without it. So is a judge that answered with nothing, which
+            // will too: gpt-oss spent its whole allowance thinking every time, and
+            // reloaded 13 GB for each answer to do it. An unreadable verdict is one
+            // bad answer, not a dead judge, so it does not count; nor does the user
+            // pressing Stop.
+            if ((judgeFailure || empty) && !signal?.aborted) {
               judgesGaveUp.add(judgeName);
               await appendAppLog({
                 level: 'warn',
                 source: 'benchmark',
-                message: `Judge ${judgeName} stopped answering; the rest of ${model}'s answers are marked without it`,
+                message: empty
+                  ? `Judge ${judgeName} gave an empty answer; the rest of ${model}'s answers are marked without it`
+                  : `Judge ${judgeName} stopped answering; the rest of ${model}'s answers are marked without it`,
                 details: { model, judge: judgeName, promptId: prompt.id, error: serializeError(judgeFailure) },
               });
             }
@@ -4620,7 +4688,9 @@ async function runJudgeGenerate(baseUrl, judgeModel, judgePrompt, signal, pictur
     {
       method: 'POST',
       signal,
-      body: JSON.stringify({
+      // A judge that thinks whatever it is told (gpt-oss) spent all 200 tokens
+      // thinking and never gave a mark: it is asked to think briefly, with room.
+      body: JSON.stringify(withThinkingRoom({
         model: judgeModel,
         prompt: judgePrompt,
         ...(picture ? { images: [picture] } : {}),
@@ -4628,7 +4698,7 @@ async function runJudgeGenerate(baseUrl, judgeModel, judgePrompt, signal, pictur
         think: false,
         keep_alive: 0,
         options: { temperature: 0, top_p: 1, num_predict: 200 },
-      }),
+      })),
     },
     BENCHMARK_TIMEOUT_MS,
   );
@@ -4712,7 +4782,16 @@ function requestDrawingPicture(sender, svg) {
 
 async function runBenchmarkPromptParity(baseUrl, model, prompt, signal, options = benchmarkGenerateOptions()) {
   const requestUrl = `${baseUrl}/api/generate`;
-  let thinkingDisabled = BENCHMARK_THINK_DISABLED;
+  // A model that thinks whatever it is told (gpt-oss) is asked to think
+  // briefly, with room for it (withThinkingRoom), and is not said to have had
+  // thinking off.
+  const body = withThinkingRoom(buildBenchmarkGenerateBody({
+    model,
+    prompt,
+    keepAlive: BENCHMARK_KEEP_ALIVE,
+    options,
+  }));
+  let thinkingDisabled = body.think === false && BENCHMARK_THINK_DISABLED;
   let response;
 
   try {
@@ -4721,12 +4800,7 @@ async function runBenchmarkPromptParity(baseUrl, model, prompt, signal, options 
       {
         method: 'POST',
         signal,
-        body: JSON.stringify(buildBenchmarkGenerateBody({
-          model,
-          prompt,
-          keepAlive: BENCHMARK_KEEP_ALIVE,
-          options,
-        })),
+        body: JSON.stringify(body),
       },
       BENCHMARK_TIMEOUT_MS,
     );
@@ -4752,13 +4826,15 @@ async function runBenchmarkPromptParity(baseUrl, model, prompt, signal, options 
           prompt,
           stream: false,
           keep_alive: BENCHMARK_KEEP_ALIVE,
-          options,
+          options: body.options,
         }),
       },
       BENCHMARK_TIMEOUT_MS,
     );
   }
 
+  // Thinking came back, so it was not off, whatever was asked.
+  if (typeof response.thinking === 'string' && response.thinking.trim()) thinkingDisabled = false;
   const responseText = String(response.response || '');
   const evalCount = normalizePositiveNumber(response.eval_count) || estimateTokens(responseText);
   const evalDurationSeconds = normalizePositiveNumber(response.eval_duration)
@@ -4807,13 +4883,13 @@ async function runBenchmarkToolPrompt(baseUrl, model, prompt, signal, provider) 
     {
       method: 'POST',
       signal,
-      body: JSON.stringify(buildToolChatBody({
+      body: JSON.stringify(withThinkingRoom(buildToolChatBody({
         model,
         messages,
         keepAlive: BENCHMARK_KEEP_ALIVE,
         options: benchmarkGenerateOptions(),
         disableThinking: thinkingDisabled,
-      })),
+      }))),
     },
     BENCHMARK_TIMEOUT_MS,
   );
@@ -4858,7 +4934,8 @@ async function runBenchmarkToolPrompt(baseUrl, model, prompt, signal, provider) 
     totalDurationMs: durationNsToMs(sum('total_duration')),
     promptEvalDurationMs: durationNsToMs(sum('prompt_eval_duration')),
     loadDurationMs: durationNsToMs(replies[0]?.load_duration),
-    thinkingDisabled,
+    // As runBenchmarkPromptParity: off only when it was, by the request and the replies.
+    thinkingDisabled: thinkingDisabled && !thinksRegardless(model) && !replies.some((reply) => String(reply?.message?.thinking ?? '').trim()),
     toolAnswer: task
       ? { calls: outcome.turns.flatMap((turn) => turn.calls), verdict: { score: outcome.score, verdict: outcome.verdict } }
       : null,

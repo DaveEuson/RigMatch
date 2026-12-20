@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Context endurance: where a model slows down or loses its place as the
  * context grows, on this PC's card.
@@ -25,6 +25,7 @@
  * more cards' numbers are in.
  */
 import { formatThroughputValue } from './format.ts';
+import { gpuWord } from './machineWords.ts';
 import { speedBand } from './rigScoreScale.ts';
 
 // ---- The check --------------------------------------------------------------------
@@ -51,10 +52,29 @@ export const ENDURANCE_STAGES: readonly EnduranceStageDef[] = [
 /** Enough for the passkey and a short summary. */
 export const ENDURANCE_NUM_PREDICT = 128;
 
-/** The first stage whose writing speed is under this share of the 2K speed is flagged. */
-export const ENDURANCE_SPEED_KEPT_MIN = 0.55;
+/**
+ * The first stage whose writing speed is under this share of the 2K speed is
+ * flagged. It was 55%, and readings sit close to it: on an Apple M4 gemma4
+ * kept 54% one day and 57% the next, and llama3.2:3b 53%, so the headline
+ * flipped between "Slows down past 8K" and "Holds up to 16K" on noise.
+ */
+export const ENDURANCE_SPEED_KEPT_MIN = 0.5;
+/**
+ * Up to this share a size that holds is said to write a little slower, so a
+ * reading either side of the line above reads much the same.
+ */
+export const ENDURANCE_SPEED_NEAR_MAX = 0.6;
 /** The first stage with less than this share of the model on the graphics card is flagged. */
 export const ENDURANCE_ON_CARD_MIN = 0.92;
+
+const whole = (share: number) => Math.round(share * 100);
+/**
+ * The lines above are compared as the screen prints a share, in whole percent:
+ * 49.6% is shown as 50%, and is not "under 50%". Compared raw, the headline
+ * said "Slows down" over a detail that said 50%.
+ */
+export const writesTooSlow = (kept: number) => whole(kept) < whole(ENDURANCE_SPEED_KEPT_MIN);
+export const spillsTooMuch = (share: number) => whole(share) < whole(ENDURANCE_ON_CARD_MIN);
 
 /** What the screen and the command line send the runner. */
 export type EnduranceRunRequest = {
@@ -62,6 +82,12 @@ export type EnduranceRunRequest = {
   model: string;
   stages: Array<Pick<EnduranceStageDef, 'id' | 'numCtx' | 'targetTokens'>>;
   numPredict: number;
+  /**
+   * Stop with "freed", before anything loads, if RigMatch's own models (Labs,
+   * its chat) had to be freed first: the app read the card with them on it, and
+   * reads it again without them before the check itself.
+   */
+  stopIfFreed?: boolean;
 };
 
 export function enduranceRequest(model: string, progressId: string): EnduranceRunRequest {
@@ -119,6 +145,8 @@ export type EnduranceRunReply =
   | { status: 'busy'; loadedModels: string[] }
   /** Something came to share the card while the check ran, so nothing was kept. */
   | { status: 'shared'; loadedModels: string[]; sameModel?: boolean; /** Ollama unloaded the model mid-check, to make room for another program's. */ evicted?: boolean }
+  /** Asked to (stopIfFreed): RigMatch's own models were freed from the card, and nothing was loaded. */
+  | { status: 'freed'; loadedModels: string[] }
   | { status: 'stopped' }
   | { status: 'failed'; error: string };
 
@@ -176,8 +204,14 @@ export type EnduranceStage = {
   loadSeconds: number;
   /** Share of the model on the graphics card, 0 to 1. */
   gpuShare: number | null;
+  /** The context /api/ps reports for the loaded model, as Ollama gave it. */
   contextReported: number | null;
-  /** Ollama gave the model a smaller context than was asked for (OLLAMA_NUM_PARALLEL above 1 splits it). */
+  /**
+   * Ollama gave the model a smaller context than was asked for
+   * (OLLAMA_NUM_PARALLEL above 1 splits it). Not said when the prompt went in
+   * at the size meant and is bigger than the context Ollama reports: the
+   * report is then not the context it ran in.
+   */
   contextShort: boolean;
   passkeyKept: boolean;
   /** The prompt Ollama counted was near the size meant. If not, the stage says nothing about the model. */
@@ -214,6 +248,8 @@ export type EnduranceStamp = {
   appVersion: string;
   numPredict: number;
   tokensPerLine: number;
+  /** The computer shares one pool of memory (a Mac, a Jetson), so its words say GPU, not graphics card. */
+  sharedMemory?: true;
 };
 
 export type EnduranceResult = {
@@ -243,13 +279,13 @@ function listNames(names: string[]): string {
 }
 
 /** The graphics card before the check, in a sentence; the empty string when it was not read. */
-export function describeBaseline(baseline: EnduranceBaseline | null | undefined): string {
+export function describeBaseline(baseline: EnduranceBaseline | null | undefined, sharedMemory = false): string {
   if (!baseline || (baseline.vramUsedPercent === null && baseline.utilizationPercent === null)) return '';
   const parts = [
     baseline.vramUsedPercent === null ? null : `${Math.round(baseline.vramUsedPercent)}% of its memory in use`,
     baseline.utilizationPercent === null ? null : `${Math.round(baseline.utilizationPercent)}% busy`,
   ].filter(Boolean);
-  return `Before the check the graphics card had ${parts.join(' and ')}. The point where a model slows down moves with what else is using the card.`;
+  return `Before the check the ${gpuWord(sharedMemory)} had ${parts.join(' and ')}. The point where a model slows down moves with what else is using the ${sharedMemory ? 'GPU' : 'card'}.`;
 }
 
 // ---- The verdict ------------------------------------------------------------------
@@ -263,7 +299,8 @@ type Reason = 'slow' | 'spill' | 'lost';
  * card, or the hidden passkey did not come back. A stage whose prompt came out
  * the wrong size is left out and said so: it is not the model's failure.
  */
-export function enduranceVerdict(stages: readonly EnduranceStage[]): EnduranceVerdict {
+export function enduranceVerdict(stages: readonly EnduranceStage[], { sharedMemory = false }: { sharedMemory?: boolean } = {}): EnduranceVerdict {
+  const words = placeWords(sharedMemory);
   const base = stages[0];
   const unchecked = (detail: string, notes: string[] = []): EnduranceVerdict => ({
     kind: 'unchecked', problemStage: null, heldTo: null, headline: 'Could not check this model', detail, notes,
@@ -301,33 +338,59 @@ export function enduranceVerdict(stages: readonly EnduranceStage[]): EnduranceVe
     }
     const kept = stage !== base && stage.writingTps ? stage.writingTps / base.writingTps : null;
     const reasons: Reason[] = [];
-    if (kept !== null && kept < ENDURANCE_SPEED_KEPT_MIN) reasons.push('slow');
-    if (stage.gpuShare !== null && stage.gpuShare < ENDURANCE_ON_CARD_MIN) reasons.push('spill');
+    if (kept !== null && writesTooSlow(kept)) reasons.push('slow');
+    if (stage.gpuShare !== null && spillsTooMuch(stage.gpuShare)) reasons.push('spill');
     if (!stage.passkeyKept) reasons.push('lost');
-    if (reasons.length) return problem(stage, reasons, heldTo, base, kept, notes);
+    if (reasons.length) return problem(stage, reasons, heldTo, base, kept, notes, words);
+    if (stage !== base && !stage.writingTps) {
+      // With no writing speed there is nothing to hold up: "Holds up to 16K" would say it was checked.
+      notes.push(`${stage.label} (${ctx}) is left out: Ollama reported no writing speed for it, so there is no speed to compare.`);
+      continue;
+    }
     heldTo = stage;
   }
 
-  const checked = stages.filter((stage) => stage.status === 'ok' && stage.sizeOk);
+  const checked = stages.filter((stage) => stage.status === 'ok' && stage.sizeOk && (stage === base || stage.writingTps));
   const last = checked[checked.length - 1];
   const left = stages.filter((stage) => !checked.includes(stage));
   const lastKept = last !== base && last.writingTps ? last.writingTps / base.writingTps : null;
-  const lowestShare = Math.min(...checked.map((stage) => stage.gpuShare ?? 1));
+  // A stage Ollama gave no share for (its list of loaded models did not answer,
+  // or had no size) says nothing about where the model sat, so the sentence is
+  // said only when every size was read.
+  const shares = checked.map((stage) => stage.gpuShare);
+  const lowestShare = shares.every((share): share is number => share !== null) ? Math.min(...shares) : null;
+  const keptStages = checked.filter((stage) => stage !== base).map((stage) => ({ stage, kept: (stage.writingTps ?? 0) / (base.writingTps ?? 1) }));
+  const slowest = keptStages.reduce<{ stage: EnduranceStage; kept: number } | null>((worst, entry) => (!worst || entry.kept < worst.kept ? entry : worst), null);
+  const slower = slowest !== null && whole(slowest.kept) < whole(ENDURANCE_SPEED_NEAR_MAX);
+  // The speed named is the one the headline's "a little slower" is about.
+  const named = slower && slowest ? slowest : lastKept === null ? null : { stage: last, kept: lastKept };
   return {
     kind: 'holds',
     problemStage: null,
     heldTo: last.numCtx,
-    headline: `Holds up to ${contextLabel(last.numCtx)} on your card${left.length ? `, ${listNames(left.map((stage) => contextLabel(stage.numCtx)))} not checked` : ''}`,
+    headline: `Holds up to ${contextLabel(last.numCtx)} ${words.here}${slower ? ', writing a little slower' : ''}${left.length ? `, ${listNames(left.map((stage) => contextLabel(stage.numCtx)))} not checked` : ''}`,
     detail: [
-      lastKept === null ? null : `At ${contextLabel(last.numCtx)} it writes at ${tpsText(last.writingTps ?? 0)} tok/s, ${percent(lastKept)} of its ${contextLabel(base.numCtx)} speed.`,
-      lowestShare >= 0.99 ? 'The whole model stays on the graphics card.' : `At least ${percent(lowestShare)} of the model stays on the graphics card.`,
+      named === null ? null : `At ${contextLabel(named.stage.numCtx)} it writes at ${tpsText(named.stage.writingTps ?? 0)} tok/s, ${percent(named.kept)} of its ${contextLabel(base.numCtx)} speed.`,
+      lowestShare === null ? null
+        : lowestShare >= 0.99 ? `The whole model stays ${words.on}.` : `At least ${percent(lowestShare)} of the model stays ${words.on}.`,
       checked.length > 1 ? 'The passkey hidden in the prompt came back at every size.' : 'The passkey hidden in the prompt came back.',
     ].filter(Boolean).join(' '),
     notes,
   };
 }
 
-function problem(stage: EnduranceStage, reasons: Reason[], heldTo: EnduranceStage | null, base: EnduranceStage, kept: number | null, notes: string[]): EnduranceVerdict {
+/**
+ * Where the model sits, in the words for this computer: a graphics card with
+ * system memory beside it, or one pool of shared memory (a Mac, a Jetson),
+ * where what does not run on the GPU runs on the processor.
+ */
+function placeWords(sharedMemory: boolean) {
+  return sharedMemory
+    ? { here: 'on this computer', on: 'on the GPU', rest: 'runs on the processor', moves: 'moves to the processor' }
+    : { here: 'on your card', on: 'on the graphics card', rest: 'runs from system memory', moves: 'moves to system memory' };
+}
+
+function problem(stage: EnduranceStage, reasons: Reason[], heldTo: EnduranceStage | null, base: EnduranceStage, kept: number | null, notes: string[], words: ReturnType<typeof placeWords>): EnduranceVerdict {
   const ctx = contextLabel(stage.numCtx);
   const past = heldTo ? `past ${contextLabel(heldTo.numCtx)}` : null;
   const spills = reasons.includes('spill');
@@ -336,10 +399,10 @@ function problem(stage: EnduranceStage, reasons: Reason[], heldTo: EnduranceStag
   let headline: string;
   if (reasons.includes('slow')) {
     kind = 'slows';
-    headline = `Slows down ${past}${spills ? ': part of the model moves to system memory' : ''}`;
+    headline = `Slows down ${past}${spills ? `: part of the model ${words.moves}` : ''}`;
   } else if (spills) {
     kind = 'spills';
-    headline = past ? `Part of the model moves to system memory ${past}` : `Part of the model runs from system memory even at ${ctx}`;
+    headline = past ? `Part of the model ${words.moves} ${past}` : `Part of the model ${words.rest} even at ${ctx}`;
   } else {
     kind = 'loses';
     headline = past ? `Loses the middle of long inputs ${past}` : 'Loses the middle of even short inputs';
@@ -347,8 +410,8 @@ function problem(stage: EnduranceStage, reasons: Reason[], heldTo: EnduranceStag
   const detail = [
     kept === null || stage.writingTps === null ? null : `At ${ctx} it writes at ${tpsText(stage.writingTps)} tok/s, ${percent(kept)} of its ${contextLabel(base.numCtx)} speed.`,
     stage.gpuShare === null ? null
-      : stage.gpuShare < ENDURANCE_ON_CARD_MIN ? `Only ${percent(stage.gpuShare)} of the model fits on the graphics card there; the rest runs from system memory.`
-        : `${stage.gpuShare >= 0.99 ? 'All' : percent(stage.gpuShare)} of the model stays on the graphics card, so this is the cost of reading more, not of running out of room.`,
+      : spillsTooMuch(stage.gpuShare) ? `Only ${percent(stage.gpuShare)} of the model fits ${words.on} there; the rest ${words.rest}.`
+        : `${stage.gpuShare >= 0.99 ? 'All' : percent(stage.gpuShare)} of the model stays ${words.on}, so this is the cost of reading more, not of running out of room.`,
     lost ? `The passkey hidden in the prompt did not come back at ${ctx}.` : null,
   ].filter(Boolean).join(' ');
   return { kind, problemStage: stage.id, heldTo: heldTo?.numCtx ?? null, headline, detail, notes };
@@ -356,21 +419,38 @@ function problem(stage: EnduranceStage, reasons: Reason[], heldTo: EnduranceStag
 
 // ---- Putting an answer together --------------------------------------------------
 
+/**
+ * Ollama's MLX runner takes a bigger context without loading the model again,
+ * and /api/ps goes on reporting the one it was first loaded with. On an Apple
+ * M4 the 8K and 16K prompts went in whole, 6,221 and 14,667 tokens, under a
+ * note that said Ollama had cut them to 2K. A prompt that really was cut comes
+ * back near the context's own size, far from the size meant, so sizeOk tells
+ * the two apart. A saved result is read again with this (refreshEnduranceResult).
+ */
+export function contextIsShort(stage: { contextReported?: number | null; numCtx: number; promptTokens: number; sizeOk: boolean }): boolean {
+  const reported = stage.contextReported ?? null;
+  const wentInWhole = stage.sizeOk && reported !== null && stage.promptTokens > reported;
+  return Boolean(reported && reported < stage.numCtx && !wentInWhole);
+}
+
 function toStage(reading: EnduranceStageReading, label: string): EnduranceStage {
   const writing = reading.writingTps ?? null;
+  const promptTokens = reading.promptTokens ?? 0;
+  const reported = reading.contextReported ?? null;
+  const contextShort = contextIsShort({ contextReported: reported, numCtx: reading.numCtx, promptTokens, sizeOk: Boolean(reading.sizeOk) });
   return {
     id: reading.id,
     label,
     numCtx: reading.numCtx,
     targetTokens: reading.targetTokens,
     status: reading.status,
-    promptTokens: reading.promptTokens ?? 0,
+    promptTokens,
     writingTps: writing,
     readingTps: reading.readingTps ?? null,
     loadSeconds: reading.loadSeconds ?? 0,
     gpuShare: reading.gpuShare ?? null,
-    contextReported: reading.contextReported ?? null,
-    contextShort: Boolean(reading.contextReported && reading.contextReported < reading.numCtx),
+    contextReported: reported,
+    contextShort,
     passkeyKept: Boolean(reading.passkeyKept),
     sizeOk: Boolean(reading.sizeOk),
     feels: writing ? speedBand(writing).label : null,
@@ -380,16 +460,17 @@ function toStage(reading: EnduranceStageReading, label: string): EnduranceStage 
 }
 
 /** Every answer but a finished run, in the screen's words. */
-function failureFor(model: string, reply: Exclude<EnduranceRunReply, { status: 'done' }>): EnduranceFailure {
+function failureFor(model: string, reply: Exclude<EnduranceRunReply, { status: 'done' }>, sharedMemory: boolean): EnduranceFailure {
+  const gpu = gpuWord(sharedMemory);
   switch (reply.status) {
     case 'not-installed':
       return { kind: 'not-installed', message: `${model} is not installed.` };
     case 'too-big':
-      return { kind: 'too-big', message: `Not run: ${model} did not fit in this PC's memory.` };
+      return { kind: 'too-big', message: `Not run: ${model} did not fit in this computer's memory.` };
     case 'busy':
       return {
         kind: 'busy',
-        message: `Ollama has ${listNames(reply.loadedModels)} loaded by another program. It shares the graphics card and would slow the check, so RigMatch leaves it alone and does not start. Ollama lets an idle model go after about five minutes, so close what is using it or wait, then run again.`,
+        message: `Ollama has ${listNames(reply.loadedModels)} loaded by another program. It shares the ${gpu} and would slow the check, so RigMatch leaves it alone and does not start. Ollama lets an idle model go after about five minutes, so close what is using it or wait, then run again.`,
       };
     case 'shared': {
       if (reply.evicted) {
@@ -401,9 +482,11 @@ function failureFor(model: string, reply: Exclude<EnduranceRunReply, { status: '
       const who = [...reply.loadedModels, ...(reply.sameModel ? [`another program's use of ${model}`] : [])];
       return {
         kind: 'busy',
-        message: `Not saved: ${listNames(who)} came to share the graphics card while the check ran, so the numbers would be low. Run again when nothing else is using Ollama.`,
+        message: `Not saved: ${listNames(who)} came to share the ${gpu} while the check ran, so the numbers would be low. Run again when nothing else is using Ollama.`,
       };
     }
+    case 'freed':
+      return { kind: 'failed', message: `The check did not start: RigMatch freed its own models from the ${gpu} first. Run it again.` };
     case 'stopped':
       return { kind: 'stopped', message: 'Stopped. Nothing was saved for this check.' };
     case 'failed':
@@ -411,19 +494,49 @@ function failureFor(model: string, reply: Exclude<EnduranceRunReply, { status: '
   }
 }
 
+/** The verdict for these stages, with the note a busy card adds: where a model gives out moves with what else uses it, so it is said beside the verdict, not only before it. */
+function verdictWithBaseline(stages: readonly EnduranceStage[], baseline: EnduranceBaseline | null, sharedMemory: boolean): EnduranceVerdict {
+  const verdict = enduranceVerdict(stages, { sharedMemory });
+  if (baseline && (baseline.level === 'busy' || baseline.level === 'heavy')) {
+    verdict.notes.push(`The ${gpuWord(sharedMemory)} was busy before the check started, so a slow-down here may be something else's and not the model's. Close other graphics-heavy programs and check again.`);
+  }
+  return verdict;
+}
+
+/** A Mac or a Jetson, from what a result says of its machine; an older result does not say, and Apple's chips are named. */
+export function enduranceSharedMemory(result: Pick<EnduranceResult, 'stamp'>): boolean {
+  return result.stamp.sharedMemory === true || /^apple\b/i.test(result.stamp.gpu ?? '');
+}
+
+/**
+ * A saved result, read again with today's rules. The verdict is worked out from
+ * the stages, so one saved by an older version is not left saying what that
+ * version said: 0.11.2 saved a Mac's "Ollama gave the model a context of 2K"
+ * and "graphics card" with the result, long after both were fixed.
+ */
+export function refreshEnduranceResult(result: EnduranceResult): EnduranceResult {
+  const sharedMemory = enduranceSharedMemory(result);
+  const stages = result.stages.map((stage) => ({ ...stage, contextShort: contextIsShort(stage) }));
+  return {
+    ...result,
+    stages,
+    verdict: verdictWithBaseline(stages, result.baseline ?? null, sharedMemory),
+    stamp: sharedMemory && !result.stamp.sharedMemory ? { ...result.stamp, sharedMemory: true } : result.stamp,
+  };
+}
+
 export function assembleEnduranceResult(
   model: string,
   reply: EnduranceRunReply,
   baseline: EnduranceBaseline | null,
   completedAt: string,
+  /** Said by the caller for a reply that carries no machine (a busy card, a stop); a finished run says it itself. */
+  sharedMemory = false,
 ): EnduranceOutcome {
-  if (reply.status !== 'done') return failureFor(model, reply);
+  if (reply.status !== 'done') return failureFor(model, reply, sharedMemory);
+  const shared = Boolean(reply.machine.isUnifiedMemory);
   const stages = reply.stages.map((reading) => toStage(reading, ENDURANCE_STAGES.find((def) => def.id === reading.id)?.label ?? reading.id));
-  const verdict = enduranceVerdict(stages);
-  // Where a model gives out moves with what else uses the card, so a busy one is said beside the verdict, not only before it.
-  if (baseline && (baseline.level === 'busy' || baseline.level === 'heavy')) {
-    verdict.notes.push('The graphics card was busy before the check started, so a slow-down here may be something else\'s and not the model\'s. Close other graphics-heavy programs and check again.');
-  }
+  const verdict = verdictWithBaseline(stages, baseline, shared);
   return {
     kind: 'measured',
     result: {
@@ -443,6 +556,7 @@ export function assembleEnduranceResult(
         appVersion: reply.machine.appVersion,
         numPredict: reply.numPredict,
         tokensPerLine: reply.tokensPerLine,
+        ...(shared ? { sharedMemory: true as const } : {}),
       },
       baseline,
     },

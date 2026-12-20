@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useMemo, useSyncExternalStore } from 'react';
 import { stopAudioLineup } from '../lib/audioLineupSession';
 import { stopImageLineup } from '../lib/imageLineupSession';

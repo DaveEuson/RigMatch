@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import http from 'node:http';
 import { RIG_REFERENCES, RIG_TIERS } from '../../src/lib/rigScore.ts';
 
@@ -18,6 +18,7 @@ import { RIG_REFERENCES, RIG_TIERS } from '../../src/lib/rigScore.ts';
  * prefill. Speeds are Ollama's own fields: durations in nanoseconds.
  *  - generateError: answers /api/generate with a 500 and this text.
  *  - remote: names listed with a remote host, as Ollama's cloud models are.
+ *  - sizes: GB on disk by name, where it matters (2 GB otherwise).
  *  - onGenerate(body): for the context-endurance check, which needs replies that
  *    depend on the prompt and the context. Returns { reply, ps }: the reply to
  *    send, and fields for the model's /api/ps entry (size, size_vram,
@@ -28,6 +29,7 @@ import { RIG_REFERENCES, RIG_TIERS } from '../../src/lib/rigScore.ts';
  */
 export async function fakeOllama({
   installed = [],
+  sizes = {},
   remote = [],
   loaded = [],
   decode = 128,
@@ -69,7 +71,7 @@ export async function fakeOllama({
       if (request.url === '/api/tags') {
         return send({
           models: [
-            ...installed.map((name) => ({ name, model: name, size: 2e9, details: { parameter_size: '3B' } })),
+            ...installed.map((name) => ({ name, model: name, size: (sizes[name] ?? 2) * 1e9, details: { parameter_size: '3B' } })),
             ...remote.map((name) => ({ name, model: name, size: 400, remote_model: name, remote_host: 'https://ollama.com:443', details: { parameter_size: '120B' } })),
           ],
         });

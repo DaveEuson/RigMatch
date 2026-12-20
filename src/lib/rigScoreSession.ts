@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * The speed test in progress and the results so far, held outside React.
  *
@@ -67,6 +67,14 @@ export type RigSession = {
   /** The context check on one installed model. */
   checkContext: (model: string) => Promise<void>;
   stop: () => void;
+  /** This computer shares one pool of memory (a Mac, a Jetson): its messages say GPU, not graphics card. The screen says so once it knows. */
+  setSharedMemory: (shared: boolean) => void;
+  /**
+   * Read the saved results again, after Clear Data wiped them. The session
+   * kept the ones it loaded at launch, so Results still showed them and the
+   * next speed test or context check wrote every one back to disk.
+   */
+  reloadSaved: () => void;
 };
 
 /** The graphics card is taken by a speed test or a context check. */
@@ -88,6 +96,7 @@ export function createRigSession(
   let state: RigSessionState | null = null;
   const listeners = new Set<() => void>();
   let stopRequested = false;
+  let sharedMemory = false;
   let unlisten: (() => void) | null = null;
   let unlistenEndurance: (() => void) | null = null;
 
@@ -140,7 +149,7 @@ export function createRigSession(
       set({ running: { tier: tier.id, progressId, queued: tiers.slice(index + 1).map((next) => next.id) }, progress: null });
       let outcome: RigOutcome;
       try {
-        outcome = assembleTierResult(tier, await run(rigRunRequest(tier, progressId)), now());
+        outcome = assembleTierResult(tier, await run(rigRunRequest(tier, progressId)), now(), sharedMemory);
       } catch (error) {
         outcome = { kind: 'failed', message: `The test did not finish: ${getErrorMessage(error)}` };
       }
@@ -185,11 +194,21 @@ export function createRigSession(
     let outcome: EnduranceOutcome;
     try {
       // The card, read before the model loads: where a model gives out moves with what else is using it.
-      const reading = await bridge.getGpuContention?.().catch(() => null);
-      const baseline = reading ? baselineFromContention(reading) : null;
-      outcome = stopRequested
-        ? { kind: 'stopped', message: 'Stopped. Nothing was saved for this check.' }
-        : assembleEnduranceResult(model, await run(enduranceRequest(model, progressId)), baseline, now());
+      const readBaseline = async () => {
+        const reading = await bridge.getGpuContention?.().catch(() => null);
+        return reading ? baselineFromContention(reading) : null;
+      };
+      const stopped: EnduranceRunReply = { status: 'stopped' };
+      let baseline = await readBaseline();
+      let reply = stopRequested ? stopped : await run({ ...enduranceRequest(model, progressId), stopIfFreed: true });
+      if (reply.status === 'freed') {
+        // RigMatch's own models (Labs, its chat) were on the card when it was
+        // read, and the check freed them and stopped before loading anything. Read
+        // it again without them, so their memory is not taken for another program's.
+        baseline = await readBaseline();
+        reply = stopRequested ? stopped : await run(enduranceRequest(model, progressId));
+      }
+      outcome = assembleEnduranceResult(model, reply, baseline, now(), sharedMemory);
     } catch (error) {
       outcome = { kind: 'failed', message: `The check did not finish: ${getErrorMessage(error)}` };
     }
@@ -214,5 +233,13 @@ export function createRigSession(
     runTiers,
     checkContext,
     stop,
+    setSharedMemory: (shared) => { sharedMemory = shared; },
+    reloadSaved: () => set({
+      history: (options.loadHistory ?? readRigHistory)(),
+      messages: {},
+      saveFailed: false,
+      enduranceResults: (options.loadEndurance ?? readEnduranceResults)(),
+      enduranceMessages: {},
+    }),
   };
 }

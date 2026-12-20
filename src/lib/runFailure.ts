@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { RunFailure, RunFailureKind } from '../types';
 
 /**
@@ -64,6 +64,25 @@ export function describeRunFailure(raw: string, provider = 'Ollama'): { kind: Ru
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** Start pressed while a show or test is running: the running one carries on. */
+export const SHOW_ALREADY_RUNNING = 'A show is already running. Stop it, or let it finish, before you start another.';
+
+/**
+ * What to say when Stop ended a show after some models finished. Whoever had
+ * finished used to be crowned Top Match with no word of the stop: stopped while
+ * Llama3.2 (94 in earlier shows) was answering, Granite4 at 74.9 "stole the
+ * show tonight". Part of a show crowns nobody; the finished scores are kept.
+ */
+export function stoppedPartwayMessage(
+  finished: string[],
+  stoppedDuring: string | null,
+  nameOf: (model: string) => string,
+): string {
+  const during = stoppedDuring ? `You stopped the show while ${nameOf(stoppedDuring)} was answering.` : 'You stopped the show.';
+  const kept = finished.length === 1 ? 'its score is kept' : 'their scores are kept';
+  return `${during} ${joinNames(finished.map(nameOf))} finished, and ${kept}. Run the show again to crown a Top Match.`;
 }
 
 /** What to say when some contestants dropped out and the show went on. */

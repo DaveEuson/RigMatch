@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { bestModelForTask, type TaskGroupId } from './taskScores.ts';
 import type {
   AppLogEntry,
@@ -21,7 +21,7 @@ import { getDisplayCountry, getModelFamily, getModelOrigin } from './modelOrigin
 import { normalizeModelKey } from './modelKey.ts';
 import { isSpecialistModel } from './chooseLineup.ts';
 import { NON_CHAT_NOTE, nonChatKind } from './modelKind.ts';
-import { MATCH_GRADE_BANDS, compareTestedModelScores, formatMatchScore, getScoreSortTotal, isLegacyScore } from './scoring.ts';
+import { MATCH_GRADE_BANDS, compareTestedModelScores, formatMatchScore, getScoreSortTotal, isLegacyScore, scoreDrift } from './scoring.ts';
 import { formatBytes, formatBytesPerSecond, formatGb, hashString, formatThroughput } from './format.ts';
 import {
   APP_VERSION,
@@ -186,8 +186,12 @@ export function textJudgeCandidates(
     .sort((a, b) => (b.sizeGb ?? 0) - (a.sizeGb ?? 0) || byName(a, b));
   // A safety classifier or extractor (isSpecialistModel) labels text rather
   // than marks it, so it goes to the back with the weak judges: the largest
-  // installed model was picked, and gpt-oss-safeguard:20b is often that.
-  const weak = (row: (typeof rows)[number]) => WEAK_TEXT_JUDGE.test(nameOf(row)) || isSpecialistModel(nameOf(row));
+  // installed model was picked, and gpt-oss-safeguard:20b is often that. So
+  // does a model that thinks whatever it is told (THINKS_REGARDLESS): gpt-oss
+  // never gave a mark before main.cjs gave it room to think, and the thinking
+  // still slows every verdict.
+  const weak = (row: (typeof rows)[number]) => WEAK_TEXT_JUDGE.test(nameOf(row)) || isSpecialistModel(nameOf(row))
+    || THINKS_REGARDLESS.test(nameOf(row));
   return [
     ...fitsFirst(text.filter((row) => !weak(row))),
     ...fitsFirst(text.filter(weak)),
@@ -200,6 +204,13 @@ export function textJudgeCandidates(
  * while validating the image judge, and both equally useless on prose.
  */
 const WEAK_TEXT_JUDGE = /\bocr\b|deepseek-ocr|got-ocr|olmocr|bakllava|^llava|\/llava/i;
+
+/**
+ * Models Ollama cannot stop thinking: gpt-oss ignores think:false. The same
+ * list as electron/ollamaRequest.cjs's, which gives them room to think
+ * (tests/gptOssThinking.test.mjs checks the two agree).
+ */
+export const THINKS_REGARDLESS = /(?:^|\/)gpt-oss(?:-safeguard)?(?=[:-]|$)/i;
 
 /**
  * Whether a model can sit in the Speed Dating lineup at all.
@@ -737,14 +748,22 @@ export function getRigPick(
   scores: Record<string, TestedModelScore>,
   vramGb: number,
   clearedMatches = new Set<string>(),
+  gpuModel?: string,
 ): RigPick | null {
   const fittingRows = rows.filter((row) => modelFitsVram(row, vramGb) && !isClearedTopMatch(row, clearedMatches));
   if (fittingRows.length === 0) return null;
 
+  // Only a score measured on this computer can make a model its Top Match. One
+  // from a networked Ollama, or from before a card swap, carries the other
+  // machine's speed and fit; the grades and crowns already leave those out.
+  const measuredHere = (score: TestedModelScore) => {
+    const drift = scoreDrift(score, { gpuModel, vramGb });
+    return drift !== 'measured-elsewhere' && drift !== 'hardware-changed';
+  };
   const scoredPick = fittingRows
     .map((row) => ({ row, score: getModelScore(row, scores) }))
     .filter((item): item is { row: ModelRow; score: TestedModelScore } =>
-      Boolean(item.score) && !isCloudModel(item.row.displayName))
+      Boolean(item.score) && !isCloudModel(item.row.displayName) && measuredHere(item.score!))
     .sort((left, right) => compareTestedModelScores(left.score, right.score))[0];
 
   if (scoredPick) {
@@ -1107,8 +1126,16 @@ export function mergeModelRows(catalog: CatalogModel[], installedModels: OllamaM
       canDownload: model.provider !== 'lm-studio',
     }));
 
-  return [...extras, ...dedupedRows.values()].slice(0, 500);
+  return [...extras, ...dedupedRows.values()].slice(0, MODEL_LIST_LIMIT);
 }
+
+/**
+ * Most rows the Models list holds. Installed models come first, so the rows
+ * cut are the uninstalled ones at the end. The list was about 415 rows in
+ * November against a limit of 500, and nothing said when it would start losing
+ * models; the snapshot can now make about 880, so a test fails well before this.
+ */
+export const MODEL_LIST_LIMIT = 1200;
 
 // Re-exported from the leaf module so storage layers (runHistory) can key by
 // model without importing this file's React/asset graph.
@@ -1870,9 +1897,11 @@ export function getTaskTopPicks(
    */
   isDrifted?: (score: TestedModelScore) => boolean,
 ): TaskPick[] {
+  // In Match order, so a tie on a task score goes to the better Match
+  // (bestModelForTask), not to whichever model was saved first.
   const scored = Object.values(modelScores).filter(
     (s) => !isCloudModel(s.model) && !isLegacyScore(s) && !(isDrifted?.(s) ?? false),
-  );
+  ).sort(compareTestedModelScores);
   if (scored.length === 0) return [];
 
   const picks: TaskPick[] = [];
@@ -2046,6 +2075,8 @@ export function getPlatformFit(displayName: string, platform: string): { compati
 
 /** Graphics memory below this holds no model: an integrated GPU's carve-out, or an old 1 GB card. */
 export const USABLE_VRAM_MIN_GB = 2;
+/** The biggest download the processor runs well on its own, with no graphics memory to help. */
+const PROCESSOR_MODEL_MAX_GB = 4;
 
 export function getHardwareFit(row: Pick<ModelRow, 'params' | 'sizeGb' | 'fitOverride'>, vramGb: number): HardwareFit {
   // A video model is sized by the Video Lab's rules, which know ComfyUI
@@ -2080,7 +2111,7 @@ export function getHardwareFit(row: Pick<ModelRow, 'params' | 'sizeGb' | 'fitOve
   // with nothing found, which read as "cannot tell" even for a 70B model.
   if (vramGb < USABLE_VRAM_MIN_GB) {
     const card = vramGb > 0 ? `${formatGb(vramGb)} of graphics memory is too little to hold a model` : 'no graphics memory was found';
-    return sizeGb <= 4
+    return sizeGb <= PROCESSOR_MODEL_MAX_GB
       ? {
         tone: 'tight',
         label: 'Small pick',
@@ -2143,6 +2174,20 @@ export function getHardwareFit(row: Pick<ModelRow, 'params' | 'sizeGb' | 'fitOve
       detail: ramAssist
         ? `${formatGb(sizeGb)} may spill past ${vramLabel}, but it is close enough for a cautious trial.`
         : `${formatGb(sizeGb)} is close to the limit for ${vramLabel}. Short tests are safer.`,
+      recommend: true,
+    };
+  }
+
+  // What the processor runs on its own (the rule above, under
+  // USABLE_VRAM_MIN_GB) is never too big beside a small card, which holds part
+  // of it while the processor runs the rest. Without this a 3 GB qwen3.5:4b was
+  // a "Small pick" with 1.9 GB of graphics memory and "Too big" with 2 GB: an
+  // MX450, a GT 1030, a GTX 1050 laptop.
+  if (sizeGb <= PROCESSOR_MODEL_MAX_GB) {
+    return {
+      tone: 'tight',
+      label: `RAM assist · ${formatGb(sizeGb)}`,
+      detail: `${formatGb(sizeGb)} is more than ${vramLabel} holds, so the processor runs the rest from system memory.`,
       recommend: true,
     };
   }

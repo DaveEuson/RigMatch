@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -8,6 +8,7 @@ import { listModels, streamChat, getVersion, getModelContextInfo, getVramInfo, i
 import { cutAtTurnMarker } from "./lib/turnMarkers";
 import { createWriteScheduler } from "./lib/writeScheduler";
 import { deduplicateModels } from "./lib/modelList";
+import { externalLinkTarget } from "./lib/links";
 import { UI_ICON_ART, type UiIconName } from "./lib/uiIconArt";
 import { classifyChatRequest, companionBeyondNote } from "./lib/chatCapabilityGuard";
 import {
@@ -53,6 +54,7 @@ import {
 } from "./lib/conversationStore";
 import {
   DEFAULT_PERSONALITY_ID,
+  PERSONALITY_INSTRUCTIONS_MAX_CHARS,
   STAGES,
   loadSettings,
   saveSettings,
@@ -1216,10 +1218,8 @@ export default function App() {
       const link = (event.target as Element | null)?.closest?.("a[href]");
       if (!(link instanceof HTMLAnchorElement)) return;
       event.preventDefault();
-      const url = new URL(link.href, window.location.href);
-      if ((url.protocol === "http:" || url.protocol === "https:") && url.origin !== window.location.origin) {
-        void invoke("open_link", { url: url.href }).catch(() => undefined);
-      }
+      const target = externalLinkTarget(link.href, window.location.href);
+      if (target) void invoke("open_link", { url: target }).catch(() => undefined);
     };
     document.addEventListener("click", onLinkClick, true);
     document.addEventListener("auxclick", onLinkClick, true);
@@ -3761,7 +3761,11 @@ export default function App() {
                   }
                   placeholder="Describe tone, role, formatting preferences, and boundaries for this chat personality."
                   rows={5}
+                  maxLength={PERSONALITY_INSTRUCTIONS_MAX_CHARS}
                 />
+                {personalityEditor.instructions.length >= PERSONALITY_INSTRUCTIONS_MAX_CHARS && (
+                  <em>This is the limit: {PERSONALITY_INSTRUCTIONS_MAX_CHARS.toLocaleString()} characters. Anything past it is left out.</em>
+                )}
                 <em>These instructions are sent as a system message before the chat history.</em>
               </label>
 

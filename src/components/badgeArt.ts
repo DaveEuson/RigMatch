@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 // Generated from the redesign's badge set (design_handoff_rigmatch/badges). Each
 // badge has an earned pin and an empty socket in its own shape; the hidden one
 // also has a "?" socket. __ID__ is replaced per instance so gradient ids never

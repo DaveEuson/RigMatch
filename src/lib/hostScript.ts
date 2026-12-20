@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 
 /**
  * The host's lines, by situation, from the redesign's host script.
@@ -28,7 +28,7 @@ export const HOST_LINES = {
     "Counting graphics memory. This is the only maths on tonight's show, I promise.",
   ],
   setupDone: [
-    "Lovely! {vram} GB of graphics memory. That's room for some very charming contestants.",
+    "{vram} GB of graphics memory. That's room for some very charming contestants.",
     "We're set. {vram} GB to play with, and Ollama is waiting in the wings.",
     "Your computer passed the audition. Let's meet tonight's hopefuls.",
   ],
@@ -39,7 +39,7 @@ export const HOST_LINES = {
   ],
   pickFull: [
     'Five is a full house. Send one home to make room.',
-    "That's a full stage! To bring someone new on, someone has to take a bow.",
+    "That's a full stage. To bring someone new on, someone has to take a bow.",
   ],
   download: [
     'Getting the contestants ready backstage. Hair, make-up, {gb} GB of luggage.',
@@ -75,7 +75,7 @@ export const HOST_LINES = {
     'You tested Ajax, the agent model made for Odysseus. Ladies and gentlemen, a true Trojan hero!',
   ],
   stopped: [
-    // This screen only shows when no model finished: there are no scores to keep.
+    // A show stopped before every model finished: it crowns nobody.
     "Show's stopped. No harm done, and your lineup is still picked.",
     "We'll call it there. Come back any time; the stage stays set.",
   ],

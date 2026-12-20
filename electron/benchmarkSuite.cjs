@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 const BENCHMARK_QUESTION_LEVELS = [10, 20, 50, 100];
 
 const scenarios = [

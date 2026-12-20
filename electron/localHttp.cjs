@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * fetchJson's requests to local services (Ollama, LM Studio, ComfyUI), on
  * node:http rather than fetch.
@@ -13,6 +13,7 @@
  */
 const http = require('node:http');
 const https = require('node:https');
+const { Readable } = require('node:stream');
 
 /**
  * One request, answered the way fetchJson reads a fetch Response: ok, status,
@@ -93,4 +94,76 @@ function localRequest(url, { method = 'GET', headers = {}, body, signal } = {}, 
   });
 }
 
-module.exports = { localRequest };
+/**
+ * One request whose body is read as it arrives, answered the way a fetch
+ * Response is: it resolves once the headers are in, with ok, status,
+ * statusText, text() and a web ReadableStream `body`. Read one or the other.
+ *
+ * For /api/pull. Node's fetch also drops a body that has sent nothing for 300
+ * seconds (undici's bodyTimeout), whatever the caller's own timer says. Ollama
+ * is silent that long while it checks a large download on a hard disk or USB
+ * drive, so a pull near 99% failed as "Cannot reach local Ollama", and trying
+ * again failed the same way. Here the caller's timer is the only one.
+ *
+ * An abort of `signal` rejects, or errors the body, with an AbortError. A
+ * service that cannot be reached rejects with an error that has a `code`; one
+ * that closes the connection partway through the body errors the body with
+ * code ECONNRESET.
+ */
+function localStream(url, { method = 'GET', headers = {}, body, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+      throw new TypeError(`${target.protocol} is not http or https`);
+    }
+    const aborted = () => Object.assign(new Error('This operation was aborted'), { name: 'AbortError' });
+    if (signal?.aborted) {
+      reject(aborted());
+      return;
+    }
+
+    let response = null;
+    const onAbort = () => {
+      const error = aborted();
+      response?.destroy(error);
+      request.destroy(error);
+      reject(error);
+    };
+    const payload = body == null ? null : Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+    const request = (target.protocol === 'https:' ? https : http).request({
+      hostname: target.hostname.replace(/^\[|\]$/g, ''),
+      port: target.port || undefined,
+      path: `${target.pathname}${target.search}`,
+      method,
+      headers: payload ? { ...headers, 'Content-Length': payload.length } : headers,
+      agent: false,
+    }, (incoming) => {
+      response = incoming;
+      incoming.once('close', () => signal?.removeEventListener('abort', onAbort));
+      const status = incoming.statusCode ?? 0;
+      let web = null;
+      resolve({
+        ok: status >= 200 && status < 300,
+        status,
+        statusText: incoming.statusMessage ?? '',
+        get body() {
+          web ??= Readable.toWeb(incoming);
+          return web;
+        },
+        async text() {
+          const chunks = [];
+          for await (const chunk of incoming) chunks.push(chunk);
+          return Buffer.concat(chunks).toString('utf8');
+        },
+      });
+    });
+    signal?.addEventListener('abort', onAbort, { once: true });
+    request.on('error', (error) => {
+      signal?.removeEventListener('abort', onAbort);
+      reject(error);
+    });
+    request.end(payload ?? undefined);
+  });
+}
+
+module.exports = { localRequest, localStream };

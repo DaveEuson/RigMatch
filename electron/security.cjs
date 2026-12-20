@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 
@@ -92,9 +92,11 @@ const ALLOWED_PERMISSIONS = new Set(['media', 'audioCapture', 'notifications', '
  * URL is RigMatch's own page.
  *
  * Copy failed everywhere in the desktop app ("refused clipboard-sanitized-write")
- * until the clipboard was on the list. It is granted to RigMatch's own page
- * only: the App Builder and demo previews run model-written code in frames, and
- * a frame is never the main frame.
+ * until the clipboard was on the list. Every permission is granted to
+ * RigMatch's own page only: the App Builder and demo previews run model-written
+ * code in frames, and a frame is never the main frame. Notifications were
+ * granted to any frame, so a preview could post desktop notifications as
+ * RigMatch in a loop while the dialog said nothing leaves the window.
  */
 function permissionRefusal(permission, details = {}, { isTrustedUrl = () => false } = {}) {
   if (!ALLOWED_PERMISSIONS.has(permission)) return 'not in ALLOWED_PERMISSIONS';
@@ -104,8 +106,8 @@ function permissionRefusal(permission, details = {}, { isTrustedUrl = () => fals
     const types = details.mediaTypes ?? (details.mediaType ? [details.mediaType] : []);
     if (types.some((type) => type !== 'audio')) return `only audio is allowed, not ${types.join(', ')}`;
   }
-  if (permission === 'clipboard-sanitized-write' && !(details.isMainFrame === true && isTrustedUrl(details.requestingUrl))) {
-    return `only RigMatch's own page may write to the clipboard, not ${String(details.requestingUrl ?? 'an unknown page').slice(0, 120)}`;
+  if (!(details.isMainFrame === true && isTrustedUrl(details.requestingUrl))) {
+    return `only RigMatch's own page may use ${permission}, not ${String(details.requestingUrl ?? 'an unknown page').slice(0, 120)}`;
   }
   return null;
 }

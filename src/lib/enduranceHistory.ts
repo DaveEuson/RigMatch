@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Each model's latest context check on this PC, kept in this computer's
  * storage under the app's namespace, so Clear Data removes them with
@@ -6,7 +6,7 @@
  * where a model gives out moves with the driver, the Ollama version and what
  * else was using the card, and an older reading would only mislead.
  */
-import type { EnduranceResult } from './contextEndurance.ts';
+import { refreshEnduranceResult, type EnduranceResult } from './contextEndurance.ts';
 import { writeLocalJson } from './safeStorage.ts';
 
 export const ENDURANCE_KEY = 'rigmatch:context-endurance:v1';
@@ -32,10 +32,11 @@ export function isEnduranceResult(value: unknown): value is EnduranceResult {
 
 const newestFirst = (a: EnduranceResult, b: EnduranceResult) => b.completedAt.localeCompare(a.completedAt);
 
+/** Each result is read again with today's rules (refreshEnduranceResult): a verdict saved by an older version is not kept as it was said. */
 export function parseEnduranceResults(raw: unknown): EnduranceResult[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
-  return raw.filter(isEnduranceResult).sort(newestFirst).filter((result) => !seen.has(result.model) && Boolean(seen.add(result.model)));
+  return raw.filter(isEnduranceResult).sort(newestFirst).filter((result) => !seen.has(result.model) && Boolean(seen.add(result.model))).map(refreshEnduranceResult);
 }
 
 /** The list with a new check at the top, replacing the same model's older one, capped. */

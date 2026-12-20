@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Scoring a generated clip of audio, and the prompts it is scored against.
  *
@@ -12,7 +12,7 @@
  * ten for being three times the work.
  */
 
-import { customImagePrompt, CUSTOM_IMAGE_PROMPT_ID, type ImagePrompt } from './imageGenScoring.ts';
+import { customImagePrompt, CUSTOM_IMAGE_PROMPT_ID, judgeTellsApart, type ImagePrompt } from './imageGenScoring.ts';
 import { getAdvancedLabGrade } from './labScoring.ts';
 import type { AdvancedLabCheck } from './labResults.ts';
 
@@ -84,8 +84,8 @@ export function audioPromptById(promptId?: string, customText?: string): AudioPr
  * that cannot tell, and the clip is unjudged rather than scored.
  */
 export function listenerTellsApart(verdicts: (boolean | null)[]): boolean {
-  const answers = verdicts.filter((verdict): verdict is boolean => verdict !== null);
-  return answers.length < 2 || answers.some((answer) => answer !== answers[0]);
+  // The same rule as a picture judge's, which askPropositions now applies to all three.
+  return judgeTellsApart(verdicts);
 }
 
 /**

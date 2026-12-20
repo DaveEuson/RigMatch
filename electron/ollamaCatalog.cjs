@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Pure parsing helpers for the Ollama library catalog scrape. Extracted from
  * main.cjs so they can be unit-tested without booting Electron. No Electron,
@@ -66,15 +66,66 @@ function isValidOllamaTag(tag) {
   return /^[a-z0-9][a-z0-9._-]*$/i.test(String(tag || ''));
 }
 
-/** A row's size as ollama.com writes it: decimal GB, so 512MB is 0.5. */
+const SIZE_UNIT_GB = { mb: 0.001, gb: 1, tb: 1000 };
+
+/**
+ * A row's size as ollama.com writes it: decimal GB, so 512MB is 0.5 and 1.3TB is
+ * 1300. A download under 50 MB (all-minilm:22m is 46 MB) is 0.1 rather than 0,
+ * which every check reads as "no size".
+ */
 function parseSizeToGb(detail) {
-  const match = String(detail || '').match(/(\d+(?:\.\d+)?)\s*(GB|MB)/i);
+  const match = String(detail || '').match(/(\d+(?:\.\d+)?)\s*(GB|MB|TB)/i);
   if (!match) return null;
   const value = Number.parseFloat(match[1]);
   if (!Number.isFinite(value)) return null;
-  return match[2].toLowerCase() === 'mb'
-    ? Math.round((value / 1000) * 10) / 10
-    : Math.round(value * 10) / 10;
+  const gb = Math.round(value * SIZE_UNIT_GB[match[2].toLowerCase()] * 10) / 10;
+  return gb > 0 || value === 0 ? gb : 0.1;
+}
+
+/**
+ * Both ends of a row that lists two sizes ("6.6GB - 9.5GB"), smaller first; null
+ * for a row with one. The two must be the row's own first size: a last row
+ * followed by readme text that happens to hold "8GB - 16GB" is not a range.
+ */
+function parseSizeRangeGb(detail) {
+  const text = String(detail || '');
+  const first = text.match(/\d+(?:\.\d+)?\s*(?:GB|MB|TB)/i);
+  const match = text.match(/(\d+(?:\.\d+)?\s*(?:GB|MB|TB))\s*-\s*(\d+(?:\.\d+)?\s*(?:GB|MB|TB))/i);
+  if (!first || !match || match.index !== first.index) return null;
+  const [low, high] = [parseSizeToGb(match[1]), parseSizeToGb(match[2])];
+  return low && high && low < high ? [low, high] : null;
+}
+
+/** The listing rounds to two figures, so a 18.73 GB build is listed as "19GB". */
+const LISTED_SIZE_SLACK_GB = 0.6;
+
+/**
+ * Which end of a two-size row each kind of computer downloads.
+ *
+ * A row lists two sizes when its tag holds two builds. Ollama gives an Apple
+ * chip the MLX build and every other computer the GGUF one, and either can be
+ * the bigger: gemma4:e4b is 6.6 GB as GGUF and 9.5 as MLX, gemma4:12b is 8.0
+ * and 7.7. Reading the first figure for everyone listed gemma4:e4b 2.9 GB
+ * small on a Mac, and gemma4:26b 2.7 GB small on a PC. The page does not say
+ * which end is which, so, in order:
+ *  - `ggufGb`, the GGUF build's own size where the caller has it (the snapshot
+ *    script reads it from the registry), names its end, and the other is MLX;
+ *  - `mlxGb`, the size of the tag's "-mlx" twin on the same page, names the MLX
+ *    end when it equals one;
+ *  - otherwise both get the bigger end: what fits at that size fits either way.
+ *
+ * `sizeGb` is what a computer other than a Mac downloads, `appleSizeGb` what an
+ * Apple chip does.
+ */
+function buildSizesFromRange([low, high], { ggufGb = null, mlxGb = null } = {}) {
+  if (ggufGb > 0 && Math.min(Math.abs(ggufGb - low), Math.abs(ggufGb - high)) <= LISTED_SIZE_SLACK_GB) {
+    return Math.abs(ggufGb - low) <= Math.abs(ggufGb - high)
+      ? { sizeGb: low, appleSizeGb: high }
+      : { sizeGb: high, appleSizeGb: low };
+  }
+  if (mlxGb === low) return { sizeGb: high, appleSizeGb: low };
+  if (mlxGb === high) return { sizeGb: low, appleSizeGb: high };
+  return { sizeGb: high, appleSizeGb: high };
 }
 
 /**
@@ -88,9 +139,16 @@ function decimalGbToGiB(decimalGb) {
   return Math.round(((decimalGb * 1e9) / 1024 ** 3) * 10) / 10;
 }
 
-/** Catalog rows with their listed sizes in GiB. Rows with no size keep none. */
-function catalogSizesInGiB(entries) {
-  return entries.map((entry) => (entry.sizeGb > 0 ? { ...entry, sizeGb: decimalGbToGiB(entry.sizeGb) } : entry));
+/**
+ * Catalog rows with their listed sizes in GiB, each the size this kind of
+ * computer downloads: `apple` picks a row's Apple-chip size where it has one
+ * (buildSizesFromRange). Rows with no size keep none.
+ */
+function catalogSizesInGiB(entries, { apple = false } = {}) {
+  return entries.map(({ appleSizeGb, ...entry }) => {
+    const listed = apple && appleSizeGb > 0 ? appleSizeGb : entry.sizeGb;
+    return listed > 0 ? { ...entry, sizeGb: decimalGbToGiB(listed) } : entry;
+  });
 }
 
 /**
@@ -119,6 +177,31 @@ function inferParamsFromTag(tag, sizeGb) {
   // The listing rounds sizes to 0.1 GB, so a tiny model is given that much slack.
   if (sizeGb > billions * 8 + 0.1) return 'Unknown';
   return `${match[1]}${match[2].toUpperCase()}`;
+}
+
+/** A tag that names a size: "20b", "0.6b", "e4b", "8x7b" (the rule rigmatch-fit lists by, cli/fitCheck.ts). */
+const SIZE_TAG = /^(?:\d+(?:\.\d+)?[mb]|e\d+(?:\.\d+)?b|\d+x\d+(?:\.\d+)?b)$/i;
+
+/**
+ * The size a family's "latest" is, from the family's sizes ({ tag: { sizeGb,
+ * cloudOnly } }): the size with the same download. Null when none matches.
+ *
+ * ollama.com lists latest as a row of its own, and graded under that name it
+ * lost what the size's name says: gpt-oss:latest is gpt-oss:20b, a mixture of
+ * experts that reads 3.6B of its 21B for each word, and was graded as a dense
+ * model, "Too big" on an 8 GB card where gpt-oss:20b is a C.
+ */
+function latestSizeTag(sizes) {
+  const latestGb = sizes?.latest?.sizeGb;
+  if (!latestGb) return null;
+  return Object.keys(sizes).find((tag) => SIZE_TAG.test(tag) && !sizes[tag].cloudOnly && sizes[tag].sizeGb === latestGb) ?? null;
+}
+
+/** A "latest" row with its size: the tag (modelGrade.ts grades by it), and the size's parameters when its own label names none. */
+function withLatestSize(row, sizeTag) {
+  if (row.tag !== 'latest' || !sizeTag) return row;
+  const params = /^\d/.test(String(row.params)) ? row.params : inferParamsFromTag(sizeTag, row.sizeGb);
+  return { ...row, sizeTag, params };
 }
 
 function inferParamsFromModelName(model) {
@@ -218,8 +301,15 @@ function ollamaCapabilitiesFor({ name, tag, inputs, badges = [], description = '
   return capabilities;
 }
 
-/** Every size linked on a family page, with what it accepts, unsorted. */
-function scanOllamaFamilyRows(name, source) {
+/**
+ * Every size linked on a family page, with what it accepts, unsorted.
+ *
+ * A row that lists two sizes keeps both in `sizeRangeGb` and is given the size
+ * each kind of computer downloads (buildSizesFromRange): `sizeGb`, and
+ * `appleSizeGb` where an Apple chip's differs. `ggufSizes` is the GGUF build's
+ * size by tag, for a caller that has read it.
+ */
+function scanOllamaFamilyRows(name, source, ggufSizes = {}) {
   const rows = [];
   const byKey = new Map();
   // "x/" namespace models are served from /x/<name>, not /library/<name>.
@@ -256,12 +346,14 @@ function scanOllamaFamilyRows(name, source) {
     }
 
     const sizeGb = parseSizeToGb(detail);
+    const sizeRangeGb = parseSizeRangeGb(detail);
     const row = {
       id: key,
       name,
       tag,
       params: inferParamsFromTag(tag, sizeGb),
       sizeGb,
+      ...(sizeRangeGb ? { sizeRangeGb } : {}),
       pack: tag === 'latest' ? 'Live Latest' : 'Live Tag',
       source: 'Ollama library',
       live: true,
@@ -271,16 +363,35 @@ function scanOllamaFamilyRows(name, source) {
     byKey.set(key, row);
     rows.push(row);
   }
+
+  const ranged = rows.filter((row) => row.sizeRangeGb);
+  const sameRange = (a, b) => a.sizeRangeGb[0] === b.sizeRangeGb[0] && a.sizeRangeGb[1] === b.sizeRangeGb[1];
+  // "latest" has no "-mlx" twin of its own: it is one of the sizes under
+  // another name, so it takes that size's answer.
+  for (const row of [...ranged.filter((each) => each.tag !== 'latest'), ...ranged.filter((each) => each.tag === 'latest')]) {
+    const named = row.tag === 'latest' ? ranged.find((other) => other !== row && sameRange(other, row)) : null;
+    const sizes = named
+      ? { sizeGb: named.sizeGb, appleSizeGb: named.appleSizeGb ?? named.sizeGb }
+      : buildSizesFromRange(row.sizeRangeGb, { ggufGb: ggufSizes[row.tag], mlxGb: byKey.get(`${name}:${row.tag}-mlx`)?.sizeGb });
+    row.sizeGb = sizes.sizeGb;
+    if (sizes.appleSizeGb !== sizes.sizeGb) row.appleSizeGb = sizes.appleSizeGb;
+  }
   return rows;
 }
 
+/** The tags of a family page whose rows list two sizes: the ones worth a look at the registry. */
+function rangedOllamaTags(name, html) {
+  return scanOllamaFamilyRows(name, String(html || '')).filter((row) => row.sizeRangeGb).map((row) => row.tag);
+}
+
 /** What each size accepts and weighs, keyed by tag: the snapshot's per-size record. */
-function parseOllamaFamilySizes(name, html) {
-  return Object.fromEntries(scanOllamaFamilyRows(name, String(html || ''))
+function parseOllamaFamilySizes(name, html, ggufSizes = {}) {
+  return Object.fromEntries(scanOllamaFamilyRows(name, String(html || ''), ggufSizes)
     .filter((row) => row.inputs)
     .map((row) => [row.tag, {
       inputs: row.inputs,
       ...(row.sizeGb ? { sizeGb: row.sizeGb } : {}),
+      ...(row.appleSizeGb ? { appleSizeGb: row.appleSizeGb } : {}),
       ...(row.cloudOnly ? { cloudOnly: true } : {}),
     }]));
 }
@@ -288,16 +399,54 @@ function parseOllamaFamilySizes(name, html) {
 function parseOllamaFamilyRows(name, html) {
   const source = String(html || '');
   const facts = parseOllamaFamilyFacts(source);
-  const described = scanOllamaFamilyRows(name, source).map(({ inputs, cloudOnly, ...row }) => {
+  const scanned = scanOllamaFamilyRows(name, source);
+  const sizeTag = latestSizeTag(Object.fromEntries(scanned.map((row) => [row.tag, row])));
+  const described = scanned.map(({ inputs, cloudOnly, sizeRangeGb, ...row }) => {
     const capabilities = ollamaCapabilitiesFor({ name, tag: row.tag, inputs, badges: facts.badges, description: facts.description });
     return {
-      ...row,
+      ...withLatestSize(row, sizeTag),
+      // Two sizes the page alone could not tell apart: kept for the snapshot,
+      // which read the registry, to settle (applyCapabilitySnapshot).
+      ...(sizeRangeGb && !row.appleSizeGb ? { sizeRangeGb } : {}),
       ...(capabilities ? { capabilities } : {}),
       ...(facts.description ? { description: facts.description } : {}),
       ...(cloudOnly ? { cloudOnly: true } : {}),
     };
   });
   return sortOllamaFamilyRows(described).slice(0, OLLAMA_FAMILY_TAG_LIMIT);
+}
+
+/**
+ * The rows parseOllamaFamilyRows would have made from a family's page, built
+ * from the snapshot's record of that page instead: the same fields, order and
+ * limit. `entry` is the family's one unopened row, and carries what the
+ * library listing said about it (its pulls).
+ */
+function snapshotFamilyRows(entry, facts) {
+  const sizeTag = latestSizeTag(facts.sizes ?? {});
+  const rows = Object.entries(facts.sizes ?? {}).filter(([tag]) => isValidOllamaTag(tag)).map(([tag, size]) => {
+    const sizeGb = size.sizeGb ?? null;
+    const capabilities = ollamaCapabilitiesFor({
+      name: entry.name,
+      tag,
+      inputs: size.inputs ?? null,
+      badges: facts.badges ?? [],
+      description: facts.description ?? '',
+    });
+    return withLatestSize({
+      ...entry,
+      id: `${entry.name}:${tag}`,
+      tag,
+      params: inferParamsFromTag(tag, sizeGb),
+      sizeGb,
+      ...(size.appleSizeGb ? { appleSizeGb: size.appleSizeGb } : {}),
+      pack: tag === 'latest' ? 'Live Latest' : 'Live Tag',
+      ...(capabilities ? { capabilities } : {}),
+      ...(facts.description ? { description: facts.description } : {}),
+      ...(size.cloudOnly ? { cloudOnly: true } : {}),
+    }, sizeTag);
+  });
+  return sortOllamaFamilyRows(rows).slice(0, OLLAMA_FAMILY_TAG_LIMIT);
 }
 
 /**
@@ -310,19 +459,37 @@ function parseOllamaFamilyRows(name, html) {
  * the family's real cloud tag: every cloud check in the app reads the tag.
  *
  * A family the scan listed but did not open arrives as one "latest" row with
- * no size, which "Good fit" cannot place and so hid: qwen2.5vl and llama4
- * were missing from Reads images that way. The snapshot's size fills it.
+ * no size. It is replaced by the rows its page would have given, one for each
+ * size in the snapshot (snapshotFamilyRows). Filling in that one row's size
+ * was not enough: the scan opens the newest families only, so gemma4 slid
+ * past the limit as newer ones were published and was left with gemma4:latest
+ * and no other size to pick. A family the snapshot has no sizes for keeps its
+ * one row.
  *
  * A bundled row (live: false) takes the snapshot's size over its own. The
  * bundled sizes are typed by hand and drift as ollama.com rebuilds a tag:
  * smallthinker was listed at 1.2 GB against a real 3.6 GB.
+ *
+ * A live row whose page listed two sizes it could not tell apart
+ * (`sizeRangeGb`) takes the snapshot's answer when the snapshot saw the same
+ * two: it knows which is the Mac's build, from the registry. Otherwise the row
+ * keeps the bigger size for everyone.
  */
 function applyCapabilitySnapshot(entries, snapshot) {
   const families = snapshot?.families ?? {};
-  return entries.map((entry) => {
+  return entries.flatMap(({ sizeRangeGb, ...listed }) => {
+    const facts = families[String(listed.name || '').toLowerCase()];
+    const known = sizeRangeGb ? facts?.sizes?.[listed.tag] : null;
+    const settled = known?.appleSizeGb
+      && Math.min(known.sizeGb, known.appleSizeGb) === sizeRangeGb[0]
+      && Math.max(known.sizeGb, known.appleSizeGb) === sizeRangeGb[1];
+    const entry = settled ? { ...listed, sizeGb: known.sizeGb, appleSizeGb: known.appleSizeGb } : listed;
     if (entry.capabilities) return entry;
-    const facts = families[String(entry.name || '').toLowerCase()];
     if (!facts) return entry;
+    if (entry.pack === 'Live Family' && entry.sizeGb == null) {
+      const rows = snapshotFamilyRows(entry, facts);
+      if (rows.length) return rows;
+    }
     const sizes = facts.sizes ?? {};
     const tags = Object.keys(sizes);
     let tag = entry.tag;
@@ -336,14 +503,16 @@ function applyCapabilitySnapshot(entries, snapshot) {
       badges: facts.badges ?? [],
       description: facts.description ?? '',
     });
-    return {
+    const takesSize = (entry.sizeGb == null || entry.live === false) && sizes[tag]?.sizeGb;
+    return withLatestSize({
       ...entry,
       ...(tag !== entry.tag ? { tag, id: `${entry.name}:${tag}` } : {}),
       ...(capabilities ? { capabilities } : {}),
       ...(facts.description && !entry.description ? { description: facts.description } : {}),
       ...(sizes[tag]?.cloudOnly ? { cloudOnly: true } : {}),
-      ...((entry.sizeGb == null || entry.live === false) && sizes[tag]?.sizeGb ? { sizeGb: sizes[tag].sizeGb } : {}),
-    };
+      ...(takesSize ? { sizeGb: sizes[tag].sizeGb } : {}),
+      ...(takesSize && sizes[tag].appleSizeGb ? { appleSizeGb: sizes[tag].appleSizeGb } : {}),
+    }, latestSizeTag(sizes));
   });
 }
 
@@ -357,14 +526,18 @@ module.exports = {
   isValidOllamaTag,
   extractOllamaNamespaceModels,
   parseSizeToGb,
+  parseSizeRangeGb,
+  buildSizesFromRange,
   decimalGbToGiB,
   catalogSizesInGiB,
   inferParamsFromTag,
   inferParamsFromModelName,
+  latestSizeTag,
   sortOllamaFamilyRows,
   parseOllamaFamilyFacts,
   parseOllamaRowFacts,
   ollamaCapabilitiesFor,
+  rangedOllamaTags,
   parseOllamaFamilySizes,
   parseOllamaFamilyRows,
   applyCapabilitySnapshot,

@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -62,7 +62,11 @@ function fakeClock() {
   return { now: () => t, sleep: async (ms) => { t += ms; } };
 }
 
-const judgeInto = (events) => async () => { events.push('judge'); return 'Yes'; };
+/** A judge that answers each question as the prompt expects, and logs that it was asked. */
+const judgeInto = (events) => async (_image, question) => {
+  events.push('judge');
+  return PROMPT.propositions.find((p) => question.startsWith(p.question))?.expected === false ? 'No' : 'Yes';
+};
 
 test('every model gets the same prompt and the same seed', async () => {
   const { transport, graphs } = fakeComfy();
