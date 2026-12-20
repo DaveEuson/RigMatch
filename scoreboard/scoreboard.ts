@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * The scoreboard: shared Speed score results in, a board per tier out. Runs as
  * a Cloudflare Worker (worker.ts) on its D1 database.

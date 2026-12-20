@@ -1,4 +1,4 @@
--- RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+-- RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 -- The scoreboard's tables. Applied with:
 --   npx --yes wrangler@4.152.0 d1 migrations apply rigmatch-scoreboard --remote
 

@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * A D1 database for the scoreboard's tests: Node's own SQLite, with the
  * scoreboard's migrations applied, behind the part of D1's binding the

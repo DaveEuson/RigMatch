@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * The Cloudflare Worker's entry: requests go to the scoreboard, and the daily
  * schedule (wrangler.toml) deletes yesterday's send counts even on a day
