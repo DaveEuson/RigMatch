@@ -31,7 +31,7 @@ const {
   median,
   clamp,
 } = require('./benchmarkScoring.cjs');
-const { scoreQualityWithJudge } = require('./judgeScoring.cjs');
+const { cloudJudgeError, scoreQualityWithJudge } = require('./judgeScoring.cjs');
 const { DRAWING_ANSWER_TOKENS, DRAWING_TIMEOUT_MS, checkDrawing, drawingTimedOut, drawingJudgeMode, drawingNote } = require('./drawingRound.cjs');
 const { noteStillReleasing, runRigTier, unloadOllamaModel } = require('./rigScoreRunner.cjs');
 const { runEndurance } = require('./enduranceRunner.cjs');
@@ -4696,7 +4696,7 @@ async function openRouterGenerateText(apiKey, model, prompt, maxTokens = 400, si
       }),
     },
     60000,
-  );
+  ).catch((error) => { throw cloudJudgeError(error); });
   if (response?.error) {
     throw new Error(response.error.message || 'OpenRouter returned an error');
   }

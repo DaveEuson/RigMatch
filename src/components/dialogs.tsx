@@ -14,12 +14,15 @@ import { UiIcon } from './icons/UiIcon';
 export function DeleteModelModal({
   row,
   host,
+  ollamaUrl,
   isDeleting,
   onCancel,
   onConfirm,
 }: {
   row: ModelRow;
   host?: NetworkHost;
+  /** Where the delete goes. The selected host can carry LM Studio's address. */
+  ollamaUrl: string;
   isDeleting: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -48,7 +51,7 @@ export function DeleteModelModal({
             <div>
               <span>Computer</span>
               <strong>{hostName}</strong>
-              <em>{host?.baseUrl ?? 'Local provider API'}</em>
+              <em>{ollamaUrl}</em>
             </div>
             <div>
               <span>Size</span>
@@ -58,7 +61,7 @@ export function DeleteModelModal({
             <div>
               <span>Scores</span>
               <strong>Also removed</strong>
-              <em>Saved match scores for this model are cleared from this session.</em>
+              <em>Its saved match scores are deleted. Its past results stay in the timeline.</em>
             </div>
           </div>
         </div>

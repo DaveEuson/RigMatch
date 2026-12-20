@@ -150,7 +150,24 @@ async function scoreQualityWithJudge({ prompt, response, generate, picture = fal
   return { score, reason, source: 'judge' };
 }
 
+/**
+ * An OpenRouter call that failed in fetchJson, said in OpenRouter's name.
+ * fetchJson speaks for local services, so a cloud judge with no internet was
+ * "Cannot reach local AI service at https://openrouter.ai. Make sure Ollama or
+ * LM Studio is installed", and a slow one blamed a busy graphics card.
+ */
+function cloudJudgeError(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/^Cannot reach local AI service/.test(message)) {
+    return new Error("OpenRouter did not answer. Check this computer's internet connection");
+  }
+  const within = message.match(/did not finish within (\d+)\s*s/);
+  if (within) return new Error(`OpenRouter took more than ${within[1]} seconds to answer`);
+  return error;
+}
+
 module.exports = {
+  cloudJudgeError,
   JUDGE_RUBRICS,
   GENERAL_RUBRIC,
   rubricForType,

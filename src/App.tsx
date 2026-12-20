@@ -6224,6 +6224,7 @@ function App() {
         <DeleteModelModal
           row={pendingDeleteModel}
           host={selectedHost}
+          ollamaUrl={ollama.baseUrl}
           isDeleting={isDeletingModel}
           onCancel={cancelDeleteModel}
           onConfirm={confirmDeleteModel}

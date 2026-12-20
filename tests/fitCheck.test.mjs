@@ -463,3 +463,20 @@ test('a Mac is listed the build a Mac downloads, and every other computer the ot
   }
   assert.ok(checked > 0, 'the shipped snapshot has tags with two builds');
 });
+
+test('a slow Ollama is waited for when the command needs it', async () => {
+  const { createServer } = await import('node:http');
+  const { installedOllamaModels } = await import('../cli/ollamaHttp.ts');
+  const tags = { models: [{ name: 'qwen3:8b', size: 5.2e9 }] };
+  // Tags after two seconds: a busy Ollama, not a missing one.
+  const server = createServer((request, response) => setTimeout(() => response.end(JSON.stringify(tags)), 2000));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}`;
+    assert.equal(await installedOllamaModels(url), null, 'the fit list does not wait');
+    assert.equal((await installedOllamaModels(url, 15_000))?.[0].name, 'qwen3:8b');
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+  }
+});

@@ -1,4 +1,5 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
+import { getModelScore } from '../lib/modelCatalog';
 import { formatMatchScore } from '../lib/scoring';
 import type { ModelRow, TestedModelScore } from '../types';
 import { formatLocale } from '../lib/formatLocale';
@@ -30,7 +31,9 @@ export function ClosetSection({
     .map((row) => ({
       row,
       sizeGb: row.installedModel?.sizeGb ?? row.sizeGb ?? 0,
-      score: modelScores[row.displayName],
+      // A score can be saved under the installed tag rather than the row's
+      // name: a raw lookup called tested models "Never tested".
+      score: getModelScore(row, modelScores),
     }))
     .sort((a, b) => b.sizeGb - a.sizeGb);
   const totalGb = entries.reduce((sum, entry) => sum + entry.sizeGb, 0);

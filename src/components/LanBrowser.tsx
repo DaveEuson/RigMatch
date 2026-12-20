@@ -191,7 +191,7 @@ export function LanBrowser({
                 <td>{host.ip}</td>
                 <td>{host.isDemo ? 'Preview' : host.provider}</td>
                 <td>{host.discovery === 'computer' ? '--' : host.models}</td>
-                <td className={host.isDemo || host.discovery === 'computer' ? 'status-gold' : 'status-good'}>
+                <td className={host.isDemo || host.discovery === 'computer' ? 'status-gold' : host.status === 'Offline' ? 'status-bad' : 'status-good'}>
                   {host.isDemo ? 'Sample' : host.status}
                 </td>
                 <td>{host.isDemo ? 'demo' : `${host.pingMs ?? '?'} ms`}</td>

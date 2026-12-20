@@ -126,13 +126,14 @@ export function fetchJson(url: string, options: FetchOptions = {}, timeoutMs = 4
 }
 
 /**
- * The installed models, or null when Ollama does not answer within a second
- * and a half. A model with a remote host is one of Ollama's cloud models: it
- * is listed here like any other, but runs on Ollama's servers.
+ * The installed models, or null when Ollama does not answer in time: a second
+ * and a half by default, enough for the fit list, which works without Ollama.
+ * A model with a remote host is one of Ollama's cloud models: it is listed
+ * here like any other, but runs on Ollama's servers.
  */
-export async function installedOllamaModels(baseUrl: string): Promise<InstalledModel[] | null> {
+export async function installedOllamaModels(baseUrl: string, timeoutMs = 1500): Promise<InstalledModel[] | null> {
   try {
-    const body = await fetchJson(`${baseUrl}/api/tags`, {}, 1500) as {
+    const body = await fetchJson(`${baseUrl}/api/tags`, {}, timeoutMs) as {
       models?: Array<{ name?: string; size?: number; remote_host?: string; details?: { parameter_size?: string; quantization_level?: string } }>;
     };
     return (body.models ?? [])

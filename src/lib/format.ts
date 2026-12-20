@@ -206,6 +206,24 @@ function isMlxLoadError(lower: string): boolean {
 }
 
 /**
+ * The sentences describeRunError gives. describeRunFailure reads them too: the
+ * show passes every error through both, and the second one used to put
+ * "Ollama reported:" in front of the first one's advice.
+ */
+export const RUN_ERROR_TEXT = {
+  mlx: 'This looks like an Apple Silicon (macOS) model — it runs on Apple\'s MLX framework, which Ollama can\'t load on Windows or Linux. Image models like x/flux2 are macOS-only for now.',
+  diskFull: 'Your disk ran out of space partway through. Free some room — the Closet in Settings shows which models are taking the most — then start the download again. Partly-downloaded files are cleaned up automatically.',
+  ollamaTooOld: 'This model needs a newer Ollama than the one installed. Update Ollama from ollama.com/download, then start the download again.',
+  modelGone: 'Ollama does not have that model installed. It may have been removed outside RigMatch: download it again from the Models list.',
+  badTag: 'That model name was not found in the library. Check the spelling, or pick it from the Models list so the exact tag comes from there.',
+  downloadDropped: 'The download lost its connection. Start it again to pick up where it left off.',
+  unreadable: 'The answer that came back could not be read. Try again, and if it keeps happening, restart Ollama, LM Studio or ComfyUI.',
+  unreachable: 'Nothing answered on that address. The program serving it — Ollama, LM Studio, or ComfyUI — is probably not running any more. Start it and try again.',
+  permission: 'Windows refused permission for that file. It is usually a folder that needs administrator rights, or an antivirus holding the file open. Try a different folder, or run the installer yourself.',
+  timeout: 'That took too long and was given up on. A slow or interrupted connection is the usual cause — trying again normally works.',
+} as const;
+
+/**
  * Turn common raw failures into plain-language guidance instead of a
  * stack-trace wall. Falls through to the original message.
  *
@@ -222,12 +240,12 @@ export function describeRunError(message: string, onMac: boolean = runningOnMac(
   // with "mlx" in it used to become this, a model name such as
   // mlx-community/… included, and on a Mac it blamed Windows or Linux.
   if (!onMac && isMlxLoadError(lower)) {
-    return 'This looks like an Apple Silicon (macOS) model — it runs on Apple\'s MLX framework, which Ollama can\'t load on Windows or Linux. Image models like x/flux2 are macOS-only for now.';
+    return RUN_ERROR_TEXT.mlx;
   }
 
   // Disk full, from Ollama's own writer or the OS.
   if (lower.includes('no space left') || lower.includes('enospc') || lower.includes('not enough space')) {
-    return 'Your disk ran out of space partway through. Free some room — the Closet in Settings shows which models are taking the most — then start the download again. Partly-downloaded files are cleaned up automatically.';
+    return RUN_ERROR_TEXT.diskFull;
   }
 
   // The installed Ollama is too old for this model. The registry answers 412
@@ -236,29 +254,50 @@ export function describeRunError(message: string, onMac: boolean = runningOnMac(
   // that rule used to catch every "pull model manifest" error, so a real tag
   // (qwen4:35b-a3b-q4_K_M on Ollama 0.35.1) was reported as a misspelled one.
   if (lower.includes('newer version of ollama') || /pull model manifest: 412\b/.test(lower)) {
-    return 'This model needs a newer Ollama than the one installed. Update Ollama from ollama.com/download, then start the download again.';
+    return RUN_ERROR_TEXT.ollamaTooOld;
+  }
+
+  // Ollama's answer to a chat with a model it does not have: "model 'x' not
+  // found" (0.35) or "model \"x\" not found, try pulling it first". A model
+  // removed outside RigMatch partway through a show was told to check its
+  // spelling, which the 404 rule below says to a pull.
+  if (/model ['"][^'"]+['"] not found/.test(lower)) {
+    return RUN_ERROR_TEXT.modelGone;
   }
 
   // A tag that does not exist upstream, usually a typo or a renamed model.
   // "pull model manifest" alone is not proof of that: the same prefix carries
   // the too-old answer above and a registry that could not be reached.
   if (lower.includes('file does not exist') || /\b404\b/.test(lower) || lower.includes('model not found')) {
-    return 'That model name was not found in the library. Check the spelling, or pick it from the Models list so the exact tag comes from there.';
+    return RUN_ERROR_TEXT.badTag;
+  }
+
+  // A pull whose connection dropped. Ollama gives up with "max retries
+  // exceeded: read tcp …: wsarecv: An existing connection was forcibly closed
+  // by the remote host", which was shown as it came. It keeps what it has.
+  if (lower.includes('max retries exceeded')) {
+    return RUN_ERROR_TEXT.downloadDropped;
+  }
+
+  // A reply that is not JSON, from a provider that crashed mid-answer or a
+  // proxy in the way: "SyntaxError: Unterminated string in JSON at position 55".
+  if (/in json at position|unexpected end of json|is not valid json/.test(lower)) {
+    return RUN_ERROR_TEXT.unreadable;
   }
 
   // Nothing listening: the provider went away, or was never running.
   if (lower.includes('econnrefused') || lower.includes('connection refused') || lower.includes('fetch failed')
       || lower.includes('socket hang up') || lower.includes('econnreset')) {
-    return 'Nothing answered on that address. The program serving it — Ollama, LM Studio, or ComfyUI — is probably not running any more. Start it and try again.';
+    return RUN_ERROR_TEXT.unreachable;
   }
 
   // Permission problems, most often an installer or a protected folder.
   if (lower.includes('eperm') || lower.includes('eacces') || lower.includes('permission denied')) {
-    return 'Windows refused permission for that file. It is usually a folder that needs administrator rights, or an antivirus holding the file open. Try a different folder, or run the installer yourself.';
+    return RUN_ERROR_TEXT.permission;
   }
 
   if (lower.includes('etimedout') || lower.includes('timeout')) {
-    return 'That took too long and was given up on. A slow or interrupted connection is the usual cause — trying again normally works.';
+    return RUN_ERROR_TEXT.timeout;
   }
 
   return message;

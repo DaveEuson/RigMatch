@@ -98,3 +98,13 @@ test('scoreQualityWithJudge passes the built judge prompt to generate', async ()
   assert.match(seen, /write clamp/);
   assert.match(seen, /idiomatic/i, 'coding rubric should be present');
 });
+
+test('a cloud judge that fails is not blamed on Ollama or the graphics card', () => {
+  const { cloudJudgeError } = require('../electron/judgeScoring.cjs');
+  const offline = cloudJudgeError(new Error('Cannot reach local AI service at https://openrouter.ai. Make sure Ollama or LM Studio is installed, running, and serving a local API.'));
+  assert.equal(offline.message, "OpenRouter did not answer. Check this computer's internet connection");
+  const slow = cloudJudgeError(new Error('https://openrouter.ai accepted the request but did not finish within 60s. The service is reachable — it is just slow. A busy graphics card (a game, ComfyUI, another model) or a model too large for this computer will do this.'));
+  assert.equal(slow.message, 'OpenRouter took more than 60 seconds to answer');
+  const stopped = new Error('Request stopped');
+  assert.equal(cloudJudgeError(stopped), stopped, 'Stop stays Stop');
+});
