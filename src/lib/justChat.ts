@@ -1,7 +1,8 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { ModelRow } from '../types';
 import { getFirstModelPicks } from './firstModel.ts';
-import { USABLE_VRAM_MIN_GB, getFriendlyModelName, getHardwareFit, getModelCapabilities, isImageGenerationModel } from './modelCatalog.ts';
+import { isSpecialistModel } from './chooseLineup.ts';
+import { USABLE_VRAM_MIN_GB, canJoinComparison, getFriendlyModelName, getHardwareFit, getModelCapabilities, isCompletionOnly, isImageGenerationModel } from './modelCatalog.ts';
 import { nonChatKind } from './modelKind.ts';
 
 /**
@@ -30,7 +31,11 @@ function canChat(row: ModelRow): boolean {
   const capabilities = getModelCapabilities(row);
   if (capabilities && capabilities.includes('embedding') && !capabilities.includes('completion')) return false;
   // Nor does a decision model (kev, d3), which scores text, or a speech model.
-  return !nonChatKind(row);
+  if (nonChatKind(row)) return false;
+  // The show's own test for a model that can hold a conversation, and its
+  // specialists: starcoder2 (no chat format) and gpt-oss-safeguard (answers
+  // with a policy verdict) were offered as "a good all-round model".
+  return canJoinComparison(row) && !isCompletionOnly(row) && !isSpecialistModel(row.displayName);
 }
 
 export function pickJustChatModel(rows: ModelRow[], vramGb: number): JustChatChoice | null {

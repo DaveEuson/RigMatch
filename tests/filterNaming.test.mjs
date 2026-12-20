@@ -89,11 +89,13 @@ test('every model sits under exactly one fit filter, and the counts add up', () 
     // yet recommended. By tone alone it sat under Good fit and Size unknown.
     { ...row('gated-video', 9), fitOverride: asHardwareFit({ status: 'needs-token', label: 'Needs a token', detail: '' }) },
     { ...row('offloaded-video', 30), fitOverride: asHardwareFit({ status: 'offload', label: 'Fits with offloading', detail: '' }) },
+    // A Mac's "Barely fits": a known size, not recommended. It was counted as "Size unknown".
+    { ...row('qwen3:14b-mac', 9.3), fitOverride: { tone: 'tight', label: 'Barely fits · 9.3 GB', detail: '', recommend: false } },
   ];
   const fitIds = ['fits-vram', 'huge', 'unknown-size'];
   const filters = getModelQuickFilters(rows, {}, 12);
   const counts = fitIds.map((id) => filters.find((f) => f.id === id)?.count);
-  assert.deepEqual(counts, [4, 1, 2]);
+  assert.deepEqual(counts, [4, 2, 2]);
   assert.equal(counts.reduce((sum, n) => sum + n, 0), rows.length);
   assert.equal(filters.find((f) => f.id === 'unknown-size').label, 'Size unknown', 'the word the rows already use');
 

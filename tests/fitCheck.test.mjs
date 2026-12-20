@@ -480,3 +480,25 @@ test('a slow Ollama is waited for when the command needs it', async () => {
     server.close();
   }
 });
+
+test('an installed embedding model is not listed to chat with, whatever its name', async () => {
+  const { createServer } = await import('node:http');
+  const { installedOllamaModels } = await import('../cli/ollamaHttp.ts');
+  // paraphrase-multilingual embeds text, and its name does not say so: its family does.
+  const tags = { models: [
+    { name: 'paraphrase-multilingual:latest', size: 5.6e8, details: { family: 'bert', families: ['bert'], parameter_size: '278.04M', quantization_level: 'F16' } },
+    { name: 'llama3.2:3b', size: 2.0e9, details: { family: 'llama', families: ['llama'], parameter_size: '3.2B', quantization_level: 'Q4_K_M' } },
+  ] };
+  const server = createServer((request, response) => response.end(JSON.stringify(tags)));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const installed = await installedOllamaModels(`http://127.0.0.1:${server.address().port}`);
+    assert.equal(installed[0].embedding, true);
+    assert.equal(installed[1].embedding, undefined);
+    const listed = rankModels(catalogRows(), card, { installed }).filter((model) => model.installed).map((model) => model.row.name);
+    assert.ok(listed.includes('llama3.2:3b'));
+    assert.ok(!listed.includes('paraphrase-multilingual:latest'), listed.join(', '));
+  } finally {
+    server.close();
+  }
+});

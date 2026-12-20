@@ -109,6 +109,7 @@ export function ModelCabinet({
   unifiedMemory = false,
   gpuModel,
   platform,
+  arch,
   queuedCount,
   isBenchmarking,
   isPulling,
@@ -176,6 +177,8 @@ export function ModelCabinet({
   /** The chip's name, which sets a Mac's memory speed in the Fit grade. */
   gpuModel?: string;
   platform: string;
+  /** arm64 or x64: an Intel Mac cannot run MLX builds. */
+  arch?: string;
   queuedCount: number;
   isBenchmarking: boolean;
   isListTesting: boolean;
@@ -385,8 +388,8 @@ export function ModelCabinet({
     [countryFilter],
   );
   const passesPlatform = useCallback(
-    (row: ModelRow) => getPlatformFit(row.displayName, platform).compatible,
-    [platform],
+    (row: ModelRow) => getPlatformFit(row.displayName, platform, arch).compatible,
+    [platform, arch],
   );
   const passesNew = useCallback(
     (row: ModelRow) => !newOnly || newModelIds.has(getModelNewsId(row)),
@@ -491,7 +494,7 @@ export function ModelCabinet({
   const groupedRows = useMemo(
     () => groupRowsByFamily(visibleRows, {
       familyOf: (row) => getFriendlyModelName(row.displayName),
-      isPreferred: (row) => getPlatformFit(row.displayName, platform).compatible
+      isPreferred: (row) => getPlatformFit(row.displayName, platform, arch).compatible
         && (installedModelNames.has(row.displayName) || row.installed),
       // Capability decides, and a score only separates variants of the same
       // size. Ranking by score first would repeat the bug in another key: a
@@ -514,7 +517,7 @@ export function ModelCabinet({
         return capability * 1000 + (getModelScore(row, modelScores)?.total ?? 0) - informative;
       },
     }),
-    [visibleRows, platform, installedModelNames, modelScores],
+    [visibleRows, platform, arch, installedModelNames, modelScores],
   );
   /**
    * A model opened from somewhere else has to actually be on screen.
@@ -1111,7 +1114,7 @@ export function ModelCabinet({
               const goodForTags = getModelGoodForTags(row);
               const hardwareFit = getHardwareFit(row, vramGb);
               const fitGrade = gradeRow(row, { vramGb, unifiedMemory, gpu: gpuModel }, { score, benchmark: rowBenchmark, bandwidthGbps: rigGbps });
-              const platformFit = getPlatformFit(row.displayName, platform);
+              const platformFit = getPlatformFit(row.displayName, platform, arch);
               const rowKind = nonChatKind(row);
               const blockedLabel = downloadBlockedLabel(hardwareFit);
               const speedDateLineupFullForRow = shortlistedCount >= 5;
@@ -1544,7 +1547,7 @@ export function ModelCabinet({
               const versionCount = `${variants.length} version${variants.length === 1 ? '' : 's'}`;
               // The family's grade is its best version's, as its Match column is.
               const familyGrade = variants
-                .filter((v) => getPlatformFit(v.displayName, platform).compatible)
+                .filter((v) => getPlatformFit(v.displayName, platform, arch).compatible)
                 .map((v) => ({
                   model: v.displayName,
                   grade: gradeRow(v, { vramGb, unifiedMemory, gpu: gpuModel }, {

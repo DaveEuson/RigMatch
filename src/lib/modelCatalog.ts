@@ -1266,6 +1266,16 @@ export function describeFitPlainly(row: Pick<ModelRow, 'params' | 'sizeGb' | 'fi
 const COMPLETION_ONLY_FAMILIES = /^(?:starcoder2?|codegemma:2b)(?::|$)/i;
 
 /**
+ * A model that completes text but cannot chat. Whether it has a chat format is
+ * only known once it is installed, so before then the families found without
+ * one are named: starcoder2 showed "Chat" in the catalog and "cannot chat"
+ * after its download.
+ */
+export function isCompletionOnly(row: ModelRow): boolean {
+  return lacksChatFormat(row) || (row.installedModel?.chatFormat === undefined && COMPLETION_ONLY_FAMILIES.test(row.displayName));
+}
+
+/**
  * What a model can do, in plain words, from what its provider reports (the
  * same capabilities every filter reads), falling back to its name where the
  * provider says nothing. LM Studio shows these as chips on every model; the
@@ -1286,12 +1296,9 @@ export function describeAbilities(row: ModelRow): string[] {
   if (kind) return [NON_CHAT_NOTE[kind]];
   // Ollama's image models report 'image' and nothing else.
   if (isImageGenerationModel(row)) return ['Makes images'];
-  // Whether a model has a chat format is only known once it is installed, so
-  // before then the families found without one are named here: starcoder2
-  // showed "Chat" in the catalog and "cannot chat" after its download.
   const notInstalled = row.installedModel?.chatFormat === undefined;
   if (isOcrModel(row) && (lacksChatFormat(row) || notInstalled)) return ['Reads the text in pictures. It does not chat'];
-  const completionOnly = lacksChatFormat(row) || (notInstalled && COMPLETION_ONLY_FAMILIES.test(row.displayName));
+  const completionOnly = isCompletionOnly(row);
   const abilities: string[] = [];
   if (canGenerateText(row)) abilities.push(completionOnly ? 'Completes text, but cannot chat' : 'Chat');
   if (canReadImages(row)) abilities.push('Sees images');
@@ -2007,7 +2014,7 @@ export function getModelQuickFilters(
     { id: 'unscored', label: 'Unscored', count: rows.filter((row) => row.installed && !getModelScore(row, scores)).length },
     { id: 'good-score', label: 'B or better', count: rows.filter((row) => isGoodScore(getModelScore(row, scores))).length },
     { id: 'low-score', label: 'Below B', count: rows.filter((row) => isLowScore(getModelScore(row, scores))).length },
-    { id: 'huge', label: 'Too Big', count: rows.filter((row) => getHardwareFit(row, vramGb).tone === 'out-of-league').length },
+    { id: 'huge', label: 'Too Big', count: rows.filter((row) => isTooBigFit(getHardwareFit(row, vramGb))).length },
     // The third answer to "will it fit": a model with no listed size is
     // neither, so with only Good fit and Too Big, 44 of 351 were out of reach
     // of both. The three counts now add up to the total.
@@ -2020,8 +2027,15 @@ export function getModelQuickFilters(
  * waiting on a download token is 'unknown' and recommended too, and it would
  * have counted under Good fit and here at once.
  */
+// Only an unknown size. "Not recommended and not too big" also took in a
+// Mac's "Barely fits" (tight, not recommended), counted here and labelled so.
 function isSizeUnknownFit(fit: HardwareFit) {
-  return !fit.recommend && fit.tone !== 'out-of-league';
+  return !fit.recommend && fit.tone === 'unknown';
+}
+
+/** Known to be too much for this computer: too big, or a Mac's "Barely fits". */
+function isTooBigFit(fit: HardwareFit) {
+  return !fit.recommend && fit.tone !== 'unknown';
 }
 
 export function modelMatchesQuickFilter(
@@ -2036,7 +2050,7 @@ export function modelMatchesQuickFilter(
   if (filter === 'unscored') return row.installed && !score;
   if (filter === 'good-score') return isGoodScore(score);
   if (filter === 'low-score') return isLowScore(score);
-  if (filter === 'huge') return getHardwareFit(row, vramGb).tone === 'out-of-league';
+  if (filter === 'huge') return isTooBigFit(getHardwareFit(row, vramGb));
   if (filter === 'unknown-size') return isSizeUnknownFit(getHardwareFit(row, vramGb));
   return true;
 }
@@ -2061,13 +2075,20 @@ export function modelFitsVram(row: ModelRow, vramGb: number) {
   return getHardwareFit(row, vramGb).recommend;
 }
 
-export function getPlatformFit(displayName: string, platform: string): { compatible: boolean; reason: string } {
+export function getPlatformFit(displayName: string, platform: string, arch = 'arm64'): { compatible: boolean; reason: string } {
   const lower = displayName.toLowerCase();
   const isMlx = lower.includes('-mlx') || lower.includes(':mlx');
   if (isMlx && platform !== 'darwin') {
     return {
       compatible: false,
       reason: 'MLX models require macOS with Apple Silicon and cannot run on Windows or Linux.',
+    };
+  }
+  // MLX is Apple Silicon's framework: an Intel Mac is macOS and still cannot run it.
+  if (isMlx && arch !== 'arm64') {
+    return {
+      compatible: false,
+      reason: 'MLX models need a Mac with Apple Silicon (M1 or later). This Mac has an Intel processor.',
     };
   }
   return { compatible: true, reason: '' };
@@ -2208,7 +2229,9 @@ export function getHardwareFit(row: Pick<ModelRow, 'params' | 'sizeGb' | 'fitOve
 export function downloadBlockedLabel(fit: HardwareFit): string | null {
   if (fit.recommend) return null;
   if (fit.tone === 'out-of-league') return 'Too big for this PC';
-  return 'Size unknown';
+  if (fit.tone === 'unknown') return 'Size unknown';
+  // A Mac's or Jetson's "Barely fits": known size, too little memory left beside it.
+  return 'Barely fits';
 }
 
 export function sumQueuedGb(rows: ModelRow[], queuedIds: Set<string>) {

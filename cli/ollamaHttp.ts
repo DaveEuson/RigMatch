@@ -125,6 +125,9 @@ export function fetchJson(url: string, options: FetchOptions = {}, timeoutMs = 4
   });
 }
 
+/** Encoder architectures, which embed text and cannot chat: bert, nomic-bert, xlm-roberta. */
+const ENCODER_FAMILY = /bert|roberta/i;
+
 /**
  * The installed models, or null when Ollama does not answer in time: a second
  * and a half by default, enough for the fit list, which works without Ollama.
@@ -134,7 +137,7 @@ export function fetchJson(url: string, options: FetchOptions = {}, timeoutMs = 4
 export async function installedOllamaModels(baseUrl: string, timeoutMs = 1500): Promise<InstalledModel[] | null> {
   try {
     const body = await fetchJson(`${baseUrl}/api/tags`, {}, timeoutMs) as {
-      models?: Array<{ name?: string; size?: number; remote_host?: string; details?: { parameter_size?: string; quantization_level?: string } }>;
+      models?: Array<{ name?: string; size?: number; remote_host?: string; details?: { family?: string; families?: string[] | null; parameter_size?: string; quantization_level?: string } }>;
     };
     return (body.models ?? [])
       .filter((model) => typeof model.name === 'string' && model.name)
@@ -144,6 +147,7 @@ export async function installedOllamaModels(baseUrl: string, timeoutMs = 1500): 
         params: model.details?.parameter_size,
         ...(model.details?.quantization_level ? { quantization: model.details.quantization_level } : {}),
         ...(model.remote_host ? { remote: true } : {}),
+        ...([model.details?.family, ...(model.details?.families ?? [])].some((family) => ENCODER_FAMILY.test(family ?? '')) ? { embedding: true } : {}),
       }));
   } catch {
     return null;

@@ -9,7 +9,7 @@
  */
 
 import type { ModelRow, TestedModelScore } from '../types.ts';
-import { getRigPick } from './modelCatalog.ts';
+import { canJoinComparison, getModelScore, getRigPick } from './modelCatalog.ts';
 
 /**
  * Installed models RigMatch can actually delete.
@@ -24,6 +24,24 @@ export function deletableRows(modelRows: ModelRow[]): ModelRow[] {
   return modelRows.filter((row) => row.installed
     && row.localProvider !== 'lm-studio'
     && row.runtime !== 'comfyui');
+}
+
+/**
+ * Deletable models RigMatch could have scored and has not. An embedding model
+ * (another app's search index, say) or a model with no chat format can never
+ * be scored, so "never scored" said nothing about it, and the sweep deleted it.
+ */
+export function neverScoredRows(deletable: ModelRow[], modelScores: Record<string, TestedModelScore>): ModelRow[] {
+  return deletable.filter((row) => canJoinComparison(row) && !getModelScore(row, modelScores));
+}
+
+/** "llama3.2:3b, qwen3:8b and 3 more": what a sweep deletes, by name, before it does. */
+export function sweepNames(rows: ModelRow[], shown = 4): string {
+  const names = rows.map((row) => row.displayName);
+  if (names.length <= shown) {
+    return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  }
+  return `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`;
 }
 
 /**

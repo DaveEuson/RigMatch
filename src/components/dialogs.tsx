@@ -4,6 +4,7 @@ import { AlertTriangle, Check, Code2, Coffee, ExternalLink, Heart, MessageSquare
 import type { ModelRow, NetworkHost, SystemProfile, TestedModelScore } from '../types';
 import { formatGb } from '../lib/format';
 import { sumModelRowGb, getShortModelName } from '../lib/modelCatalog';
+import { sweepNames } from '../lib/modelCleanup';
 import { BUY_ME_A_COFFEE_URL } from '../lib/appConfig';
 import { playJingle } from '../lib/sound';
 import { AvatarBust, MachineAvatar } from './Avatars';
@@ -153,6 +154,7 @@ export function CloseCleanupModal({
               <div>
                 <strong>Models RigMatch never scored</strong>
                 <em>{unscoredRows.length} of {installedRows.length} · frees {formatGb(unscoredGb)}</em>
+                {unscoredRows.length > 0 && <em>{sweepNames(unscoredRows)}</em>}
               </div>
               <button
                 type="button"
@@ -168,6 +170,7 @@ export function CloseCleanupModal({
               <div>
                 <strong>Models that scored 80 or below</strong>
                 <em>{lowScoredRows.length} of {installedRows.length} · frees {formatGb(lowScoredGb)}</em>
+                {lowScoredRows.length > 0 && <em>{sweepNames(lowScoredRows)}</em>}
               </div>
               <button
                 type="button"
