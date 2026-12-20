@@ -50,3 +50,13 @@ test('a filtered model says why, so the reason survives the row', () => {
 test('a compatible model claims no reason it does not have', () => {
   assert.equal(getPlatformFit('gemma4:e2b', 'win32').reason, '');
 });
+
+test('an Intel Mac cannot run an MLX build either', () => {
+  // MLX is Apple Silicon's framework; macOS alone is not enough.
+  const intel = getPlatformFit('gemma4:e2b-mlx', 'darwin', 'x64');
+  assert.equal(intel.compatible, false);
+  assert.match(intel.reason, /Apple Silicon/);
+  assert.match(intel.reason, /Intel/);
+  assert.equal(getPlatformFit('gemma4:e2b-mlx', 'darwin', 'arm64').compatible, true);
+  assert.equal(getPlatformFit('gemma4:e2b', 'darwin', 'x64').compatible, true, 'a plain build runs on an Intel Mac');
+});

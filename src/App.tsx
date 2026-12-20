@@ -282,7 +282,7 @@ import { NON_CHAT_NOTE, nonChatKind } from './lib/modelKind';
 import { modelIdentities, sameModel } from './lib/modelKey.ts';
 import { gpuDriverMessage } from './lib/gpuDriver';
 import { codeJudgeFor, labJudgeFor } from './lib/labJudge.ts';
-import { deletableRows, rowsExceptTopPick, topPickToKeep } from './lib/modelCleanup';
+import { deletableRows, neverScoredRows, rowsExceptTopPick, topPickToKeep } from './lib/modelCleanup';
 import { countModelNews } from './lib/modelNews';
 import { runVideoLineupLive } from './lib/videoGenRunner';
 import {
@@ -1060,7 +1060,7 @@ function App() {
   );
 
   const unscoredRowsForCleanup = useMemo(
-    () => installedRowsForCleanup.filter((row) => !getModelScore(row, modelScores)),
+    () => neverScoredRows(installedRowsForCleanup, modelScores),
     [installedRowsForCleanup, modelScores],
   );
   // The Top Match on screen, when it is on this PC: what "keeping your match" keeps.
@@ -2768,7 +2768,7 @@ function App() {
       return;
     }
 
-    const platformFit = getPlatformFit(row.displayName, system.platform);
+    const platformFit = getPlatformFit(row.displayName, system.platform, system.arch);
     if (!platformFit.compatible) {
       setActivity(`${row.displayName} is macOS-only (MLX format) and cannot be downloaded on ${system.platform === 'win32' ? 'Windows' : 'Linux'}.`);
       return;
@@ -2789,7 +2789,7 @@ function App() {
     // Models screen used to queue straight away, so its downloads were the only
     // ones that never showed the licence.
     requestThirdPartyModelDownloads([row]);
-  }, [modelRows, queuedModelIds, requestThirdPartyModelDownloads, system.gpu.vramGb, system.platform, system.storage.availableGb]);
+  }, [modelRows, queuedModelIds, requestThirdPartyModelDownloads, system.gpu.vramGb, system.platform, system.arch, system.storage.availableGb]);
 
   const cancelDownloadQueue = useCallback(() => {
     if (isPullingModels) {
@@ -3332,7 +3332,7 @@ function App() {
         continue;
       }
 
-      const platformFit = getPlatformFit(row.displayName, system.platform);
+      const platformFit = getPlatformFit(row.displayName, system.platform, system.arch);
       if (!platformFit.compatible) {
         blockedReasons.push(`${row.displayName}: ${platformFit.reason}`);
         continue;
@@ -3372,7 +3372,7 @@ function App() {
 
     const blockedNote = blockedReasons.length > 0 ? ` ${blockedReasons.length} could not be queued.` : '';
     setActivity(`${queuedRowsForDownload.length === 1 ? queuedRowsForDownload[0].displayName : `${queuedRowsForDownload.length} models`} added to the download queue.${blockedNote}`);
-  }, [modelRows, ollama.baseUrl, queuedModelIds, system.gpu.vramGb, system.platform, system.storage.availableGb, tellUser]);
+  }, [modelRows, ollama.baseUrl, queuedModelIds, system.gpu.vramGb, system.platform, system.arch, system.storage.availableGb, tellUser]);
 
   const confirmThirdPartyModelDownloads = useCallback(() => {
     if (!pendingThirdPartyDownloadRows) return;
@@ -3476,7 +3476,7 @@ function App() {
       return;
     }
     const hardwareFit = getHardwareFit(row, system.gpu.vramGb);
-    const platformFit = getPlatformFit(row.displayName, system.platform);
+    const platformFit = getPlatformFit(row.displayName, system.platform, system.arch);
 
     setShortlistIds((current) => {
       const next = new Set(current);
@@ -3505,17 +3505,17 @@ function App() {
       setActivity(`${row.displayName} added to the Speed Dating lineup.`);
       return next;
     });
-  }, [system.gpu.vramGb, system.platform]);
+  }, [system.gpu.vramGb, system.platform, system.arch]);
 
   /**
    * Why the lineup cannot start the show right now, or null when it can. The
    * sheet still opens for "Questions and judge" and shows this on its button.
    */
   const lineupBlocker = useCallback((): string | null => {
-    const incompatibleLineupRows = shortlistedRows.filter((row) => !getPlatformFit(row.displayName, system.platform).compatible);
+    const incompatibleLineupRows = shortlistedRows.filter((row) => !getPlatformFit(row.displayName, system.platform, system.arch).compatible);
     if (incompatibleLineupRows.length > 0) {
       const first = incompatibleLineupRows[0];
-      const reason = getPlatformFit(first.displayName, system.platform).reason;
+      const reason = getPlatformFit(first.displayName, system.platform, system.arch).reason;
       return `${first.displayName} cannot run on this computer: ${reason}. Take it out of the lineup first.`;
     }
     const runnableRows = shortlistedRows.filter((row) => row.installed).slice(0, 5);
@@ -3527,7 +3527,7 @@ function App() {
       return `Pick at least ${MIN_CONTESTANTS} installed models for the show. Five is the sweet spot.`;
     }
     return getLineupBenchmarkBlocker(runnableRows, selectedHost, ollama);
-  }, [ollama, selectedHost, shortlistedRows, system.platform]);
+  }, [ollama, selectedHost, shortlistedRows, system.platform, system.arch]);
 
   const requestListTest = useCallback(() => {
     const blocker = lineupBlocker();
@@ -3588,7 +3588,7 @@ function App() {
     const quick = questionsOverride === QUICK_CHECK_QUESTIONS;
     // Advanced Mode only: Simple Mode has no switch for it (see BlindSwitch).
     const blindShow = blindOn && uiMode === 'advanced';
-    const lineupRows = shortlistedRows.filter((row) => row.installed && getPlatformFit(row.displayName, system.platform).compatible).slice(0, 5);
+    const lineupRows = shortlistedRows.filter((row) => row.installed && getPlatformFit(row.displayName, system.platform, system.arch).compatible).slice(0, 5);
     // A blind show seats the lineup at random, or Contestant 1 is whoever was picked first.
     const runnableRows = blindShow ? shuffleLineup(lineupRows) : lineupRows;
     const hostBlocker = getLineupBenchmarkBlocker(runnableRows, selectedHost, ollama);
@@ -3960,7 +3960,7 @@ function App() {
       activeBenchmarkProgressIdRef.current = null;
       setIsListTesting(false);
     }
-  }, [benchmarkPromptPlan, benchmarkQuestionCount, currentSuiteName, showRunning, loadLogs, ollama, recordRuns, saveTestReport, refreshProviderStatus, selectNav, selectedHost, shortlistedRows, system.hostname, system.platform, uiMode, skillJudgeFor, rigStampForModel, tellUser, autoJudgeModels, judgeEndpoints, blindOn, beginBlindShow, finishBlindShow, endBlindShow, sampling]);
+  }, [benchmarkPromptPlan, benchmarkQuestionCount, currentSuiteName, showRunning, loadLogs, ollama, recordRuns, saveTestReport, refreshProviderStatus, selectNav, selectedHost, shortlistedRows, system.hostname, system.platform, system.arch, uiMode, skillJudgeFor, rigStampForModel, tellUser, autoJudgeModels, judgeEndpoints, blindOn, beginBlindShow, finishBlindShow, endBlindShow, sampling]);
 
   /**
    * A skill run that throws must not leave the mini bar spinning forever.
@@ -5665,6 +5665,7 @@ function App() {
             unifiedMemory={Boolean(system.gpu.isUnifiedMemory)}
             gpuModel={system.gpu.model}
             platform={system.platform}
+            arch={system.arch}
             queuedCount={queuedRows.length}
             isBenchmarking={isBenchmarking || isListTesting}
             isListTesting={isListTesting}

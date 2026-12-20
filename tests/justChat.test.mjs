@@ -62,3 +62,18 @@ test('Setup and Pick carry the door, and the download goes through the same cons
   // Declining or failing must not leave the app waiting to open a chat.
   assert.match(app, /if \(!stillComing\) setJustChatTarget\(null\);/);
 });
+
+test('a code completer or a specialist is not offered as the one to chat with', () => {
+  // Both installed, both bigger than llama3.2:3b, so the largest-first order chose them.
+  const choice = pickJustChatModel([
+    row('starcoder2:7b', 4.0, { installed: true }),
+    row('gpt-oss-safeguard:20b', 9.0, { installed: true }),
+    row('phi4-mini:3.8b', 2.5, { installed: true }),
+  ], 12);
+  assert.equal(choice.model, 'phi4-mini:3.8b', 'none of them is a recommended pick, so size decided');
+  const noFormat = pickJustChatModel([
+    row('qwen2.5-coder:7b', 4.7, { installed: true, installedModel: { name: 'qwen2.5-coder:7b', model: 'qwen2.5-coder:7b', chatFormat: false } }),
+    row('phi4-mini:3.8b', 2.5, { installed: true }),
+  ], 12);
+  assert.equal(noFormat.model, 'phi4-mini:3.8b', 'a model Ollama reports with no chat format');
+});

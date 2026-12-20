@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { deletableRows, rowsExceptTopPick, topPickToKeep } from '../src/lib/modelCleanup.ts';
+import { deletableRows, neverScoredRows, rowsExceptTopPick, sweepNames, topPickToKeep } from '../src/lib/modelCleanup.ts';
 import { CURRENT_SCORE_SCHEMA_VERSION } from '../src/lib/scoring.ts';
 import { getRigPick } from '../src/lib/modelCatalog.ts';
 import { readFileSync } from 'node:fs';
@@ -128,4 +128,19 @@ test('"Everything, including X" is offered only when X is one of the models dele
   assert.ok(app.includes('topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model)'));
   assert.ok(app.includes('getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model)'),
     'the screen and the sweep pick the Top Match the same way');
+});
+
+test('"never scored" leaves out models RigMatch could never score, and names what it deletes', () => {
+  const rows = [
+    row('llama3.2:3b'),
+    // Another app's search index: an embedding model, never scorable here.
+    row('nomic-embed-text:latest'),
+    row('starcoder2:3b', { installedModel: { name: 'starcoder2:3b', model: 'starcoder2:3b', chatFormat: false } }),
+    row('qwen3:8b'),
+  ];
+  const unscored = neverScoredRows(rows, { 'qwen3:8b': score('qwen3:8b', 90) });
+  assert.deepEqual(unscored.map((r) => r.displayName), ['llama3.2:3b']);
+  assert.equal(sweepNames(rows), 'llama3.2:3b, nomic-embed-text:latest, starcoder2:3b and qwen3:8b');
+  assert.equal(sweepNames([...rows, row('a:1b')]), 'llama3.2:3b, nomic-embed-text:latest, starcoder2:3b, qwen3:8b and 1 more');
+  assert.equal(sweepNames(rows.slice(0, 1)), 'llama3.2:3b');
 });

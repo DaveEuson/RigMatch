@@ -100,6 +100,9 @@ test('Get on a model the queue would refuse is disabled and says why', () => {
   // too big, as on a small integrated GPU, rather than "unknown".
   assert.equal(downloadBlockedLabel(getHardwareFit({ params: '7B', sizeGb: 5 }, 0)), 'Too big for this PC');
   assert.equal(downloadBlockedLabel(fits), null);
+  // A Mac's "Barely fits" has a size: it is not "Size unknown".
+  const barely = { tone: 'tight', label: 'Barely fits · 15.0 GB', detail: '', recommend: false };
+  assert.equal(downloadBlockedLabel(barely), 'Barely fits');
   for (const source of [cabinet, sideCard]) assert.doesNotMatch(source, /download anyway/i);
   assert.match(cabinet, /disabled=\{!queued && \(!platformFit\.compatible \|\| Boolean\(blockedLabel\)\)\}/);
   assert.match(sideCard, /disabled=\{Boolean\(blockedLabel\)\}/);

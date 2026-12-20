@@ -45,6 +45,8 @@ export type InstalledModel = {
   quantization?: string;
   /** One of Ollama's cloud models: listed here, but it runs on Ollama's servers, not on this computer. */
   remote?: boolean;
+  /** Built on an encoder (BERT, RoBERTa), so it only embeds text: paraphrase-multilingual says so nowhere in its name. */
+  embedding?: boolean;
 };
 
 /**
@@ -250,7 +252,7 @@ export function rankModels(
   const byName = new Map(local.map((model) => [model.name, model]));
   const known = new Set(catalog.flatMap((row) => [row.name, ...(row.aliases ?? [])]));
   const extra: CatalogRow[] = local
-    .filter((model) => !known.has(model.name))
+    .filter((model) => !known.has(model.name) && !model.embedding)
     .map((model) => ({ name: model.name, displayName: model.name, params: model.params ?? '', sizeGb: model.sizeGb || null, quantization: model.quantization }))
     .filter(isListed);
   return [...catalog, ...extra]
