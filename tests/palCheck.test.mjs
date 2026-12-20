@@ -122,7 +122,7 @@ test('a model that thinks its replies away is said to have hardly said anything,
 test('every way the runner can end reads as a sentence, and the stamp carries the machine', () => {
   const failures = {
     'not-installed': [{ status: 'not-installed' }, `${MODEL} is not installed.`],
-    'too-big': [{ status: 'too-big' }, `Not run: ${MODEL} did not fit in this PC's memory.`],
+    'too-big': [{ status: 'too-big' }, `Not run: ${MODEL} did not fit in this computer's memory.`],
     stopped: [{ status: 'stopped' }, 'Stopped. Nothing was saved for this check.'],
     failed: [{ status: 'failed', error: 'boom' }, 'The check did not finish: boom'],
   };

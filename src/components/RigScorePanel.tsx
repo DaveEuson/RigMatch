@@ -373,7 +373,7 @@ export function RigScorePanel({
       )}
 
       <ContextEndurance models={ollama.models} ready={ollama.ready} busy={busy} sharedMemory={shared} />
-      <PalCheck models={ollama.models} ready={ollama.ready} busy={busy} />
+      <PalCheck models={ollama.models} ready={ollama.ready} busy={busy} sharedMemory={shared} />
 
       <p className="rigscore-footnote">
         1,000 points is the reference PC, an {RIG_REFERENCE_MACHINE}
