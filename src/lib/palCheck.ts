@@ -187,7 +187,7 @@ function failureFor(model: string, reply: Exclude<PalRunReply, { status: 'done' 
     case 'not-installed':
       return { kind: 'not-installed', message: `${model} is not installed.` };
     case 'too-big':
-      return { kind: 'too-big', message: `Not run: ${model} did not fit in this PC's memory.` };
+      return { kind: 'too-big', message: `Not run: ${model} did not fit in this computer's memory.` };
     case 'busy':
       return {
         kind: 'busy',

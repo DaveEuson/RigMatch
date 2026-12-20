@@ -1,6 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useState } from 'react';
 import { formatDateTime, formatGb } from '../lib/format';
+import { gpuWord } from '../lib/machineWords';
 import { isEmbeddingModel } from '../lib/modelCatalog';
 import { PAL_LINES, PAL_TELL_LABELS, replyTime, type PalProgress } from '../lib/palCheck';
 import { rigScoreBusy, rigScoreSession as session, useRigScoreSession } from '../lib/rigScoreLive';
@@ -8,7 +9,7 @@ import type { OllamaModel } from '../types';
 import './ContextEndurance.css';
 import './PalCheck.css';
 
-/** An Ollama cloud model runs on Ollama's servers: not this PC's to check. */
+/** An Ollama cloud model runs on Ollama's servers: not this computer's to check. */
 const CLOUD_TAG = /[:-]cloud$/i;
 
 function progressText(progress: PalProgress | null): string {
@@ -24,13 +25,16 @@ function progressText(progress: PalProgress | null): string {
  * one installed model pass for a person in a chat? The state lives in the
  * app's one session (lib/rigScoreSession.ts), as the context check's does.
  */
-export function PalCheck({ models, ready, busy }: {
+export function PalCheck({ models, ready, busy, sharedMemory = false }: {
   models: OllamaModel[];
   /** Ollama answers. */
   ready: boolean;
-  /** A show or test is running: the graphics card is taken. */
+  /** A show or test is running: the GPU is taken. */
   busy: boolean;
+  /** A Mac or Jetson: one pool of memory, and a GPU rather than a graphics card. */
+  sharedMemory?: boolean;
 }) {
+  const gpu = gpuWord(sharedMemory);
   const state = useRigScoreSession();
   // An embedding model writes no text, so it has nothing to say back.
   const local = models.filter((entry) => entry.provider !== 'lm-studio' && !CLOUD_TAG.test(entry.name) && !isEmbeddingModel(entry.name));
@@ -77,7 +81,7 @@ export function PalCheck({ models, ready, busy }: {
         {running && <p><strong>Chatting with {running.model}.</strong> {progressText(state.palProgress)}</p>}
         {!running && message && <p>{message}</p>}
         {!ready && <p>Ollama is not running, so the check cannot start.</p>}
-        {ready && busy && !running && <p>A test is running. The check waits until it has finished, so the two do not share the graphics card.</p>}
+        {ready && busy && !running && <p>A test is running. The check waits until it has finished, so the two do not share the {gpu}.</p>}
       </div>
 
       {result && (
@@ -111,10 +115,10 @@ export function PalCheck({ models, ready, busy }: {
 
           <p className="rigscore-footnote">
             {[
-              `Chatted ${formatDateTime(result.completedAt)} on ${result.stamp.gpu ?? 'an unread graphics card'}${result.stamp.ollamaVersion ? `, Ollama ${result.stamp.ollamaVersion}` : ''}.`,
+              `Chatted ${formatDateTime(result.completedAt)} on ${result.stamp.gpu ?? `an unread ${gpu}`}${result.stamp.ollamaVersion ? `, Ollama ${result.stamp.ollamaVersion}` : ''}.`,
               'The rules look for a reply that says it is an AI, a list, bold or headings, assistant phrases ("how can I help", "feel free to"),',
               'more than 60 words, nothing at all, and, in the last reply, no sign of the dog. They catch the obvious tells only.',
-              'Not part of the Match Score. The chat stays on this PC.',
+              'Not part of the Match Score. The chat stays on this computer.',
             ].join(' ')}
           </p>
         </>

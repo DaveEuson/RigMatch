@@ -154,7 +154,9 @@ async function main(): Promise<number> {
     driverVersion,
     run,
     fetchJson,
-    installedModels: installedOllamaModels,
+    // --measure and --endurance need Ollama, so they wait longer for it: a busy
+    // Ollama that took two seconds to list its models was told to start.
+    installedModels: (url: string) => installedOllamaModels(url, 15_000),
     interrupt: process,
   };
   const enduring = checkEnduranceArgs(values, positionals);

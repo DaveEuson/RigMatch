@@ -1,5 +1,6 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { RunFailure, RunFailureKind } from '../types';
+import { RUN_ERROR_TEXT } from './format.ts';
 
 /**
  * Why a model's run failed, in words someone can act on.
@@ -49,6 +50,18 @@ export function describeRunFailure(raw: string, provider = 'Ollama'): { kind: Ru
   // same way, and Ollama lists the model again under a code name that runs.
   if (/untrusted mount point/i.test(text)) {
     return { kind: 'other', reason: `Windows is blocking ${provider} from opening this model's files. Ollama 0.40 saved them behind a link Windows won't follow, so every app fails on this model the same way. A working copy may be in your list under a shorter name made of its family and size. Ollama 0.35.1 opens the model normally.` };
+  }
+  // describeRunError's advice, which the show hands on (getErrorMessage runs
+  // first). Said as it is, not as "Ollama reported: That model name was not
+  // found in the library", and in this provider's name where it names one.
+  if (text === RUN_ERROR_TEXT.unreachable) {
+    return { kind: 'unreachable', reason: `The connection to ${provider} was lost.` };
+  }
+  if (text === RUN_ERROR_TEXT.unreadable) {
+    return { kind: 'other', reason: `${provider} sent an answer RigMatch could not read. Run it again, and if it keeps happening, restart ${provider}.` };
+  }
+  if ((Object.values(RUN_ERROR_TEXT) as string[]).includes(text)) {
+    return { kind: 'other', reason: text };
   }
   // Anything else: the provider's own message, without the plumbing around it.
   const detail = text

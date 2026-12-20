@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { describeRunError, getErrorMessage } from '../src/lib/format.ts';
+import { describeRunError, getErrorMessage, RUN_ERROR_TEXT } from '../src/lib/format.ts';
+import { describeRunFailure } from '../src/lib/runFailure.ts';
 
 /**
  * Every rule here exists because a user saw the raw version: a disk-full pull
@@ -65,4 +66,40 @@ test('the macOS/MLX rule still fires', () => {
 
 test('an unrecognized error is passed through rather than mangled', () => {
   assert.equal(describeRunError('Something specific and unusual happened'), 'Something specific and unusual happened');
+});
+
+test('a model removed outside RigMatch is not told to check its spelling', () => {
+  // Ollama 0.35 and later Ollamas word it differently; both mean "not installed".
+  for (const raw of ["model 'llama3.2:3b' not found", 'model "llama3.2:3b" not found, try pulling it first']) {
+    const out = describeRunError(raw);
+    assert.match(out, /does not have that model installed/i, raw);
+    assert.doesNotMatch(out, /spelling/i, raw);
+  }
+});
+
+test('a pull whose connection dropped says so in words', () => {
+  // Ollama's own text when a download lost its connection at 40% on Windows.
+  const raw = 'max retries exceeded: read tcp 192.168.1.20:51234->104.21.75.227:443: wsarecv: An existing connection was forcibly closed by the remote host.';
+  const out = describeRunError(raw);
+  assert.equal(out, 'The download lost its connection. Start it again to pick up where it left off.');
+});
+
+test('a reply that is not JSON is not shown as parser text', () => {
+  const out = describeRunError('SyntaxError: Unterminated string in JSON at position 55');
+  assert.doesNotMatch(out, /SyntaxError|position 55/);
+  assert.match(out, /could not be read/i);
+});
+
+test('the show says describeRunError advice as it is, not as the provider\'s words', () => {
+  // The show runs getErrorMessage, then describeRunFailure.
+  const through = (raw) => describeRunFailure(getErrorMessage(new Error(`Error invoking remote method 'benchmark:run': Error: ${raw}`)));
+  const gone = through("model 'llama3.2:3b' not found");
+  assert.equal(gone.reason, RUN_ERROR_TEXT.modelGone);
+  const garbled = through('SyntaxError: Unterminated string in JSON at position 55');
+  assert.equal(garbled.reason, 'Ollama sent an answer RigMatch could not read. Run it again, and if it keeps happening, restart Ollama.');
+  const lost = through('fetch failed');
+  assert.deepEqual(lost, { kind: 'unreachable', reason: 'The connection to Ollama was lost.' });
+  for (const raw of ["model 'x' not found", 'fetch failed', 'no space left on device']) {
+    assert.doesNotMatch(through(raw).reason, /reported:/, raw);
+  }
 });

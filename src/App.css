@@ -3117,6 +3117,11 @@ tbody tr.computer-row.selected {
   color: var(--gold) !important;
 }
 
+/* Ollama is not answering: not green. */
+.status-bad {
+  color: var(--red) !important;
+}
+
 .model-name-button,
 .mini-button,
 .primary-button,
