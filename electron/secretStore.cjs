@@ -18,7 +18,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const SECRET_NAMES = new Set(['openrouter-key']);
+// The Hugging Face token joined it: it too sat in local storage as plain text.
+const SECRET_NAMES = new Set(['openrouter-key', 'hf-token']);
 const MAX_SECRET_LENGTH = 4096;
 
 /**

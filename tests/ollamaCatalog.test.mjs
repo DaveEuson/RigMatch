@@ -207,3 +207,12 @@ test('catalogSizesInGiB: an Apple chip is given the size of its own build, and n
   assert.deepEqual(catalogSizesInGiB(rows), [{ id: 'gemma4:e4b', sizeGb: 6.1 }, { id: 'qwen3:8b', sizeGb: 4.8 }, { id: 'x:cloud', sizeGb: null }]);
   assert.deepEqual(catalogSizesInGiB(rows, { apple: true }), [{ id: 'gemma4:e4b', sizeGb: 8.8 }, { id: 'qwen3:8b', sizeGb: 4.8 }, { id: 'x:cloud', sizeGb: null }]);
 });
+
+test('a library page with no models is a failed scan, not a live one', async () => {
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf-8').replace(/\r\n/g, '\n');
+  // Thrown before the result is built, so the catch keeps the last good cache or says "Bundled catalog".
+  const at = main.indexOf("if (libraryModels.length === 0) throw new Error('ollama.com sent a page with no models on it');");
+  assert.ok(at > 0, 'the empty-page check is in the scan');
+  assert.ok(at < main.indexOf("source: 'Ollama library live scan',"), 'it runs before the scan is cached');
+});

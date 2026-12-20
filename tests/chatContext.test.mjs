@@ -209,3 +209,12 @@ test('the offered steps are ordered and reach the largest common context', () =>
   assert.equal(CONTEXT_STEPS[0], OLLAMA_DEFAULT_CONTEXT);
   assert.ok(CONTEXT_STEPS.includes(131072));
 });
+
+test('a dock reply still streaming is not cut off by a clock on the whole reply', async () => {
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf-8').replace(/\r\n/g, '\n');
+  // The chat passes idleTimeout, and every chunk restarts the clock; lab tests keep their limit.
+  assert.match(main, /streamAdvancedGenerate\(`\$\{baseUrl\}\/api\/chat`, payload, CHAT_TIMEOUT_MS, sender, request\.streamId, model, \{ idleTimeout: true \}\)/);
+  assert.match(main, /if \(done\) break;\n\s+stillTalking\(\);/);
+  assert.match(main, /const stillTalking = \(\) => \{\n\s+if \(!idleTimeout\) return;/);
+});

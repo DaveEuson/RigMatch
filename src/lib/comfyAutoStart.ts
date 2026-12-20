@@ -141,7 +141,7 @@ export function createComfyStarter(
     }
     return fail(
       `ComfyUI was started with ${launcher.file} but did not answer at ${deps.address()} within `
-      + `${Math.round(timeoutMs / 60_000)} minutes. Its own window says why. If it runs on another port, `
+      + `${Math.round(timeoutMs / 60_000)} minutes. RigMatch starts it without a window, so run ${launcher.file} yourself to see why. If it runs on another port, `
       + 'set the address in Settings.',
     );
   }

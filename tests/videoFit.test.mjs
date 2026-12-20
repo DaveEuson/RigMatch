@@ -148,3 +148,14 @@ test('times read in the unit a person plans around', () => {
   assert.equal(formatVideoEstimate(estimateVideoSeconds(spec('ltxv-2b'), RTX_4070, { calibration })), 'About 10–27 s');
   assert.equal(formatVideoEstimate(estimateVideoSeconds(spec('kandinsky-5-pro'), RTX_4070, { calibration })), 'About 1.8–4.8 h');
 });
+
+test('a DGX Spark or Grace machine is sized by its shared memory, not told it is a Jetson', () => {
+  const spark = { vramGb: 119.7, ramGb: 119.7, unifiedMemory: true, platform: 'linux', gpuName: 'NVIDIA GB10' };
+  const fit = videoFit(spec('ltxv-2b'), spark);
+  assert.equal(fit.status, 'fits');
+  assert.doesNotMatch(fit.detail, /Jetson|GGUF|Mac/);
+  assert.match(fit.detail, /this computer’s/);
+  assert.equal(videoFit(spec('ltxv-2b'), { ...spark, gpuName: 'NVIDIA GH200 480GB' }).status, 'fits');
+  // A Jetson, named or not, keeps its own answer.
+  assert.match(videoFit(spec('ltxv-2b'), { ...spark, vramGb: 61, ramGb: 61, gpuName: 'Orin (nvgpu)' }).detail, /GGUF/);
+});

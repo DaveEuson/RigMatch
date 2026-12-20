@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { findComfyLaunchers, launcherDirsFrom } = require('../electron/comfyLaunch.cjs');
+const { findComfyLaunchers, launcherDirsFrom, windowsLaunchArgs } = require('../electron/comfyLaunch.cjs');
 
 // ComfyUI is a separate program the user starts themselves, which until now
 // meant leaving RigMatch to go and find a .bat file — even though RigMatch
@@ -84,6 +84,23 @@ test('the search looks beside the folder and in it, and nowhere else', () => {
   const { root, models } = portableInstall([]);
   try {
     assert.deepEqual(launcherDirsFrom(models), [root, models]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a launcher in a folder with & or ^ in its name still runs', { skip: process.platform !== 'win32' }, async () => {
+  // cmd split a bare path at the "&", and Start ComfyUI did nothing.
+  const { spawnSync } = await import('node:child_process');
+  const root = mkdtempSync(join(tmpdir(), 'rm-comfy-'));
+  try {
+    const dir = join(root, 'AI & Art ^ x');
+    mkdirSync(dir);
+    const bat = join(dir, 'run_nvidia_gpu.bat');
+    writeFileSync(bat, '@echo off\r\necho launched\r\n');
+    const result = spawnSync('cmd.exe', windowsLaunchArgs(bat), { cwd: dir, windowsVerbatimArguments: true, windowsHide: true, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /launched/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

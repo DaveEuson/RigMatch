@@ -137,7 +137,7 @@ test('the OpenRouter key is kept encrypted, and only under its own name', () => 
     if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600);
     store.write('openrouter-key', '');
     assert.deepEqual(store.read('openrouter-key'), { available: true, value: '' }, 'an empty key removes it');
-    assert.throws(() => store.read('hf-token'), /No secret is kept under "hf-token"/);
+    assert.throws(() => store.read('github-token'), /No secret is kept under "github-token"/);
     assert.throws(() => store.write('../../etc', 'x'), /No secret is kept/);
 
     const none = createSecretStore({ file, safeStorage: fakeSafeStorage(false) });

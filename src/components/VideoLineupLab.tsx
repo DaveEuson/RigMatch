@@ -4,7 +4,7 @@ import { AlertTriangle, Check, Download, Film, Play, RefreshCw, Sparkles } from 
 import type { PullProgressUpdate, SystemProfile } from '../types';
 import { readComfySettings } from '../lib/comfySettings';
 import { formatBytesGb, generationModelById, type ComfyFolderListing } from '../lib/generationCatalog';
-import { readHuggingFaceToken } from '../lib/huggingFaceToken';
+import { useHuggingFaceToken } from '../hooks/useHuggingFaceToken';
 import { CUSTOM_IMAGE_PROMPT_ID } from '../lib/imageGenScoring';
 import { workbenchById } from '../lib/workbench';
 import { useLabResults } from '../hooks/useLabResults';
@@ -144,7 +144,7 @@ export function VideoLineupLab({
   useEffect(() => {
     if (simple && !reachable) void ensureComfyRunning('auto');
   }, [simple, reachable]);
-  const hasToken = Boolean(readHuggingFaceToken());
+  const hasToken = Boolean(useHuggingFaceToken());
 
   const cards = useMemo<Card[]>(() => allLineupEntries(installed)
     .map((entry) => ({

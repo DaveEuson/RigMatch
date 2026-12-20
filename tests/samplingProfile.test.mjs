@@ -50,3 +50,9 @@ test('every extension a checkpoint arrives with is stripped', () => {
     assert.equal(samplingProfileFor(`sdxl-turbo.${ext}`).steps, 4, ext);
   }
 });
+
+test('a checkpoint named for hyperrealism is not run as Hyper-SD', () => {
+  assert.deepEqual(samplingProfileFor('hyperRealism_v30.safetensors'), STANDARD_PROFILE);
+  assert.deepEqual(samplingProfileFor('sdxl/HyperDetailXL.safetensors'), STANDARD_PROFILE);
+  assert.equal(samplingProfileFor('Hyper-SDXL-8steps.safetensors').cfg, 1, 'the real Hyper-SD still is');
+});

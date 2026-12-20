@@ -71,7 +71,13 @@ export function videoFit(
   }
 
   const apple = machine.platform === 'darwin';
-  if (machine.unifiedMemory && !apple) {
+  // Every shared-memory machine that is not a Mac was taken for a Jetson, so a
+  // DGX Spark (GB10) or a Grace machine (GH200, GB200) with 128 GB or more had
+  // every video model "Too big", in words about a Jetson. Those run ComfyUI
+  // on CUDA with the full builds, sized against the shared memory below.
+  const grace = /\bG[BH]\d{2,3}\b|grace|dgx/i.test(machine.gpuName ?? '');
+  const jetson = machine.unifiedMemory && !apple && !grace;
+  if (jetson) {
     // videobench runs video on a Jetson only from GGUF builds split into
     // encode, sample and decode. Those need a custom node, and RigMatch adds
     // nothing to the user's ComfyUI, so none of the lineup fits here.
@@ -83,12 +89,14 @@ export function videoFit(
     };
   }
 
-  if (apple) {
+  // One pool of memory: sized against it, leaving the system its share.
+  if (apple || machine.unifiedMemory) {
     const needed = spec.ditGb + spec.teGb;
     const usable = machine.ramGb * 0.7;
+    const owner = apple ? 'this Mac’s' : 'this computer’s';
     return needed <= usable
-      ? { status: 'fits', label: 'Fits', detail: `Needs about ${gb(needed)} GB of this Mac’s ${gb(machine.ramGb)} GB.` }
-      : { status: 'too-big', label: 'Too big', detail: `Needs about ${gb(needed)} GB, and about ${gb(usable)} GB of this Mac’s memory is usable for it.` };
+      ? { status: 'fits', label: 'Fits', detail: `Needs about ${gb(needed)} GB of ${owner} ${gb(machine.ramGb)} GB.` }
+      : { status: 'too-big', label: 'Too big', detail: `Needs about ${gb(needed)} GB, and about ${gb(usable)} GB of ${owner} memory is usable for it.` };
   }
 
   if (machine.vramGb < MIN_VRAM_GB) {
