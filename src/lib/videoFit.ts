@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Whether a video model can run on this machine, and how long one clip will
  * take — said on its card before anything is downloaded.

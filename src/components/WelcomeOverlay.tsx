@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useId, useState } from 'react';
 import type { GoalId } from '../lib/goals';
 import { goalHardwareExpectation, goalsByCategory, leagueLabel } from '../lib/goals';

@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 //
 // The drawing round: every contestant is asked for the same picture as one SVG,
 // the idea behind Simon Willison's "pelican riding a bicycle" benchmark

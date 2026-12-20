@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { NavId } from '../types';
 import type { UiIconName } from '../components/icons/uiIconArt';
 import { isComparedChannel, type WorkbenchId } from './workbench.ts';

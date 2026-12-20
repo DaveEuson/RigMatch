@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 // Bug scan 2026-12-15, findings 26 and 27.
 //
 // 26: with storage nearly full, the test timeline was cut to its newest 50

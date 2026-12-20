@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Mic, RefreshCw, Square, Upload } from "lucide-react";
 import { getScoreTone } from "../lib/format";

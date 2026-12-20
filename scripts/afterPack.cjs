@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 // Runs after electron-builder packs the main app, before creating the DMG.
 // On Mac: ad-hoc signs RigMatch Chat.app where Tauri built it, which is where
 // the DMG takes it from, nests a copy inside the main app for the Chat button,

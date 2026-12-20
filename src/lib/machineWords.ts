@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Words that change with the kind of computer. A PC has a graphics card with its
  * own memory and system memory beside it; a Mac (Apple Silicon) or a Jetson has

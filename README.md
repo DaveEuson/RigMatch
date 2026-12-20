@@ -28,7 +28,7 @@ Everything runs on your machine. No account, no telemetry, and no cloud unless y
 
 **RigMatch is donationware.** Every feature is free, and nothing is locked if you don't donate. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/daveeuson).
 
-**RigMatch is source-available, not open source.** The code is public so you can check what the app does, but the license doesn't let you copy or redistribute it (see [License](#license)).
+**RigMatch is open source**, under the [MIT License](#license). Read the code to check what the app does, change it, and build on it.
 
 - 🖥️ **Reads your real rig**. GPU, VRAM, RAM and disk decide which contestants even qualify, and the Models list in Advanced Mode gives each model an estimated Fit grade from A to F before you download it
 - 💛 **Speed Dating benchmarks**. Every model answers the same questions, live on stage
@@ -281,11 +281,11 @@ The sheet before every test says what leaves your computer, if anything.
 
 ## License
 
-Source-available, not open source — see [LICENSE](LICENSE).
+[MIT](LICENSE). You can use, copy, change and share the code, commercially
+too, as long as the copyright and license notice stay with it.
 
-The code is published so you can read it and check what the app does, which is
-the point of a privacy claim you can't otherwise verify. It does not grant
-rights to copy, modify, or redistribute it. Using the released app is fine.
+The license covers the code, not the RigMatch name or icon. If you release your
+own version, please give it a name and icon of its own.
 
 ---
 

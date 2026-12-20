@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * The audio test's decisions: which model may listen, and what a clip's result
  * is saved as. Free of the bridge, so both are tested directly.

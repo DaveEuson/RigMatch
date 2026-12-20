@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { ModelRow } from '../types';
 import { getFirstModelPicks } from './firstModel.ts';
 import { USABLE_VRAM_MIN_GB, getFriendlyModelName, getHardwareFit, getModelCapabilities, isImageGenerationModel } from './modelCatalog.ts';

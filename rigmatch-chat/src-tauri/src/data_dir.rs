@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 //! Where RigMatch Chat keeps what it saves.
 //!
 //! `RIGMATCH_CHAT_DATA_DIR` lets a test or a sweep run Chat against a throwaway

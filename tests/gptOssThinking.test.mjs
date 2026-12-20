@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 // gpt-oss ignores think:false. In a show it spent the 300-token allowance
 // thinking, so every answer came back empty, scored 0, and was noted as "with
 // thinking disabled"; as the automatic judge it never gave a mark and reloaded

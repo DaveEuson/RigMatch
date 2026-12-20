@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * What every timed request to Ollama shares: the body the benchmark sends, the
  * check for an Ollama too old for it, and the number reader. Kept apart from

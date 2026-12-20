@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useCallback, useState } from "react";
 import { AlertTriangle, Check, FolderOpen, RefreshCw, Search, X } from "lucide-react";
 import { readHuggingFaceToken, writeHuggingFaceToken } from "../lib/huggingFaceToken";

@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Code2, Coffee, ExternalLink, Heart, MessageSquare, Share2, Terminal, Trash2, X } from 'lucide-react';
 import type { ModelRow, NetworkHost, SystemProfile, TestedModelScore } from '../types';

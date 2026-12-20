@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { ReactNode } from 'react';
 import type { SystemProfile } from '../types';
 import { LOW_DISK_GB, loadLevel } from '../lib/loadLevel';

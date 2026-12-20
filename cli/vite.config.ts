@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { defineConfig } from 'vite';
 
 /**
@@ -20,7 +20,7 @@ export default defineConfig({
         entryFileNames: 'rigmatch-fit.mjs',
         // The shebang first, so the file runs as a bin; the notice second, so
         // the published file says whose it is like every source file does.
-        banner: '#!/usr/bin/env node\n// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.',
+        banner: '#!/usr/bin/env node\n// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.',
       },
       // No module here runs for its side effects, so whatever the CLI does not
       // call is dropped. Without this, modelCatalog.ts's import of appConfig.ts

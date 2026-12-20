@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -19,7 +19,7 @@ test('the metainfo describes this app', () => {
   assert.match(metainfo, new RegExp(`<id>${pkg.build.appId.replace(/\./g, '\\.')}</id>`), 'the AppStream id is not the app id');
   // The .deb and the AppImage install rigmatch-ai.desktop.
   assert.match(metainfo, /<launchable type="desktop-id">rigmatch-ai\.desktop<\/launchable>/);
-  assert.match(metainfo, /<project_license>LicenseRef-proprietary<\/project_license>/, 'RigMatch is not open source; the metadata must not say otherwise');
+  assert.match(metainfo, /<project_license>MIT<\/project_license>/, 'RigMatch is MIT-licensed; the listing must say the same as LICENSE');
 });
 
 test('the Linux packages carry it where AppStream looks', () => {

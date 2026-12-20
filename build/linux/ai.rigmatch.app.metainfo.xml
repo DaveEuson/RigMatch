@@ -9,7 +9,7 @@
 <component type="desktop-application">
   <id>ai.rigmatch.app</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>LicenseRef-proprietary</project_license>
+  <project_license>MIT</project_license>
   <name>RigMatch</name>
   <summary>Find the best local AI model your computer can run</summary>
   <developer id="io.github.daveeuson">

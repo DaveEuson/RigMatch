@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -403,7 +403,7 @@ test('the built command is plain JS that needs only Node and systeminformation',
     });
     const built = join(out, 'rigmatch-fit.mjs');
     const source = readFileSync(built, 'utf8');
-    assert.ok(source.startsWith('#!/usr/bin/env node\n// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.\n'),
+    assert.ok(source.startsWith('#!/usr/bin/env node\n// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.\n'),
       'runs as a bin on macOS and Linux, and says whose it is');
     const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
     assert.ok(imports.length > 0);
