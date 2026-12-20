@@ -9967,6 +9967,13 @@ td {
    so every engaged answer scores the same 72 — including one that describes an
    event accurately and omits its central fact. Without this the number read as
    a verdict. */
+/* A run whose judges could not mark some answers (judgeFallback.ts). */
+.speed-date-judge-note {
+  margin: 0 0 10px;
+  color: var(--gold);
+  font-size: var(--fs-ui);
+}
+
 .prompt-unjudged {
   margin-left: 6px;
   padding: 1px 6px;

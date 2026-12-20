@@ -276,3 +276,13 @@ test('with no tests the Results screen says so instead of crowning an untested p
   assert.equal((empty.match(/btn-gold/g) ?? []).length, 2);
   assert.match(empty, /\{installed \? \(/);
 });
+
+test('a show only one contestant finished is listed as a show', () => {
+  const result = { model: 'granite4:3b', total: 74.9, grade: 'B', suiteName: undefined };
+  const base = { completedAt: '2026-12-20T10:00:00.000Z', winner: 'granite4:3b', results: [result], questionCount: 10 };
+  const [show] = buildTestList({ reports: [{ ...base, id: 'a', fromShow: true }], });
+  const [single] = buildTestList({ reports: [{ ...base, id: 'b' }] });
+  assert.equal(show.kind, 'show');
+  assert.equal(show.what, 'Show · 1 model finished');
+  assert.equal(single.what, 'Single test');
+});

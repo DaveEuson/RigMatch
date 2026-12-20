@@ -1563,7 +1563,12 @@ export function CompareScreen({ shortlistedRows, runProgress, round: showRound, 
   const modelCount = contestants.length;
   const modelNumber = Math.min(completed + 1, Math.max(1, modelCount));
   const totalQuestions = modelCount * totalRounds;
-  const questionsDone = completed * totalRounds + (round - 1);
+  // Questions finished, not the one being asked: "9 of 20" sat beside "10
+  // scored" once the tenth answer was marked.
+  const questionsDone = Math.min(
+    totalQuestions,
+    completed * totalRounds + Math.min(totalRounds, runProgress?.completedQuestions ?? round - 1),
+  );
   const overallPercent = totalQuestions > 0
     ? Math.round((questionsDone / totalQuestions) * 100)
     // No question counts yet (the run has not reported one): fall back to the

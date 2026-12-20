@@ -47,6 +47,12 @@ export type StoredRunReport = {
   questionCount: number;
   suiteName?: string;
   /**
+   * Saved by a show. One that only one contestant finished has one result,
+   * like a single test, and was listed as "Single test". Absent on reports
+   * saved before this was kept, and on single tests.
+   */
+  fromShow?: boolean;
+  /**
    * Per-model answers. Absent when the transcript was dropped to fit the
    * browser's storage budget — the report is still worth keeping without it,
    * and saying "the answers were not kept" is better than an empty panel.
