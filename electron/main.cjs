@@ -1125,7 +1125,7 @@ function registerHandlers() {
    * same standard as a hand-picked one — the whole point of that check is that
    * two ComfyUI installs on one machine is normal.
    */
-  handleLogged('comfy:locateFolder', 'comfy', async (_event, baseUrl, serverCheckpoints = []) => {
+  handleLogged('comfy:locateFolder', 'comfy', async (_event, baseUrl, serverCheckpoints = null) => {
     const located = await locateComfyRoots(baseUrl ?? COMFY_LOCAL_URL);
     for (const folder of located.roots) {
       const verdict = await verifyComfyFolder(folder, serverCheckpoints);
