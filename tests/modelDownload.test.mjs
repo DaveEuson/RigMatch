@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -305,4 +306,87 @@ test('Stop cuts short the wait before an automatic resume', async () => {
   assert.ok(Date.now() - startedAt < 5_000, 'did not wait out the minute');
   assert.equal(hub.cdnCalls().length, 1, 'no resume after Stop');
   assert.equal(await exists(`${target(root)}.part`), false);
+});
+
+// Bug scan 2026-12-15, finding 14: nothing checked free space before a 10 to
+// 56 GB download, so the drive (often C:) filled to zero, the error read
+// "ENOSPC: no space left on device, write", and the multi-gigabyte .part
+// stayed hidden in the models folder.
+const GiB = 2 ** 30;
+
+test('a download that cannot fit is refused before a byte is fetched', async () => {
+  const root = await comfyRoot();
+  const hub = fakeHub();
+  await assert.rejects(
+    downloadModel(request(root), () => {}, undefined, { ...INSTANT, fetchImpl: hub.fetchImpl, freeBytes: async () => GiB }),
+    /^Error: There is not enough free space on .+: this download needs 0\.0 GB more and the drive has 1\.0 GB free\. RigMatch also leaves 1 GB free/,
+  );
+  assert.equal(hub.calls.length, 0);
+  assert.equal(await exists(`${target(root)}.part`), false);
+});
+
+test("the model's later files count toward the space its first one needs", async () => {
+  const free = async () => 3 * GiB;
+  const tooBig = await comfyRoot();
+  await assert.rejects(
+    downloadModel(request(tooBig, { laterBytes: 2 * GiB }), () => {}, undefined, { ...INSTANT, fetchImpl: fakeHub().fetchImpl, freeBytes: free }),
+    /this download needs 2\.0 GB more and the drive has 3\.0 GB free/,
+  );
+  const fits = await comfyRoot();
+  const result = await downloadModel(request(fits, { laterBytes: GiB }), () => {}, undefined, { ...INSTANT, fetchImpl: fakeHub().fetchImpl, freeBytes: free });
+  assert.equal(result.bytes, PAYLOAD.length);
+});
+
+test('a part already on disk counts as space already taken', async () => {
+  const root = await comfyRoot();
+  await fs.mkdir(path.dirname(target(root)), { recursive: true });
+  await fs.writeFile(`${target(root)}.part`, PAYLOAD.subarray(0, PAYLOAD.length - 100));
+  // Room for the last 100 bytes and the 1 GB left free, not for the whole file.
+  const result = await downloadModel(request(root), () => {}, undefined, {
+    ...INSTANT, fetchImpl: fakeHub().fetchImpl, freeBytes: async () => GiB + 200,
+  });
+  assert.equal(result.bytes, PAYLOAD.length);
+});
+
+test('a drive whose free space cannot be read does not stop the download', async () => {
+  const root = await comfyRoot();
+  const result = await downloadModel(request(root), () => {}, undefined, {
+    ...INSTANT, fetchImpl: fakeHub().fetchImpl, freeBytes: async () => { throw new Error('ENOSYS'); },
+  });
+  assert.equal(result.bytes, PAYLOAD.length);
+});
+
+test('a drive that fills partway says so and gives the space back', async () => {
+  const root = await comfyRoot();
+  const hub = fakeHub();
+  const { createWriteStream } = await import('node:fs');
+  const { Writable } = await import('node:stream');
+  // The disk takes 256 KB, then refuses the way a full drive does.
+  const openPart = (file, opts) => {
+    const real = createWriteStream(file, opts);
+    let written = 0;
+    return new Writable({
+      write(chunk, _encoding, done) {
+        if (written + chunk.length > 256 * 1024) {
+          done(Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }));
+          return;
+        }
+        written += chunk.length;
+        real.write(chunk, done);
+      },
+      final(done) { real.end(done); },
+    });
+  };
+  await assert.rejects(
+    downloadModel(request(root), () => {}, undefined, { ...INSTANT, fetchImpl: hub.fetchImpl, openPart }),
+    /^Error: The drive .+ is full: it ran out of space after 0\.0 GB of 0\.0 GB\. The part already downloaded was deleted/,
+  );
+  assert.equal(await exists(`${target(root)}.part`), false, 'the .part is gone');
+  assert.equal(hub.cdnCalls().length, 1, 'a full drive is not retried');
+});
+
+test('the screen sends the bytes of the files after this one', () => {
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /for \(const \[index, item\] of needed\.entries\(\)\) \{/);
+  assert.match(app, /laterBytes: needed\.slice\(index \+ 1\)\.reduce\(\(sum, later\) => sum \+ later\.bytes, 0\),/);
 });

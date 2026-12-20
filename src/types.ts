@@ -709,6 +709,8 @@ export type AgentArcadeApi = {
     sha256?: string;
     /** Sent only to huggingface.co, and only for a gated repository. */
     token?: string;
+    /** The bytes of the model's files after this one, checked for space with it. */
+    laterBytes?: number;
   }) => Promise<{ path: string; alreadyPresent: boolean; bytes: number }>;
   comfyAbortDownload?: (progressId: string) => Promise<boolean>;
   onComfyDownloadProgress?: (
