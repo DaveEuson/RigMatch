@@ -14,6 +14,13 @@ test('a pick with no download behind it is not waiting in line', () => {
   assert.match(summary.blockedReason, /Nothing is downloading yet\. Press Start the downloads\./);
 });
 
+test('two installed and a third never queued is enough to go on', () => {
+  const summary = summarizeDownloadStep(['done', 'done', 'notStarted']);
+  assert.equal(summary.canContinue, true);
+  assert.equal(summary.blockedReason, undefined);
+  assert.equal(summarizeDownloadStep(['done', 'done', 'notStarted', 'downloading']).canContinue, false, 'not while one is still coming');
+});
+
 test('a queued or running download is still moving, and a failure keeps its own message', () => {
   assert.equal(summarizeDownloadStep(['done', 'queued']).stillMoving, true);
   assert.equal(summarizeDownloadStep(['done', 'notStarted', 'downloading']).blockedReason, undefined);

@@ -82,3 +82,11 @@ test('the Trojan stage re-dresses the show inside the wizard and leaves gold alo
   assert.match(wizard, /stage === 'trojan' \? 'sw-shell stage-trojan' : 'sw-shell'/);
   assert.match(wizard, /import '\.\/TrojanStage\.css';/);
 });
+
+test('the host does not crown a champion, or carry on, when the screen says otherwise', () => {
+  const wizard = readFileSync(new URL('../src/components/SimpleWizard.tsx', import.meta.url), 'utf-8').replace(/\r\n/g, '\n');
+  // No winner on the Trojan stage: the script's own line, not "We have a champion".
+  assert.match(wizard, /stage === 'trojan' && \(step !== 'winner' \|\| winner\) \? TROJAN_HOST_COPY\[step\] : scriptLine/);
+  // "We'll carry on with the others" only when enough can still arrive.
+  assert.match(wizard, /downloadBlockedReason \|\| notFailedCount < minPicks \? 1 : 0/);
+});

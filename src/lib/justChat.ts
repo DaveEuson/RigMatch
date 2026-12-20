@@ -38,7 +38,12 @@ function canChat(row: ModelRow): boolean {
   return canJoinComparison(row) && !isCompletionOnly(row) && !isSpecialistModel(row.displayName);
 }
 
-export function pickJustChatModel(rows: ModelRow[], vramGb: number): JustChatChoice | null {
+export function pickJustChatModel(
+  rows: ModelRow[],
+  vramGb: number,
+  /** Ollama answers, so a download can start. With only LM Studio running, the offer sat at "Getting X ready… 2%". */
+  { canDownload = true }: { canDownload?: boolean } = {},
+): JustChatChoice | null {
   const choice = (row: ModelRow): JustChatChoice => ({
     model: row.displayName,
     name: getFriendlyModelName(row.displayName),
@@ -72,6 +77,7 @@ export function pickJustChatModel(rows: ModelRow[], vramGb: number): JustChatCho
   if (present.length > 0) return choice(present[0]);
 
   // 3. A recommended one to download: it has to be fetchable and known in size.
+  if (!canDownload) return null;
   for (const id of picks) {
     const row = byName.get(id);
     if (row && !row.installed && canChat(row) && row.canDownload !== false && !row.cloudOnly

@@ -152,12 +152,20 @@ const HEAVY_VRAM_SHARE = 0.55;
  *   "2521 MiB, 12282 MiB, 31 %"
  */
 function parseNvidiaGpuQuery(output) {
-  const line = String(output ?? '')
+  // One line per card. The first is GPU 0, but RigMatch sizes models for the
+  // biggest card, so with two cards the load check and the speed test's watch
+  // read one card while the models were sized for the other. Read every line
+  // and keep the biggest card, as the AMD reader does.
+  const readings = String(output ?? '')
     .split('\n')
     .map((l) => l.trim())
-    .find((l) => l && !l.startsWith('#'));
-  if (!line) return null;
+    .filter((l) => l && !l.startsWith('#'))
+    .map(parseNvidiaLine)
+    .filter(Boolean);
+  return readings.reduce((best, reading) => (!best || reading.vramTotalMb > best.vramTotalMb ? reading : best), null);
+}
 
+function parseNvidiaLine(line) {
   const cells = line.split(',').map((c) => c.trim());
   // Each cell becomes a number or null, keeping its POSITION. Filtering the bad
   // ones out instead would let a malformed value shift the columns — "-5" for
