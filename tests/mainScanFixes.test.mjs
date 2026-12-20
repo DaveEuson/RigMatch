@@ -52,12 +52,30 @@ test('the chat dock sends the conversation, newest turns first to stay', async (
   assert.equal(kept.at(-1).content, `turn ${CHAT_HISTORY_TURNS + 3}`, 'the newest turn stays');
 
   const big = 'x'.repeat(Math.ceil(CHAT_HISTORY_MAX_CHARS * 0.6));
-  assert.deepEqual(chatHistory([
+  const kept2 = chatHistory([
+    { role: 'user', content: 'first' },
     { role: 'user', content: big },
     { role: 'assistant', content: big },
     { role: 'user', content: 'and then?' },
-  ]).map((turn) => turn.content), [big, 'and then?'], 'over the budget, the oldest goes first');
+  ]);
+  assert.deepEqual(kept2.slice(1).map((turn) => turn.content), [big, 'and then?'], 'the newest turns stay whole');
+  assert.match(kept2[0].content, /^x+\n\[The rest of this message was cut to fit\.\]$/, 'the turn crossing the line is cut, and older ones go');
+  assert.ok(kept2.reduce((sum, turn) => sum + turn.content.length, 0) <= CHAT_HISTORY_MAX_CHARS);
   assert.deepEqual(chatHistory('not a list'), []);
+});
+
+test('a paste longer than the whole history is still there for the follow-up', async () => {
+  const { chatHistory, CHAT_MESSAGE_MAX_CHARS, CHAT_HISTORY_MAX_CHARS } = await import('../electron/chatDock.cjs');
+  assert.ok(CHAT_MESSAGE_MAX_CHARS > CHAT_HISTORY_MAX_CHARS, 'the case this guards');
+  const paste = `Here is my log:\n${'line\n'.repeat(3000)}`;
+  const kept = chatHistory([
+    { role: 'user', content: paste },
+    { role: 'assistant', content: 'The log shows a timeout at line 40.' },
+  ]);
+  // It used to come back as the answer alone, so "what about line 90?" had no log.
+  assert.equal(kept.length, 2);
+  assert.match(kept[0].content, /^Here is my log:/);
+  assert.match(kept[0].content, /cut to fit\.\]$/);
 });
 
 test('the chat dock asks Ollama the conversation with thinking off, and shows its error', () => {

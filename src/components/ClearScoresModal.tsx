@@ -63,7 +63,7 @@ export function ClearScoresModal({
             <div>
               <span>Clears</span>
               <strong>{isAll ? 'Scores + transcripts' : 'One scorecard'}</strong>
-              <em>{isAll ? 'All model match scores and comparison results reset.' : 'This model returns to an untested state.'}</em>
+              <em>{isAll ? 'Match scores, test reports and score history reset. Skill test results and the picture, video and sound races stay; Clear all data removes those.' : 'This model returns to an untested state.'}</em>
             </div>
             <div>
               <span>Keeps</span>

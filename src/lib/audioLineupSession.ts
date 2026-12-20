@@ -84,6 +84,12 @@ export function audioLineupSnapshot(): AudioLineupSession {
   return session;
 }
 
+/** Clear Data: the finished race goes from memory. One still running is left to finish. */
+export function forgetAudioLineup(): void {
+  if (session.running) return;
+  update({ run: null, stages: {}, errors: {}, current: null, message: '', failed: false, endedAt: null, solo: null });
+}
+
 export type StartAudioLineupOptions = {
   /** In the order they should run. */
   entries: AudioLineupEntry[];

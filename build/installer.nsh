@@ -42,7 +42,10 @@
         Abort
       ${EndIf}
 
-      ${NSD_CreateLabel} 0 0 100% 28u "Choose which apps to install:"
+      ; Both apps are always installed, in one folder: RigMatch starts Chat
+      ; for its chat and Chat opens RigMatch. The page said "install" and only
+      ; ever chose the shortcuts.
+      ${NSD_CreateLabel} 0 0 100% 28u "Both apps are installed together. Choose which ones get a desktop and Start menu shortcut:"
       Pop $0
 
       ; The boxes show the current choice, so Back and Next keep it.
@@ -63,7 +66,7 @@
 
       ${If} $InstallRigMatch == 0
       ${AndIf} $InstallChat == 0
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Please select at least one app to install."
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Please choose at least one app to get a shortcut, or you will have no way to open them."
         Abort
       ${EndIf}
     FunctionEnd

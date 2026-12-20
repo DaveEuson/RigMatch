@@ -43,5 +43,5 @@ test('loading history keeps entries one by one, and a deleted model leaves the l
 
 test('Clear all data also empties what was held in memory', () => {
   const app = read('../src/App.tsx');
-  assert.match(app, /setRunReports\(\[\]\);\n\s*refreshLabResults\(\);\n\s*resetAchievementsInMemory\(\);/);
+  assert.match(app, /setRunReports\(\[\]\);\n\s*refreshLabResults\(\);\n(?:\s*\/\/[^\n]*\n)*\s*forgetVideoLineup\(\);\n\s*forgetImageLineup\(\);\n\s*forgetAudioLineup\(\);\n\s*resetAchievementsInMemory\(\);/);
 });

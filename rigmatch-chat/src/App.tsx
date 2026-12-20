@@ -694,6 +694,8 @@ export default function App() {
   } | null>(null);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [persistError, setPersistError] = useState<string | null>(null);
+  /** Why "Back to RigMatch" could not open it: it used to fail without a word. */
+  const [backNote, setBackNote] = useState<string | null>(null);
   /**
    * A history or memory file that is there but could not be read, and where a
    * copy of it was put (null when copying failed too). While one is set its
@@ -2506,7 +2508,10 @@ export default function App() {
         <button
           type="button"
           className="rm-btn rm-btn-line rm-btn-sm"
-          onClick={() => void invoke("open_rigmatch_ai").catch(() => undefined)}
+          onClick={() => {
+            setBackNote(null);
+            void invoke("open_rigmatch_ai").catch((error) => setBackNote(String(error)));
+          }}
         >
           Back to RigMatch
         </button>
@@ -2671,6 +2676,12 @@ export default function App() {
       {/* Saving failing is worth saying out loud — the alternative is a chat
           that looks fine and is gone at the next launch. It used to crash the
           app instead, which at least you noticed. */}
+      {backNote && (
+        <div className="rm-persist-warning" role="status">
+          {backNote}{" "}
+          <button type="button" className="rm-btn rm-btn-link" onClick={() => setBackNote(null)}>Dismiss</button>
+        </div>
+      )}
       {persistError && (
         <div className="rm-persist-warning" role="status">
           Your conversations are not being saved right now — {persistError}. Everything on screen is
@@ -2972,7 +2983,8 @@ export default function App() {
               type="button"
               className="rm-btn rm-btn-link"
               title="RigMatch is donationware: every feature is free"
-              onClick={() => window.open("https://buymeacoffee.com/daveeuson", "_blank", "noopener,noreferrer")}
+              // window.open has no handler in Chat's window, so it did nothing.
+              onClick={() => void invoke("open_link", { url: "https://buymeacoffee.com/daveeuson" }).catch(() => undefined)}
             >
               Donate
             </button>

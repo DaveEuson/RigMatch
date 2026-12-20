@@ -64,6 +64,12 @@ export function imageLineupSnapshot(): ImageLineupSession {
   return session;
 }
 
+/** Clear Data: the finished race goes from memory. One still running is left to finish. */
+export function forgetImageLineup(): void {
+  if (session.running) return;
+  update({ run: null, stages: {}, errors: {}, current: null, message: '', failed: false, endedAt: null });
+}
+
 export type StartImageLineupOptions = {
   /** In the order they should draw. */
   entries: ImageLineupEntry[];

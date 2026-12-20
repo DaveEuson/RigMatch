@@ -266,8 +266,9 @@ import {
   VISION_TEST_IMAGES,
 } from './lib/labChallenges';
 import { AUDIO_BENCHMARK_PROMPTS } from './lib/audioGenScoring';
-import { startAudioLineup } from './lib/audioLineupSession';
-import { startVideoLineup } from './lib/videoLineupSession';
+import { forgetAudioLineup, startAudioLineup } from './lib/audioLineupSession';
+import { forgetVideoLineup, startVideoLineup } from './lib/videoLineupSession';
+import { forgetImageLineup } from './lib/imageLineupSession';
 import { IMAGE_BENCHMARK_PROMPTS } from './lib/imageGenScoring';
 import { judgeCandidates, toLabResult } from './lib/imageGenChallenge';
 import { listenerCandidates } from './lib/audioGenChallenge';
@@ -2123,6 +2124,11 @@ function App() {
       // earned badges all came back after "Clear all data".
       setRunReports([]);
       refreshLabResults();
+      // The last picture, video and sound races, kept in memory: the video
+      // Top Match was still shown until a restart.
+      forgetVideoLineup();
+      forgetImageLineup();
+      forgetAudioLineup();
       resetAchievementsInMemory();
       // The faders and the channel are preferences about data that is gone.
       setBalances(readBalances(null, null));

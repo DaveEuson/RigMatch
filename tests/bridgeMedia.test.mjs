@@ -70,3 +70,14 @@ test('a reload or a crashed page fails the Chat jobs it was making, instead of l
   assert.match(main, /win\.webContents\.on\('render-process-gone', \(\) => failRunningJobs\(/);
   assert.match(main, /if \(job\.status === 'running'\) rememberJob\(id, \{ status: 'failed', error: reason, finishedAt: Date\.now\(\) \}\);/);
 });
+
+test('a description too long to make is answered "too long", not dropped as if RigMatch were closed', async () => {
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf-8').replace(/\r\n/g, '\n');
+  const start = main.indexOf('function handleGenerateRequest(');
+  const handler = main.slice(start, main.indexOf("req.on('end'", start));
+  // Destroying the request before answering made Chat say "RigMatch is not running".
+  assert.match(handler, /if \(size > 8192\) \{\n\s+tooBig = true;\n\s+body = '';\n\s+if \(size > 1_048_576\) req\.destroy\(\);\n\s+return;/);
+  assert.doesNotMatch(handler, /if \(body\.length > 8192\) \{ tooBig = true; req\.destroy\(\); \}/);
+  assert.match(main, /res\.statusCode = 413;\n\s+res\.end\(JSON\.stringify\(\{ error: 'That description is too long for RigMatch to make\. Keep it under 8,000 characters\.' \}\)\);/);
+});

@@ -535,13 +535,25 @@ function createWindow() {
   setupAutoUpdater();
 }
 
+/**
+ * A Windows copy unpacked from the .zip, not installed. The installer leaves
+ * its uninstaller beside RigMatch.exe; the zip has none. Updating a zip copy
+ * in place installed the setup build beside it, under Programs, and the zip
+ * copy then offered the same update at every launch. It is sent to the
+ * download page for the new .zip instead.
+ */
+function isWindowsZipCopy() {
+  if (process.platform !== 'win32' || !app.isPackaged) return false;
+  return !fsSync.existsSync(path.join(path.dirname(process.execPath), 'Uninstall RigMatch.exe'));
+}
+
 let autoUpdaterWired = false;
 function setupAutoUpdater() {
   // autoUpdater is a module singleton — wire its listeners exactly once. Binding
   // them per-window (createWindow re-runs on macOS `activate`) leaked a fresh set
   // of 6 listeners each time, all pinned to stale windows. `send` resolves the
   // current window at emit time instead of capturing one.
-  if (!app.isPackaged || autoUpdaterWired) return;
+  if (!app.isPackaged || autoUpdaterWired || isWindowsZipCopy()) return;
   autoUpdaterWired = true;
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
@@ -804,18 +816,27 @@ const scoresServer = http.createServer((req, res) => {
 
 function handleGenerateRequest(req, res) {
   let body = '';
+  let size = 0;
   let tooBig = false;
   req.on('data', (chunk) => {
+    size += chunk.length;
+    // A prompt is a sentence. Anything larger is not one, and is not kept.
+    // It is still read to the end, so the answer is "too long": dropping the
+    // connection made Chat say RigMatch was not running. Past a megabyte it is
+    // not a prompt at all, and reading stops.
+    if (size > 8192) {
+      tooBig = true;
+      body = '';
+      if (size > 1_048_576) req.destroy();
+      return;
+    }
     body += chunk;
-    // A prompt is a sentence. Anything larger is not one, and reading it would
-    // be the only unbounded allocation this server has.
-    if (body.length > 8192) { tooBig = true; req.destroy(); }
   });
   req.on('end', () => {
     res.setHeader('Content-Type', 'application/json');
     if (tooBig) {
       res.statusCode = 413;
-      res.end(JSON.stringify({ error: 'Prompt too long.' }));
+      res.end(JSON.stringify({ error: 'That description is too long for RigMatch to make. Keep it under 8,000 characters.' }));
       return;
     }
 
@@ -1323,7 +1344,9 @@ function registerHandlers() {
   });
   ipcMain.handle('app:checkAutoUpdate', async (event) => {
     assertTrustedIpcSender(event);
-    if (!app.isPackaged) return { phase: 'not-available' };
+    // A zip copy is not updated in place: the Update Center's download button,
+    // which needs no updater, opens the new .zip.
+    if (!app.isPackaged || isWindowsZipCopy()) return { phase: 'not-available' };
     try { await autoUpdater.checkForUpdates(); } catch (err) { return { phase: 'error', error: err.message }; }
   });
   ipcMain.handle('app:downloadUpdate', async (event) => {
@@ -2604,8 +2627,11 @@ function scoreReleaseAsset(name, terms) {
   let score = terms.reduce((total, term) => total + (lower.includes(term) ? 1 : 0), 0);
 
   if (process.platform === 'win32') {
-    if (/\.exe$/i.test(name)) score += 6;
-    if (/\.zip$/i.test(name)) score += 1;
+    // A zip copy is offered the new .zip: the setup build would install a
+    // second RigMatch beside it.
+    const zipCopy = isWindowsZipCopy();
+    if (/\.exe$/i.test(name)) score += zipCopy ? 1 : 6;
+    if (/\.zip$/i.test(name)) score += zipCopy ? 6 : 1;
   } else if (process.platform === 'darwin') {
     if (/\.dmg$/i.test(name)) score += 6;
     if (/\.zip$/i.test(name)) score += 1;

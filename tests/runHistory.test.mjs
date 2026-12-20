@@ -18,6 +18,7 @@ import {
   seedFromBenchmarkResults,
   toRunHardware,
   toRunHistoryEntry,
+  otherComputerHost,
   wasContended,
 } from '../src/lib/runHistory.ts';
 
@@ -422,4 +423,22 @@ test('a retested run takes its new score in place, keeping when and where it ran
   assert.deepEqual([runs[1].hardware, runs[1].gpuContention], [run('', 0).hardware, 'busy'], 'where it ran stays');
   assert.equal(runs[0].total, 80, 'the earlier run is untouched');
   assert.equal(replaceRunScores(history, { ...retested, completedAt: '2026-10-01T00:00:00.000Z' }), history, 'a run the timeline lacks changes nothing');
+});
+
+test('a run on another computer\'s Ollama is not filed under this PC\'s hardware', () => {
+  const system = { gpu: { model: 'GeForce RTX 4070', vramGb: 12 }, cpu: { brand: 'Ryzen 7' }, memory: { totalGb: 32 }, os: { distro: 'Windows', release: '11' } };
+  const result = (baseUrl, completedAt, total) => ({
+    model: 'qwen3:8b', completedAt, questionCount: 8, elapsedMs: 5000, baseUrl, prompts: [],
+    scores: { speed: total, sobriety: total, stability: total, fit: total, total, grade: 'B' },
+  });
+  const here = toRunHistoryEntry(result('http://127.0.0.1:11434', '2026-12-01T00:00:00Z', 90), { system });
+  const there = toRunHistoryEntry(result('http://192.168.1.40:11434', '2026-12-08T00:00:00Z', 62), { system });
+  assert.equal(here.hardware.gpu, 'GeForce RTX 4070');
+  assert.equal(there.hardware.gpu, 'Another computer (192.168.1.40)');
+  // "−28 vs. a week ago" used to read as the same rig.
+  const history = appendRuns(emptyRunHistory(), [here, there]);
+  assert.equal(getRunDelta(history, 'qwen3:8b').hardwareChanged, true);
+  assert.equal(otherComputerHost('http://localhost:11434'), null);
+  assert.equal(otherComputerHost('http://[::1]:11434'), null);
+  assert.equal(otherComputerHost('not a url'), null);
 });
