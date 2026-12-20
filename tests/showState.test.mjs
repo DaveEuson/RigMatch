@@ -60,3 +60,21 @@ test('a maker chip\'s footer points at the card, not at picks that cannot be mad
   assert.equal(has(wizard, /\{!makerHint && \(\n\s*<button\n\s*type="button"\n\s*className="btn btn-gold"\n\s*onClick=\{goNext\}/), true);
   assert.equal(has(app, /dream=\{wizardDream\}/), true, 'the wizard is told which chip is up');
 });
+
+test('a show belongs to the lineup only if every installed pick took part', async () => {
+  const { isLineupShow } = await import('../src/lib/wizardCopy.ts');
+  const pick = (displayName, installed = true) => ({ displayName, installed });
+  const show = { results: [{ model: 'a' }, { model: 'b' }], failures: [{ model: 'c' }] };
+  assert.equal(isLineupShow(show, [pick('a'), pick('b'), pick('c')]), true, 'a dropout still took part');
+  assert.equal(isLineupShow(show, [pick('a'), pick('b'), pick('c'), pick('d')]), false, 'a fourth added after the show');
+  assert.equal(isLineupShow(show, [pick('a'), pick('b'), pick('e', false)]), true, 'a pick that never downloaded did not run');
+  assert.equal(isLineupShow(show, [pick('x')]), false);
+});
+
+test('the show clock survives a trip to Advanced Mode and back', () => {
+  const wizard = readFileSync(new URL('../src/components/SimpleWizard.tsx', import.meta.url), 'utf-8').replace(/\r\n/g, '\n');
+  // Kept outside the component, by run: a remount restarted it, and the time left fell to seconds.
+  assert.match(wizard, /^const SHOW_CLOCK_STARTS = new Map<string, number>\(\);$/m);
+  assert.match(wizard, /const startedAt = \(runKey && SHOW_CLOCK_STARTS\.get\(runKey\)\) \|\| Date\.now\(\);/);
+  assert.match(wizard, /\}, \[runningPhase, runKey\]\);/);
+});

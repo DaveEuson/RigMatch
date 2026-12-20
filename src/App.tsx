@@ -99,6 +99,7 @@ import type { NavId, NavItem } from './lib/appConfig';
 import { playCue, playJingle } from './lib/sound';
 import { nothingToRunNote } from './lib/skillRunNote';
 import { describeRunFailure, droppedOutMessage, SHOW_ALREADY_RUNNING, showStoppedMessage, stoppedPartwayMessage } from './lib/runFailure';
+import { isLineupShow } from './lib/wizardCopy';
 import { ChannelSwitch } from './components/ChannelSwitch';
 import { TopBar } from './components/TopBar';
 import { comfyConnection, type ConnectionState } from './lib/serviceStatus';
@@ -1671,8 +1672,7 @@ function App() {
    */
   const wizardShowResult = useMemo(() => {
     if (!listTestResult) return null;
-    const picked = new Set(shortlistedRows.map((row) => row.displayName));
-    return listTestResult.results.some((result) => picked.has(result.model)) ? listTestResult : null;
+    return isLineupShow(listTestResult, shortlistedRows) ? listTestResult : null;
   }, [listTestResult, shortlistedRows]);
 
   /**
@@ -3388,8 +3388,8 @@ function App() {
    * as any other download. Its chat opens by itself when it has arrived.
    */
   const justChatChoice = useMemo(
-    () => pickJustChatModel(modelRows, system.gpu.vramGb),
-    [modelRows, system.gpu.vramGb],
+    () => pickJustChatModel(modelRows, system.gpu.vramGb, { canDownload: ollama.ready }),
+    [modelRows, system.gpu.vramGb, ollama.ready],
   );
   const [justChatTarget, setJustChatTarget] = useState<string | null>(null);
 

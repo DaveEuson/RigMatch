@@ -571,3 +571,11 @@ test('systemd-resolved is not DaVinci Resolve, but Resolve is', () => {
   assert.deepEqual(matchKnownGpuApps(['resolve']), ['DaVinci Resolve']);
   assert.deepEqual(matchKnownGpuApps(['C:\\Program Files\\Blackmagic Design\\DaVinci Resolve\\Resolve.exe']), ['DaVinci Resolve']);
 });
+
+test('with two cards, the reading is the biggest card, the one models are sized for', () => {
+  // GPU 0 is a small display card; the 24 GB card does the work.
+  const reading = parseNvidiaGpuQuery('0, NVIDIA GeForce GTX 1650, 300, 4096, 2\n1, NVIDIA GeForce RTX 4090, 18000, 24564, 97\n');
+  assert.equal(reading.vramTotalMb, 24564);
+  assert.equal(reading.vramUsedMb, 18000);
+  assert.equal(reading.utilizationPercent, 97);
+});

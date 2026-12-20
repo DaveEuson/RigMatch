@@ -77,3 +77,10 @@ test('a code completer or a specialist is not offered as the one to chat with', 
   ], 12);
   assert.equal(noFormat.model, 'phi4-mini:3.8b', 'a model Ollama reports with no chat format');
 });
+
+test('with no Ollama to download into, only a model already here is offered', () => {
+  // Only LM Studio running: the download never started and the card sat at 2%.
+  assert.equal(pickJustChatModel([row('llama3.2:3b', 2.0)], 12, { canDownload: false }), null);
+  const lmStudio = row('qwen3-8b', 5.0, { installed: true, localProvider: 'lm-studio' });
+  assert.equal(pickJustChatModel([row('llama3.2:3b', 2.0), lmStudio], 12, { canDownload: false }).model, 'qwen3-8b');
+});

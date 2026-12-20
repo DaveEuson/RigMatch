@@ -547,6 +547,7 @@ export function SimpleWizard(props: SimpleWizardProps) {
   const failedDownload = step === 'download'
     ? shortlistedRows.find((row) => getDownloadRowStatus(row.installed, props.pullProgressByModel[row.displayName]) === 'failed')
     : undefined;
+  const notFailedCount = shortlistedRows.filter((row) => getDownloadRowStatus(row.installed, props.pullProgressByModel[row.displayName]) !== 'failed').length;
   const questionNumber = (progress?.questionIndex ?? 0) + 1;
   // Only when the judge is marking its own answer. Any judge in the lineup used
   // to set this off, so with a contestant judging the others the host said
@@ -564,8 +565,10 @@ export function SimpleWizard(props: SimpleWizardProps) {
         return hostLine(shortlistedRows.length >= 5 ? 'pickFull' : 'pick', {}, shortlistedRows.length);
       case 'download':
         return failedDownload
-          // "We'll carry on with the others" only when there are enough of them.
-          ? hostLine('downloadFailed', { name: getFriendlyModelName(failedDownload.displayName) }, downloadBlockedReason ? 1 : 0)
+          // "We'll carry on with the others" only when enough of them can still
+          // arrive. Read from the blocked message alone, it was said while
+          // another download ran, and the lineup then ended up too short.
+          ? hostLine('downloadFailed', { name: getFriendlyModelName(failedDownload.displayName) }, downloadBlockedReason || notFailedCount < minPicks ? 1 : 0)
           : pendingGb > 0 ? hostLine('download', { gb: pendingGb.toFixed(1) }) : hostLine('download', {}, 1);
       case 'compare':
         if (props.round && props.round !== 'chat') return ROUND_LINES[props.round].host;
@@ -588,7 +591,8 @@ export function SimpleWizard(props: SimpleWizardProps) {
   const hostSays = step === 'compare' && showFailed
     ? (progress?.failureKind === 'stopped' ? hostLine('stopped', {}, shortlistedRows.length)
       : "That didn't go to plan. Here's what happened, and we can go again whenever you're ready.")
-    : ajaxLine ?? (stage === 'trojan' ? TROJAN_HOST_COPY[step] : scriptLine);
+    // The Trojan stage's winner line crowns a champion: with no winner, say what the screen says.
+    : ajaxLine ?? (stage === 'trojan' && (step !== 'winner' || winner) ? TROJAN_HOST_COPY[step] : scriptLine);
 
   // Only Pick and Download have a footer: Setup's one button is on the page,
   // the running show has no next step to offer, and the winner's doors are
@@ -1490,7 +1494,7 @@ function DownloadScreen({ shortlistedRows, pullProgressByModel, onStartDownloads
           </button>
         </div>
       )}
-      <p className="sw-muted sw-download-note">Downloads pick up where they left off if you close RigMatch.</p>
+      <p className="sw-muted sw-download-note">Closing RigMatch stops the downloads. Ollama keeps what it has, so starting one again picks up where it left off.</p>
     </div>
   );
 }
@@ -1504,6 +1508,13 @@ export type ShowStageProps = Pick<SimpleWizardProps, 'shortlistedRows' | 'runPro
   onRetry?: () => void;
   onChangeLineup?: () => void;
 };
+
+/**
+ * When each show began, by run, outside the component. Switching to Advanced
+ * Mode and back unmounts Compare, and a clock that restarted then read "about
+ * 5s left" with seven minutes to go. One entry: only the latest show matters.
+ */
+const SHOW_CLOCK_STARTS = new Map<string, number>();
 
 export function CompareScreen({ shortlistedRows, runProgress, round: showRound, benchmarkActive, onRetry, onChangeLineup, onStopShow }: ShowStageProps) {
   const blindShow = Boolean(useBlindMasking());
@@ -1570,9 +1581,17 @@ export function CompareScreen({ shortlistedRows, runProgress, round: showRound, 
   // re-render, which is both impure and wrong on a screen that re-renders
   // every time a question lands.
   const [runClock, setRunClock] = useState<{ startedAt: number; now: number } | null>(null);
+  // A show's progress ids are "<run>-<contestant>": the run part names the show.
+  const runKey = runProgress?.progressId?.replace(/-\d+$/, '') ?? '';
   useEffect(() => {
     if (runningPhase !== 'running') return undefined;
-    const startedAt = Date.now();
+    // The same show's start, if this screen was already timing it before
+    // Advanced Mode unmounted it.
+    const startedAt = (runKey && SHOW_CLOCK_STARTS.get(runKey)) || Date.now();
+    if (runKey) {
+      SHOW_CLOCK_STARTS.clear();
+      SHOW_CLOCK_STARTS.set(runKey, startedAt);
+    }
     const timer = setInterval(() => setRunClock({ startedAt, now: Date.now() }), 1000);
     return () => {
       clearInterval(timer);
@@ -1580,7 +1599,7 @@ export function CompareScreen({ shortlistedRows, runProgress, round: showRound, 
       // cannot briefly forecast from the previous one's start time.
       setRunClock(null);
     };
-  }, [runningPhase]);
+  }, [runningPhase, runKey]);
   const elapsedMs = runClock ? runClock.now - runClock.startedAt : 0;
 
   // Scores for the model currently answering, as they land. The panel stretches

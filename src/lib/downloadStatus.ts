@@ -73,11 +73,13 @@ export function summarizeDownloadStep(
   const notStartedCount = statuses.filter((s) => s === 'notStarted').length;
   const allInstalled = rows.length > 0 && installedCount === rows.length;
 
-  // Once nothing is moving, don't strand the user over a download that failed —
-  // let them continue with whoever actually arrived, provided there are enough
-  // of them to hold a comparison.
+  // Once nothing is moving, don't strand the user over a download that failed,
+  // or one that was never queued: let them continue with whoever actually
+  // arrived, provided there are enough of them to hold a comparison. With two
+  // installed and a third never queued, Next stayed blocked behind "Nothing is
+  // downloading yet", though the show had its two.
   const canContinue = allInstalled
-    || (rows.length > 0 && failedCount > 0 && !stillMoving && installedCount >= minContestants);
+    || (rows.length > 0 && failedCount + notStartedCount > 0 && !stillMoving && installedCount >= minContestants);
 
   const blockedReason = !canContinue && failedCount > 0 && !stillMoving
     ? `${failedCount} download${failedCount === 1 ? '' : 's'} didn't finish, so there aren't enough contestants. Go back and pick another.`

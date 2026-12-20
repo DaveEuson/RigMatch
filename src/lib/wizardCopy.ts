@@ -208,6 +208,21 @@ export function winnerField(finished: number, picked: number): { tested: string;
   };
 }
 
+/**
+ * Whether a show's result belongs to the lineup on screen: every installed
+ * model in it took part, finished or dropped out. Any one of them used to be
+ * enough, so adding a fourth model after a three-model show kept the old
+ * board and its "out of the 3 that finished".
+ */
+export function isLineupShow(
+  show: { results: Array<{ model: string }>; failures?: Array<{ model: string }> },
+  lineup: Array<{ displayName: string; installed: boolean }>,
+): boolean {
+  const ran = new Set([...show.results, ...(show.failures ?? [])].map((entry) => entry.model));
+  const here = lineup.filter((row) => row.installed);
+  return here.length > 0 && here.every((row) => ran.has(row.displayName));
+}
+
 type AccuracyResult = { model: string; name: string; accuracy?: number };
 
 /**
