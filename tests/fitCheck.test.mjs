@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { catalogRows, formatTable, rankModels, inDefaultList, ollamaUrl, toJson } = await import('../cli/fitCheck.ts');
+const { catalogFor, catalogRows, formatTable, rankModels, inDefaultList, ollamaUrl, toJson } = await import('../cli/fitCheck.ts');
 
 /**
  * The command-line fit check: which models it lists, how it ranks and marks
@@ -303,7 +303,13 @@ test('the command runs from source: --json, --provider, --vram 0 and its errors'
   assert.equal(none.hardware.gpu, 'No graphics card');
   const letters = (result) => Object.fromEntries(result.models.map((model) => [model.model, model.grade]));
   const [noneLetters, carveLetters] = [letters(none), letters(carve)];
-  for (const name of ['llama3.2:3b', 'qwen3:4b', 'qwen3:14b', 'gemma3:27b']) assert.equal(noneLetters[name], carveLetters[name], name);
+  if (carve.hardware.unifiedMemory) {
+    // On shared memory (the Apple-chip CI runner) --vram keeps the chip, so
+    // 1.5 GB is that chip with 1.5 GB of shared memory, not a carve-out card.
+    assert.notEqual(carve.hardware.gpu, 'A 1.5 GB graphics card');
+  } else {
+    for (const name of ['llama3.2:3b', 'qwen3:4b', 'qwen3:14b', 'gemma3:27b']) assert.equal(noneLetters[name], carveLetters[name], name);
+  }
   assert.equal(noneLetters['qwen3:14b'], 'F', 'too big for the processor: F, not "?"');
   assert.match((await runCli(['--vram', '0'])).stdout.split('\n')[1], /^No graphics card, [\d.]+ GB system memory$/);
 
@@ -397,7 +403,7 @@ test('the built command is plain JS that needs only Node and systeminformation',
     });
     const built = join(out, 'rigmatch-fit.mjs');
     const source = readFileSync(built, 'utf8');
-    assert.ok(source.startsWith('#!/usr/bin/env node\n// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.\n'),
+    assert.ok(source.startsWith('#!/usr/bin/env node\n// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.\n'),
       'runs as a bin on macOS and Linux, and says whose it is');
     const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
     assert.ok(imports.length > 0);
@@ -426,4 +432,34 @@ test('an installed copy squeezed below 4 bits is graded on Ollama\'s own label f
   } finally {
     server.close();
   }
+});
+
+test('a Mac is listed the build a Mac downloads, and every other computer the other one', () => {
+  // A tag can hold two builds. gemma4:e4b is 6.6 GB as GGUF and 9.5 as MLX,
+  // and gemma4:26b 19 and 16: the snapshot records both (appleSizeGb).
+  const families = { gemma4: { badges: [], sizes: {
+    e4b: { inputs: ['text'], sizeGb: 6.6, appleSizeGb: 9.5 },
+    '26b': { inputs: ['text'], sizeGb: 19, appleSizeGb: 16 },
+    '12b': { inputs: ['text'], sizeGb: 8 },
+  } } };
+  const sizes = (rows) => Object.fromEntries(rows.map((row) => [row.name, row.sizeGb]));
+  assert.deepEqual(sizes(catalogRows(families)), { 'gemma4:e4b': 6.1, 'gemma4:26b': 17.7, 'gemma4:12b': 7.5 });
+  assert.deepEqual(sizes(catalogRows(families, { apple: true })), { 'gemma4:e4b': 8.8, 'gemma4:26b': 14.9, 'gemma4:12b': 7.5 });
+
+  // The shipped snapshot, whatever it lists today: only an Apple chip gets those sizes.
+  assert.deepEqual(catalogFor(card), catalogRows());
+  assert.deepEqual(catalogFor({ platform: 'darwin', arch: 'x64' }), catalogRows(), 'an Intel Mac has no MLX');
+  assert.deepEqual(catalogFor({ platform: 'linux', arch: 'arm64' }), catalogRows(), 'nor has a Jetson');
+  const onMac = catalogFor({ platform: 'darwin', arch: 'arm64' });
+  const shipped = JSON.parse(readFileSync(join(root, 'electron', 'ollamaCapabilities.json'), 'utf8')).families;
+  let checked = 0;
+  for (const row of onMac) {
+    const [family, tag] = row.name.split(':');
+    const size = shipped[family].sizes[tag];
+    if (!size.appleSizeGb) continue;
+    checked += 1;
+    assert.equal(row.sizeGb, Math.round(((size.appleSizeGb * 1e9) / 1024 ** 3) * 10) / 10, `${row.name} on a Mac`);
+    assert.notEqual(size.appleSizeGb, size.sizeGb, `${row.name}: recorded only where the two differ`);
+  }
+  assert.ok(checked > 0, 'the shipped snapshot has tags with two builds');
 });

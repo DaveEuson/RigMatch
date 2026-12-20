@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Blind mode: the show with the names hidden, and the taste ranking it builds.
  *
@@ -192,7 +192,7 @@ export function maskProgress<T extends MaskableProgress>(progress: T, names: Map
     message: maskText(progress.message, names)
       .replace(/\bscored \d+(?:\.\d+)?(?:\s*\([^)]*\))?/gi, 'has been marked')
       .replace(/^.+? is marking (.+?)'s answer\./, "$1's answer is being marked.")
-      .replace(/^Judge .+? stopped answering;/, 'The judge stopped answering;'),
+      .replace(/^Judge .+? (stopped answering|gave an empty answer);/, 'The judge $1;'),
     ...(progress.failedModels
       ? { failedModels: progress.failedModels.map((failure) => ({ ...failure, model: maskName(failure.model, names), reason: maskText(failure.reason, names) })) }
       : {}),

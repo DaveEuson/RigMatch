@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Putting generation models where ComfyUI will find them.
  *
@@ -106,14 +106,62 @@ async function resolveComfyRoot(picked) {
   return null;
 }
 
+/** The files ComfyUI lists as models (folder_paths.supported_pt_extensions). */
+const MODEL_EXTENSIONS = new Set(['.ckpt', '.pt', '.pt2', '.bin', '.pth', '.safetensors', '.pkl', '.sft']);
+
+/** A listed or found model name, compared the way Windows compares it. */
+const sameName = (name) => String(name).replace(/\\/g, '/').toLowerCase();
+
+/**
+ * Every model file under a folder, as ComfyUI names it: the path below the
+ * folder, so "SDXL/juggernaut.safetensors" for one in a subfolder. ComfyUI
+ * walks subfolders and follows links (a shared models folder is often a
+ * junction), so this does too, with a cap on depth and a guard against loops.
+ */
+async function listModelFiles(dir) {
+  const found = [];
+  const seen = new Set();
+  async function walk(current, prefix, depth) {
+    let real;
+    try {
+      real = await fs.realpath(current);
+    } catch {
+      return;
+    }
+    if (seen.has(real) || depth > 6 || found.length >= 5000) return;
+    seen.add(real);
+    const entries = await fs.readdir(current, { withFileTypes: true });
+    for (const entry of entries) {
+      const full = path.join(current, entry.name);
+      const name = prefix ? `${prefix}/${entry.name}` : entry.name;
+      let isDir = entry.isDirectory();
+      if (entry.isSymbolicLink()) {
+        try {
+          isDir = (await fs.stat(full)).isDirectory();
+        } catch {
+          continue;
+        }
+      }
+      if (isDir) await walk(full, name, depth + 1).catch(() => {});
+      else if (MODEL_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) found.push(name);
+    }
+  }
+  await walk(dir, '', 0);
+  return found;
+}
+
 /**
  * Is this folder the one the running server reads?
  *
- * Compares the checkpoints on disk with those the server lists. Equal sets is
- * proof; a disjoint pair means two different installs and the folder is
- * rejected. A subset is accepted with a warning rather than refused — a server
- * started before a file was added lists fewer than the disk holds, and that is
- * a stale listing rather than a wrong folder.
+ * Compares the checkpoints on disk with those the server lists. Any file in
+ * both is proof; none in common, with checkpoints on both sides, means two
+ * different installs and the folder is refused. A server listing more than the
+ * folder holds is accepted with a warning: a second models folder, or one
+ * shared with another app, is a real setup.
+ *
+ * `serverCheckpoints` is null when there is no listing to check against:
+ * ComfyUI is stopped, or too busy to answer. That used to arrive as an empty
+ * list, which read as "running with no models" and passed any folder.
  */
 async function verifyComfyFolder(picked, serverCheckpoints) {
   const root = await resolveComfyRoot(String(picked || ''));
@@ -123,23 +171,33 @@ async function verifyComfyFolder(picked, serverCheckpoints) {
 
   let onDisk = [];
   try {
-    onDisk = (await fs.readdir(modelsDir(root, 'checkpoints')))
-      .filter((name) => name.toLowerCase().endsWith('.safetensors'));
+    onDisk = await listModelFiles(modelsDir(root, 'checkpoints'));
   } catch {
     return { ok: false, reason: 'That folder could not be read.' };
   }
 
-  const listed = (serverCheckpoints ?? []).map((n) => String(n).toLowerCase());
-  const have = new Set(onDisk.map((n) => n.toLowerCase()));
+  if (!Array.isArray(serverCheckpoints)) {
+    return {
+      ok: true,
+      root,
+      onDisk,
+      checked: false,
+      warning: 'ComfyUI was not running, or was too busy to answer, so RigMatch could not check that '
+        + 'it reads this folder. Downloads will go here. If you have more than one ComfyUI, make sure '
+        + 'this is the one you start.',
+    };
+  }
+
+  const listed = serverCheckpoints.map(sameName);
+  const have = new Set(onDisk.map(sameName));
 
   if (listed.length === 0) {
-    // Nothing to compare against; the folder is structurally right and the
-    // server has no checkpoints, which is consistent.
-    return { ok: true, root, onDisk, warning: null };
+    // Running with no checkpoints: nothing to compare, and nothing against it.
+    return { ok: true, root, onDisk, checked: true, warning: null };
   }
 
   const overlap = listed.filter((n) => have.has(n));
-  if (overlap.length === 0) {
+  if (overlap.length === 0 && onDisk.length > 0) {
     return {
       ok: false,
       reason: 'That folder holds different checkpoints from the ComfyUI that is running, '
@@ -148,11 +206,27 @@ async function verifyComfyFolder(picked, serverCheckpoints) {
     };
   }
 
+  if (overlap.length === 0) {
+    // An empty folder beside a server that lists models: those come from a
+    // folder shared with another app (extra_model_paths.yaml), or this is a
+    // second, unused install. Nothing on disk can tell the two apart.
+    return {
+      ok: true,
+      root,
+      onDisk,
+      checked: true,
+      warning: `This folder holds no checkpoints yet, and the running ComfyUI lists ${listed.length} `
+        + 'from somewhere else, such as a folder shared with another app. Downloads will go here. '
+        + 'If you have more than one ComfyUI, make sure this is the one you start.',
+    };
+  }
+
   const missing = listed.filter((n) => !have.has(n));
   return {
     ok: true,
     root,
     onDisk,
+    checked: true,
     warning: missing.length
       ? `The running ComfyUI also lists ${missing.length} checkpoint(s) this folder does not hold. `
         + 'That usually means a second models folder is configured; downloads will go to this one.'
@@ -189,6 +263,21 @@ const sleepFor = (ms, signal) => new Promise((resolve) => {
   const timer = setTimeout(done, ms);
   signal?.addEventListener('abort', done, { once: true });
 });
+
+/** Left free on the drive after a download: a system drive at zero bytes stops working. */
+const FREE_SPACE_RESERVE = 2 ** 30;
+
+/** Free bytes on the drive that holds a folder. */
+async function freeBytesOn(dir) {
+  const stats = await fs.statfs(dir);
+  return Number(stats.bavail) * Number(stats.bsize);
+}
+
+/** As the screens show sizes (generationCatalog.ts formatBytesGb). */
+const gb = (bytes) => `${(bytes / 2 ** 30).toFixed(1)} GB`;
+
+/** The drive itself is out of room, which no retry fixes. */
+const isDiskFull = (error) => error?.code === 'ENOSPC' || error?.code === 'EDQUOT';
 
 /** A failure a later attempt can continue from, because the bytes so far are good. */
 function resumable(error) {
@@ -289,7 +378,7 @@ function readContentRange(response) {
  * Bring the .part file up to date with the server, resuming it if there is one.
  * Returns how big the part now is, and the SHA-256 of all of it.
  */
-async function fetchIntoPart({ url, partPath, wantBytes, token, signal, onProgress, fetchImpl, stallTimeoutMs }) {
+async function fetchIntoPart({ url, partPath, wantBytes, token, signal, onProgress, fetchImpl, stallTimeoutMs, openPart }) {
   if (signal?.aborted) throw signal.reason ?? new Error('The download was stopped.');
   let have = await sizeOf(partPath);
   // Bigger than the file can be: whatever this is, it is not a prefix of it.
@@ -353,7 +442,7 @@ async function fetchIntoPart({ url, partPath, wantBytes, token, signal, onProgre
   let lastByteAt = Date.now();
 
   const source = Readable.fromWeb(response.body);
-  const out = createWriteStream(partPath, { flags: append ? 'a' : 'w' });
+  const out = openPart(partPath, { flags: append ? 'a' : 'w' });
   let writeError = null;
   out.on('error', (error) => { writeError = writeError ?? error; });
 
@@ -429,6 +518,15 @@ async function fetchIntoPart({ url, partPath, wantBytes, token, signal, onProgre
 
   // A disk that cannot take the file is not a dropped connection, and
   // retrying would only fail the same way.
+  if (writeError && isDiskFull(writeError)) {
+    // The part is deleted: it holds the space the person now has to find, and
+    // as a hidden .part nothing on screen would tell them it is there.
+    const kept = await sizeOf(partPath);
+    await fs.rm(partPath, { force: true }).catch(() => {});
+    throw new Error(`The drive ${path.parse(partPath).root} is full: it ran out of space after `
+      + `${gb(kept)}${total ? ` of ${gb(total)}` : ''}. The part already downloaded was deleted to give `
+      + 'that space back. Free some space, then start the download again.');
+  }
   if (writeError) throw writeError;
   if (failure) {
     if (signal?.aborted) throw failure;
@@ -456,12 +554,14 @@ async function fetchIntoPart({ url, partPath, wantBytes, token, signal, onProgre
  * and then whenever the download is started again. Stop discards it: a 40 GB
  * fragment nobody asked to keep is not left on the disk.
  */
-async function downloadModel({ root, folder, filename, url, expectedBytes, sha256, token }, onProgress, signal, options = {}) {
+async function downloadModel({ root, folder, filename, url, expectedBytes, sha256, token, laterBytes }, onProgress, signal, options = {}) {
   const {
     fetchImpl = fetch,
     resumeDelaysMs = RESUME_DELAYS_MS,
     sleep = sleepFor,
     stallTimeoutMs = STALL_TIMEOUT_MS,
+    freeBytes = freeBytesOn,
+    openPart = createWriteStream,
   } = options;
   const safeName = assertSafeFilename(filename);
   const safeUrl = assertModelUrl(url);
@@ -479,13 +579,29 @@ async function downloadModel({ root, folder, filename, url, expectedBytes, sha25
   }
 
   const partPath = `${finalPath}.part`;
+
+  // Checked before a byte is fetched, against what this file still needs and
+  // what the model's later files will (`laterBytes`), so a 43 GB file is not
+  // fetched for a model whose next file cannot fit. A drive that filled
+  // partway used to end in "ENOSPC" and a hidden .part.
+  if (wantBytes) {
+    const later = Number.isFinite(laterBytes) && laterBytes > 0 ? laterBytes : 0;
+    const needed = wantBytes - Math.min(await sizeOf(partPath), wantBytes) + later;
+    const free = await freeBytes(dir).catch(() => null);
+    if (free !== null && free < needed + FREE_SPACE_RESERVE) {
+      throw new Error(`There is not enough free space on ${path.parse(dir).root}: this download needs `
+        + `${gb(needed)} more and the drive has ${gb(free)} free. RigMatch also leaves 1 GB free so the `
+        + 'computer keeps working. Free some space, then start the download again.');
+    }
+  }
+
   let resumes = 0;
   let refetched = false;
 
   for (;;) {
     let part;
     try {
-      part = await fetchIntoPart({ url: safeUrl, partPath, wantBytes, token, signal, onProgress, fetchImpl, stallTimeoutMs });
+      part = await fetchIntoPart({ url: safeUrl, partPath, wantBytes, token, signal, onProgress, fetchImpl, stallTimeoutMs, openPart });
     } catch (error) {
       if (signal?.aborted) {
         await fs.rm(partPath, { force: true }).catch(() => {});

@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 const { findAgentTask } = require('./agentTools.cjs');
 const { checkDrawing } = require('./drawingRound.cjs');
 // Shared with the speed test's runner, which must not carry this file's scoring.

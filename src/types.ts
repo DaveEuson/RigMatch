@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { BenchmarkQuestionType } from './benchmarkSuite.ts';
 import type { TaskScores } from './lib/taskScores.ts';
 import type { HardwareFit } from './lib/modelCatalog.ts';
@@ -134,6 +134,13 @@ export type CatalogModel = {
   description?: string;
   /** This size runs only in Ollama's cloud and cannot be downloaded. */
   cloudOnly?: boolean;
+  /**
+   * For a "latest" row, the size it is: ollama.com lists latest beside the
+   * sizes, as the same download as one of them (ollamaCatalog.cjs
+   * latestSizeTag). The grade reads it, so gpt-oss:latest is graded as the
+   * mixture of experts gpt-oss:20b is.
+   */
+  sizeTag?: string;
   /**
    * What runs this model. Absent means Ollama, which is nearly everything.
    *
@@ -600,6 +607,8 @@ export type GpuContention = {
   source: string | null;
   /** Why the card could not be read, when level is 'unknown'. */
   reason?: string;
+  /** One pool of shared memory (a Mac, a Jetson): it has a GPU, not a graphics card, and the words say so. */
+  shared?: true;
 };
 
 /** What ComfyUI reports about itself, or why it could not be reached. */
@@ -625,6 +634,12 @@ export type ComfyStatus = {
   execInfo?: unknown;
 };
 
+export type SecretBridge = {
+  /** `error` is a call that failed on a computer that does have encryption; `available: false` is one that has none. */
+  get: (name: 'openrouter-key') => Promise<{ available: boolean; value: string; error?: boolean }>;
+  set: (name: 'openrouter-key', value: string) => Promise<{ available: boolean; error?: boolean }>;
+};
+
 export type AgentArcadeApi = {
   /**
    * `checkForUpdates` permits the one outbound call on this path — asking NVIDIA
@@ -632,6 +647,8 @@ export type AgentArcadeApi = {
    * check; automatic refreshes must stay local.
    */
   getSystemProfile: (options?: { checkForUpdates?: boolean }) => Promise<SystemProfile>;
+  /** Credentials kept encrypted by the system; available is false where it has no encryption. */
+  secrets?: SecretBridge;
   /**
    * Hand a built preview document to the main process and get back a URL on a
    * scheme that does not inherit the app's CSP. Returns null in the browser
@@ -678,12 +695,14 @@ export type AgentArcadeApi = {
    * has already been verified against the running server, so a hit is safe to
    * offer; a miss falls back to the folder picker.
    */
-  comfyLocateFolder?: (baseUrl: string, serverCheckpoints: string[]) => Promise<{
+  /** serverCheckpoints is null when ComfyUI is stopped or busy: nothing to check against. */
+  comfyLocateFolder?: (baseUrl: string, serverCheckpoints: string[] | null) => Promise<{
     found: boolean; folder?: string; roots?: string[]; source: string;
     verdict?: { ok: boolean; reason?: string };
   }>;
-  comfyVerifyFolder?: (folder: string, serverCheckpoints: string[]) =>
-    Promise<{ ok: boolean; root?: string; reason?: string; warning?: string | null }>;
+  /** checked is false when serverCheckpoints was null and the folder was taken unchecked. */
+  comfyVerifyFolder?: (folder: string, serverCheckpoints: string[] | null) =>
+    Promise<{ ok: boolean; root?: string; reason?: string; warning?: string | null; checked?: boolean }>;
   comfyDownloadModel?: (request: {
     root: string; folder: string; filename: string; url: string;
     expectedBytes?: number; progressId?: string;
@@ -691,6 +710,8 @@ export type AgentArcadeApi = {
     sha256?: string;
     /** Sent only to huggingface.co, and only for a gated repository. */
     token?: string;
+    /** The bytes of the model's files after this one, checked for space with it. */
+    laterBytes?: number;
   }) => Promise<{ path: string; alreadyPresent: boolean; bytes: number }>;
   comfyAbortDownload?: (progressId: string) => Promise<boolean>;
   onComfyDownloadProgress?: (

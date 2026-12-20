@@ -1,6 +1,7 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 // comfyTransport reaches the preload bridge through api.ts, which reads
 // `window` on import. Same stub the other transport tests use.
@@ -91,4 +92,34 @@ test('the checkpoints the running server lists are what the folder is checked ag
   await locateComfyFolder('http://127.0.0.1:8188', d);
 
   assert.deepEqual(sawCheckpoints, ['sdxl-turbo.safetensors', 'sd15.safetensors']);
+});
+
+// Bug scan 2026-12-15, finding 12.
+const { checkpointListing } = await import('../src/lib/comfyTransport.ts');
+
+test('only a ComfyUI that answered gives a listing to check a folder against', () => {
+  assert.equal(checkpointListing({ reachable: false, checkpoints: [] }), null, 'stopped');
+  assert.equal(checkpointListing({ reachable: true, busy: true }), null, 'too busy to list');
+  assert.equal(checkpointListing({ reachable: true }), null, 'no list read');
+  assert.deepEqual(checkpointListing({ reachable: true, checkpoints: [] }), [], 'running with no models');
+  assert.deepEqual(checkpointListing({ reachable: true, checkpoints: ['a.safetensors'] }), ['a.safetensors']);
+});
+
+test('a stopped ComfyUI is searched for with no listing, not an empty one', async () => {
+  let saw;
+  const { deps: d } = deps({
+    reachable: false,
+    locate: async (_url, checkpoints) => {
+      saw = checkpoints;
+      return { found: false };
+    },
+  });
+  await locateComfyFolder('http://127.0.0.1:8188', d);
+  assert.equal(saw, null);
+});
+
+test('the folder picker sends the same listing', () => {
+  const source = readFileSync(new URL('../src/lib/comfyTransport.ts', import.meta.url), 'utf8');
+  assert.match(source, /api\.comfyVerifyFolder\(picked\.folder, checkpointListing\(status\)\)/);
+  assert.doesNotMatch(source, /status\.checkpoints \?\? \[\]/);
 });

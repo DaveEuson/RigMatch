@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Does ollama.com still serve the pull counts the Popularity column needs?
  *

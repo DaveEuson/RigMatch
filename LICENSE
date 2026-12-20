@@ -1,15 +1,21 @@
-Copyright (c) 2026 Dave Euson. All Rights Reserved.
+MIT License
 
-RigMatch is source-available, not open source.
+Copyright (c) 2026 Dave Euson
 
-The source code is published so that anyone can read it, audit it, and verify
-what the application does — in particular, that it runs models locally and does
-not send your data anywhere. You are welcome to read it for that purpose.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-No rights to use the source code are granted beyond reading it. Copying,
-distributing, modifying, or creating derivative works from this software or its
-source code, in whole or in part, is prohibited without the express written
-permission of the copyright owner.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-Using the released application itself is, of course, fine — that is what it is
-for.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

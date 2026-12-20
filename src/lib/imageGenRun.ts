@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Running one image-generation benchmark end to end.
  *
@@ -161,13 +161,14 @@ export async function runImageGeneration(options: ImageRunOptions): Promise<Imag
     const imageDataUrl = await transport.image(images[0]);
     const adherence = judge
       ? await judgeAdherence(judge, imageDataUrl, imagePrompt)
-      : { adherence: null as number | null };
+      : { adherence: null as number | null, sameAnswer: false };
 
     const scored = scoreImageGeneration({
       produced: true,
       elapsedMs,
       steps,
       adherence: adherence.adherence,
+      sameAnswer: adherence.sameAnswer,
     });
 
     return {
@@ -206,8 +207,8 @@ export async function judgeImageResult(
   imagePrompt: ImagePrompt,
 ): Promise<ImageRunResult> {
   if (result.error || !result.imageDataUrl) return result;
-  const { adherence } = await judgeAdherence(judge, result.imageDataUrl, imagePrompt);
-  const scored = scoreImageGeneration({ produced: true, elapsedMs: result.elapsedMs, steps: result.steps, adherence });
+  const { adherence, sameAnswer } = await judgeAdherence(judge, result.imageDataUrl, imagePrompt);
+  const scored = scoreImageGeneration({ produced: true, elapsedMs: result.elapsedMs, steps: result.steps, adherence, sameAnswer });
   return { ...result, adherence, ...scored };
 }
 

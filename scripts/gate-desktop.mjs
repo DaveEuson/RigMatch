@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * The run log, driven through the real desktop app.
  *

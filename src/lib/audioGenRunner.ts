@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * The half of the audio test that needs the Electron bridge, kept apart so the
  * decisions in audioGenChallenge and the runs in audioLineup stay testable.

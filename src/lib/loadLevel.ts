@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 
 /** How full a reading is: green below 70%, gold from 70, red from 90. */
 export function loadLevel(percent: number): 'ok' | 'busy' | 'full' {

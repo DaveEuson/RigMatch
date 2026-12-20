@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Between the RigScore screen and its runner (electron/rigScoreRunner.cjs):
  * what to ask for, which tiers can be asked for, and what an answer means.
@@ -9,12 +9,15 @@
  * can meet is tested without Electron.
  */
 import { formatGb } from './format.ts';
+import { gpuWord, memoryWord } from './machineWords.ts';
 import { speedBand, type SpeedBand } from './rigScoreScale.ts';
 import {
   RIG_HEADLINE_TIER,
   RIG_TIERS,
   RIG_WORKLOAD,
   measureTier,
+  sharedMemoryNeedsGb,
+  tierNeedsGb,
   tiersThatFit,
   type RigRun,
   type RigStamp,
@@ -144,16 +147,21 @@ export type TierAvailability =
   /** Not installed: the screen offers the download, which the person starts. */
   | { kind: 'needs-download'; sizeGb: number }
   /** The card cannot hold it: "not run", never zero. */
-  | { kind: 'too-big'; needGb: number; haveGb: number };
+  | { kind: 'too-big'; needGb: number; haveGb: number; shared?: boolean };
 
 export type RigMachineFit = { vramGb: number; isUnifiedMemory?: boolean };
 
 export function tierAvailability(tier: RigTier, machine: RigMachineFit, installed: readonly string[]): TierAvailability {
   if (!tiersThatFit(machine.vramGb, machine.isUnifiedMemory).some((fit) => fit.id === tier.id)) {
-    return { kind: 'too-big', needGb: tier.minVramGb, haveGb: machine.vramGb };
+    return { kind: 'too-big', needGb: tierNeedsGb(tier, machine.isUnifiedMemory), haveGb: machine.vramGb, ...(machine.isUnifiedMemory ? { shared: true } : {}) };
   }
   if (!installed.includes(tier.model)) return { kind: 'needs-download', sizeGb: tier.sizeGb };
   return { kind: 'ready' };
+}
+
+/** Why a tier is not run, for a table cell: "Not run: needs 26 GB of shared memory, and this computer has 16 GB." */
+export function tooBigText({ needGb, haveGb, shared }: { needGb: number; haveGb: number; shared?: boolean }): string {
+  return `Not run: needs ${needGb} GB of ${shared ? 'shared' : 'graphics'} memory, and this computer has ${formatGb(haveGb)}.`;
 }
 
 /** "Run all": every tier this PC can hold and already has, smallest first. */
@@ -195,8 +203,12 @@ type RigTarget = { label: string; model: string; sizeGb?: number; minVramGb?: nu
 type RigFailure = { kind: 'not-installed' | 'too-big' | 'busy' | 'stopped' | 'failed'; message: string };
 type RigDoneReply = Extract<RigRunReply, { status: 'done' }>;
 
-/** Every answer but a finished run, in the screen's words. */
-function failureFor(target: RigTarget, reply: Exclude<RigRunReply, RigDoneReply>): RigFailure {
+/**
+ * Every answer but a finished run, in the screen's words. `shared`: the
+ * computer has one pool of memory (a Mac, a Jetson), so it has a GPU, not a card.
+ */
+function failureFor(target: RigTarget, reply: Exclude<RigRunReply, RigDoneReply>, shared: boolean): RigFailure {
+  const gpu = gpuWord(shared);
   switch (reply.status) {
     case 'not-installed':
       return {
@@ -204,17 +216,20 @@ function failureFor(target: RigTarget, reply: Exclude<RigRunReply, RigDoneReply>
         message: `${target.model} is not installed.${target.sizeGb ? ` It is a ${formatGb(target.sizeGb)} download.` : ''}`,
       };
     case 'too-big': {
-      if (reply.error || !target.minVramGb) return { kind: 'too-big', message: `Not run: ${target.model} did not fit in this PC's memory.` };
+      if (reply.error || !target.minVramGb) return { kind: 'too-big', message: `Not run: ${target.model} did not fit in this computer's memory.` };
       const have = reply.machine?.vramGb;
+      const sharedHere = reply.machine?.isUnifiedMemory ?? shared;
+      // A Mac needs more shared memory than a card needs of its own: the model may use only a share of it (tierNeedsGb).
+      const need = sharedHere && target.sizeGb ? sharedMemoryNeedsGb(target.sizeGb) : target.minVramGb;
       return {
         kind: 'too-big',
-        message: `Not run: the ${target.label} tier needs ${target.minVramGb} GB of graphics memory${have ? `, and this PC has ${formatGb(have)}` : ''}.`,
+        message: `Not run: the ${target.label} tier needs ${need} GB of ${memoryWord(sharedHere)}${have ? `, and this computer has ${formatGb(have)}` : ''}.`,
       };
     }
     case 'busy':
       return {
         kind: 'busy',
-        message: `Ollama has ${listNames(reply.loadedModels)} loaded by another program. It shares the graphics card and would slow the test, so RigMatch leaves it alone and does not start. Ollama lets an idle model go after about five minutes, so close what is using it or wait, then run again.`,
+        message: `Ollama has ${listNames(reply.loadedModels)} loaded by another program. It shares the ${gpu} and would slow the test, so RigMatch leaves it alone and does not start. Ollama lets an idle model go after about five minutes, so close what is using it or wait, then run again.`,
       };
     case 'shared': {
       const who = [
@@ -223,7 +238,7 @@ function failureFor(target: RigTarget, reply: Exclude<RigRunReply, RigDoneReply>
       ];
       return {
         kind: 'busy',
-        message: `Not saved: ${listNames(who)} came to share the graphics card while the test ran, so the numbers would be low. Run again when nothing else is using Ollama.`,
+        message: `Not saved: ${listNames(who)} came to share the ${gpu} while the test ran, so the numbers would be low. Run again when nothing else is using Ollama.`,
       };
     }
     case 'stopped':
@@ -264,8 +279,8 @@ function disturbanceOf(reply: RigDoneReply): RigDisturbance {
 }
 
 /** What the runner's answer means, in the screen's words; a measure and a stamp when it ran. */
-export function assembleTierResult(tier: RigTier, reply: RigRunReply, completedAt: string): RigOutcome {
-  if (reply.status !== 'done') return failureFor(tier, reply);
+export function assembleTierResult(tier: RigTier, reply: RigRunReply, completedAt: string, shared = false): RigOutcome {
+  if (reply.status !== 'done') return failureFor(tier, reply, shared);
   const measure = measureOf(reply);
   if ('kind' in measure) return measure;
   return {
@@ -288,8 +303,8 @@ export type RigModelOutcome =
   | ({ kind: 'measured'; measure: TierMeasure; stamp: RigModelStamp; gpuShare: number | null } & RigDisturbance)
   | RigFailure;
 
-export function assembleModelResult(model: string, reply: RigRunReply): RigModelOutcome {
-  if (reply.status !== 'done') return failureFor({ label: model, model, noun: 'model' }, reply);
+export function assembleModelResult(model: string, reply: RigRunReply, shared = false): RigModelOutcome {
+  if (reply.status !== 'done') return failureFor({ label: model, model, noun: 'model' }, reply, shared);
   const measure = measureOf(reply);
   if ('kind' in measure) return measure;
   return { kind: 'measured', measure, stamp: { tier: 'model', ...stampParts(model, reply) }, gpuShare: reply.gpuShare, ...disturbanceOf(reply) };
@@ -300,8 +315,8 @@ export function assembleModelResult(model: string, reply: RigRunReply): RigModel
  * card, that the number is low, and what to do. Not a refusal: the numbers are
  * kept, and just not offered as a score to compare.
  */
-export function describeDisturbance(reasons: readonly string[] | undefined): string {
+export function describeDisturbance(reasons: readonly string[] | undefined, shared = false): string {
   const list = (reasons ?? []).filter(Boolean);
   const why = list.length ? ` (${list.join('; ')})` : '';
-  return `Something else used the graphics card while this ran${why}, so the numbers are lower than this PC can do. Close other graphics-heavy programs and run it again for a score you can compare.`;
+  return `Something else used the ${gpuWord(shared)} while this ran${why}, so the numbers are lower than this ${shared ? 'computer' : 'PC'} can do. Close other graphics-heavy programs and run it again for a score you can compare.`;
 }

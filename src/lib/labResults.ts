@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Advanced Lab / skill-test result layer: the shared types, localStorage
  * persistence, letter grading, and per-model artifact lookup. Extracted from
@@ -35,6 +35,22 @@ export type DemoArtifact = {
 /** True when a result carries an actual judge verdict (the "Judged …" check). */
 export function wasJudged(result: AdvancedLabResult): boolean {
   return (result.checks ?? []).some((check) => check.label.startsWith('Judged'));
+}
+
+/**
+ * Whether an Auto-improve pass replaces the best attempt so far. A judged score
+ * always beats an unjudged one: a structural 100 says only that the code has a
+ * canvas and key handlers, and it kept a broken original over a judged 90,
+ * which then ended the loop (bug scan 2026-12-15, finding 16). Between two of
+ * a kind the higher score wins, and a tie goes to the newer attempt.
+ */
+export function replacesBestAttempt(
+  next: Pick<DemoArtifact, 'judged' | 'score'>,
+  best: Pick<DemoArtifact, 'judged' | 'score'>,
+): boolean {
+  const nextJudged = next.judged === true;
+  if (nextJudged !== (best.judged === true)) return nextJudged;
+  return (next.score ?? 0) >= (best.score ?? 0);
 }
 
 /** One line in a result's rubric: a pass, a miss, or not checked at all. */
@@ -129,12 +145,35 @@ let heldResults: Record<string, AdvancedLabResult> | null = null;
 /** Why the last write failed, in words for the person; null once one succeeds. */
 let saveFailure: string | null = null;
 
+/**
+ * Results as they are saved: a reading test's picture is left out when it is
+ * one of RigMatch's own (its id is kept), and when it is a full-size picture
+ * saved before 0.11.5. Each was about 1.7 million characters, and three to
+ * five of them filled the 10 MB the app has for everything it saves.
+ */
+export const READING_PICTURE_MAX_CHARS = 200_000;
+export function compactForStorage(results: Record<string, AdvancedLabResult>): Record<string, AdvancedLabResult> {
+  let changed = false;
+  const compact: Record<string, AdvancedLabResult> = {};
+  for (const [key, result] of Object.entries(results)) {
+    if (result?.challenge === 'image-recognition' && result.imageDataUrl
+      && (result.picture || result.imageDataUrl.length > READING_PICTURE_MAX_CHARS)) {
+      const { imageDataUrl: _dropped, ...rest } = result;
+      compact[key] = rest;
+      changed = true;
+    } else {
+      compact[key] = result;
+    }
+  }
+  return changed ? compact : results;
+}
+
 /** Save every result; false when storage refused and the results are only held in memory. */
 export function writeAdvancedLabResults(results: Record<string, AdvancedLabResult>): boolean {
   let saved = false;
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(ADVANCED_LAB_STORAGE_KEY, JSON.stringify(results));
+      window.localStorage.setItem(ADVANCED_LAB_STORAGE_KEY, JSON.stringify(compactForStorage(results)));
       saved = true;
     } catch {
       // Storage full, or unavailable in a preview context.

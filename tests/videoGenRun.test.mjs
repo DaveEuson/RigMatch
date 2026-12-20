@@ -1,8 +1,8 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { runVideoGeneration } from '../src/lib/videoGenRun.ts';
+import { judgeVideoResult, runVideoGeneration } from '../src/lib/videoGenRun.ts';
 import { IMAGE_BENCHMARK_PROMPTS } from '../src/lib/imageGenScoring.ts';
 
 const PROMPT = IMAGE_BENCHMARK_PROMPTS[0];
@@ -36,7 +36,16 @@ function fakeClock() {
   return { now: () => t, sleep: async (ms) => { t += ms; }, advance: (ms) => { t += ms; } };
 }
 
-const yes = async () => 'Yes';
+/**
+ * A judge that looks: it answers each question about the picture, and misses
+ * the first thing the prompt asked for. A judge that says Yes to everything is
+ * not one that works (bug scan 2026-12-15, finding 15): it leaves the run unjudged.
+ */
+const looks = async (_image, question) => {
+  const index = PROMPT.propositions.findIndex((p) => question.startsWith(p.question));
+  return index === 0 || PROMPT.propositions[index]?.expected === false ? 'No' : 'Yes';
+};
+const alwaysYes = async () => 'Yes';
 const BASE = { checkpoint: 'ltxv-2b-distilled.safetensors', textEncoder: 't5xxl_fp8_e4m3fn.safetensors', imagePrompt: PROMPT };
 
 test('a shared ComfyUI is never freed', async () => {
@@ -64,11 +73,24 @@ test('freeing is not counted as generation time', async () => {
 
 test('a clean run returns the frame, the video reference and a judged score', async () => {
   const { transport } = fakeComfy();
-  const r = await runVideoGeneration({ transport, judge: yes, ...BASE, ...fakeClock() });
+  const r = await runVideoGeneration({ transport, judge: looks, ...BASE, ...fakeClock() });
   assert.equal(r.frameDataUrl, 'data:image/png;base64,AAAA');
   assert.deepEqual(r.videoRef, VIDEO);
   assert.equal(r.judged, true);
   assert.ok(r.score > 0);
+});
+
+test('a judge that says Yes to everything leaves the frame unjudged', async () => {
+  const { transport } = fakeComfy();
+  const r = await runVideoGeneration({ transport, judge: alwaysYes, ...BASE, ...fakeClock() });
+  assert.equal(r.adherence, null);
+  assert.equal(r.judged, false);
+  const check = r.checks.find((c) => c.label === 'Frame matches prompt');
+  assert.equal(check.detail, 'The judge gave every question the same answer, so it could not tell what is in the frame. This run is unjudged.');
+  // Judged after the render, the same way.
+  const later = await judgeVideoResult({ ...r, judged: false }, alwaysYes, PROMPT);
+  assert.equal(later.adherence, null);
+  assert.equal(later.judged, false);
 });
 
 test('the video is referenced, not inlined as a data URL', async () => {

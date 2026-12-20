@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { recordAchievements, resetAchievementsInMemory } from './lib/achievements';
 import {
@@ -91,13 +91,14 @@ import {
   reportResults,
   reportRows,
   reportStorageCandidates,
+  reportSaveNote,
   rerankReport,
   rescoreEntry,
 } from './lib/runReports';
 import type { NavId, NavItem } from './lib/appConfig';
 import { playCue, playJingle } from './lib/sound';
 import { nothingToRunNote } from './lib/skillRunNote';
-import { describeRunFailure, droppedOutMessage, showStoppedMessage } from './lib/runFailure';
+import { describeRunFailure, droppedOutMessage, SHOW_ALREADY_RUNNING, showStoppedMessage, stoppedPartwayMessage } from './lib/runFailure';
 import { ChannelSwitch } from './components/ChannelSwitch';
 import { TopBar } from './components/TopBar';
 import { comfyConnection, type ConnectionState } from './lib/serviceStatus';
@@ -186,6 +187,7 @@ import {
   toRunHardware,
   toRunHistoryEntry,
   writeRunHistory,
+  runHistorySaveNote,
   type RunHistory,
 } from './lib/runHistory';
 import { estimateBenchmarkMs, estimateSpeedDateMs } from './lib/runEstimates';
@@ -242,6 +244,7 @@ import {
   resultsOfShow,
   writeAdvancedLabResults,
   wasJudged,
+  replacesBestAttempt,
   checkState,
   type DemoArtifact,
   type AdvancedLabResult,
@@ -257,6 +260,7 @@ import {
   runCodeChallenge,
   runAdvancedListeningChallenge,
   runAdvancedVisionChallenge,
+  readingPictureSrc,
   DEFAULT_VISION_TEST_IMAGE,
   VISION_TEST_IMAGES,
 } from './lib/labChallenges';
@@ -364,6 +368,18 @@ const QUICK_CHECK_WARNING_KEY = QUICK_CHECK_SHEET_STORAGE_KEY;
 const initialHosts = isDesktopRuntime ? [] : demoHosts.filter((host) => host.isLocal);
 const initialSelectedHostId = initialHosts[0]?.id ?? 'localhost';
 
+// Start empty on desktop: pre-picking five models made the wizard tick "Pick"
+// as done before the user chose anything, showed the alternatives grayed out
+// as "Lineup full", and told people to pick while having already picked for
+// them. Simple Mode offers an explicit "Choose for me" instead. The browser
+// demo keeps a filled lineup so the flow can be explored without setup.
+// "Clear all data" starts from here too: it refilled the five, Pick showed
+// done and offered "Download 5 models" unchecked against the card (bug scan
+// 2026-12-15, finding 27).
+function startingShortlist(): Set<string> {
+  return new Set(isDesktopRuntime ? [] : DEFAULT_SHORTLIST_IDS);
+}
+
 const LM_STUDIO_HOST_ID = 'lm-studio-localhost';
 /** LM Studio's row in My PC's host table: the full refresh and the reconnect check both add it. */
 function lmStudioHostFor(status: OllamaStatus, hostname: string): NetworkHost {
@@ -419,6 +435,7 @@ const SKILL_FOR_TEST: Record<'reading' | 'listening' | 'code' | 'app', 'vision' 
 
 function App() {
   const savedHistory = useMemo(() => getSavedHistory(), []);
+  const savedChat = useMemo(() => savedHistory?.chatMessagesByModel ?? getSavedChat(), [savedHistory]);
   // On desktop, start with no benchmark data — the demo transcript/scores are
   // preview-only sample data and must not appear as if the user ran a real test.
   // (modelScores is gated the same way below.)
@@ -450,14 +467,7 @@ function App() {
   useEffect(() => {
     queuedModelIdsRef.current = queuedModelIds;
   }, [queuedModelIds]);
-  // Start empty on desktop: pre-picking five models made the wizard tick "Pick"
-  // as done before the user chose anything, showed the alternatives grayed out
-  // as "Lineup full", and told people to pick while having already picked for
-  // them. Simple Mode offers an explicit "Choose for me" instead. The browser
-  // demo keeps a filled lineup so the flow can be explored without setup.
-  const [shortlistIds, setShortlistIds] = useState<Set<string>>(
-    () => new Set(isDesktopRuntime ? [] : DEFAULT_SHORTLIST_IDS),
-  );
+  const [shortlistIds, setShortlistIds] = useState<Set<string>>(startingShortlist);
   const [isScanningRig, setIsScanningRig] = useState(false);
   const [isBenchmarking, setIsBenchmarking] = useState(false);
   const [externalBenchmark, setExternalBenchmark] = useState<BenchmarkStatus | null>(null);
@@ -575,9 +585,7 @@ function App() {
     // the demo page; it is never persisted and never reaches desktop.
     if (!isDesktopRuntime) return demoRunHistory();
     const stored = readRunHistory();
-    const seeded = seedFromBenchmarkResults(stored, savedHistory?.benchmarkByModel ?? {}, savedHistory?.modelScores ?? {});
-    if (seeded !== stored) writeRunHistory(seeded);
-    return seeded;
+    return seedFromBenchmarkResults(stored, savedHistory?.benchmarkByModel ?? {}, savedHistory?.modelScores ?? {});
   });
   // Derived, not tracked separately: before 0.3.8 this was its own useState that
   // was never persisted, so every trend reset on close.
@@ -644,6 +652,8 @@ function App() {
     skipQuestions: false,
   });
   const [skillRunStatus, setSkillRunStatus] = useState<SkillRunStatus>({ phase: 'idle', label: '', completed: 0, total: 0 });
+  /** A show, a test or a skill run is going: the main process runs one at a time. */
+  const showRunning = isListTesting || isBenchmarking || skillRunStatus.phase === 'running' || Boolean(externalBenchmark?.running);
   const [demoPopup, setDemoPopup] = useState<DemoArtifact[] | null>(null);
   // Live "watch it work" stream for an in-flight skill test (build / recognize).
   const [liveBuild, setLiveBuild] = useState<{ model: string; kind: 'app' | 'image' | 'vision'; text: string; done: boolean; error?: string } | null>(null);
@@ -928,7 +938,7 @@ function App() {
     selectedRow,
     ollama,
     welcomeMessage: welcomeChatMessage,
-    initialMessagesByModel: savedHistory?.chatMessagesByModel ?? {},
+    initialMessagesByModel: savedChat,
     setActivity,
     imageGeneration: chatImageGeneration,
   });
@@ -1055,8 +1065,8 @@ function App() {
   );
   // The Top Match on screen, when it is on this PC: what "keeping your match" keeps.
   const cleanupKeep = useMemo(
-    () => topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches),
-    [modelRows, modelScores, system.gpu.vramGb, clearedTopMatches],
+    () => topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model),
+    [modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model],
   );
   const exceptTopPickRowsForCleanup = useMemo(
     () => rowsExceptTopPick(modelRows, cleanupKeep),
@@ -1096,11 +1106,7 @@ function App() {
         gpuContention: runGpuContentionRef.current,
       });
     });
-    setRunHistory((current) => {
-      const next = appendRuns(current, entries);
-      if (next !== current) writeRunHistory(next);
-      return next;
-    });
+    setRunHistory((current) => appendRuns(current, entries));
   }, [currentSuiteName, system]);
   /**
    * Keep a finished test as a report that can be reopened: its ranking and
@@ -1137,8 +1143,8 @@ function App() {
     [modelRows, queuedRows, system.storage.availableGb],
   );
   const topRigPick = useMemo(
-    () => getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches),
-    [clearedTopMatches, modelRows, modelScores, system.gpu.vramGb],
+    () => getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model),
+    [clearedTopMatches, modelRows, modelScores, system.gpu.vramGb, system.gpu.model],
   );
 
   /**
@@ -1195,7 +1201,7 @@ function App() {
         // same. State the numbers a beginner actually needs to judge it.
         // Not "2 of 0.5 GB": under USABLE_VRAM_MIN_GB the model runs on the processor.
         fitDetail: row.sizeGb && vramGb >= USABLE_VRAM_MIN_GB
-          ? `${Math.round(row.sizeGb * 10) / 10} of ${formatGb(vramGb)}`
+          ? `${row.sizeGb.toFixed(1)} of ${formatGb(vramGb)}`
           : row.sizeGb
             ? `${formatGb(row.sizeGb)} on disk`
             : '',
@@ -1292,6 +1298,20 @@ function App() {
     // an unrelated message and appear to fix it.
     setSimpleNoticeAction(action ?? null);
   }, []);
+
+  // What a save of the test timeline or the test history came to. A store that
+  // could not be saved at all is said once, until a save of it lands again; a
+  // partial save is a status line each time, as for the scores' history.
+  const saveFailedRef = useRef(new Set<string>());
+  const noteSaveOutcome = useCallback((store: 'timeline' | 'reports', note: string | null, failed: boolean) => {
+    if (failed) {
+      if (!saveFailedRef.current.has(store) && note) tellUser(note);
+      saveFailedRef.current.add(store);
+      return;
+    }
+    saveFailedRef.current.delete(store);
+    if (note) setActivity(note);
+  }, [tellUser]);
 
   // A Lab result storage refused is held for the session (labResults.ts). Said
   // once here, since the test's own screen reports a clean finish either way.
@@ -1544,11 +1564,7 @@ function App() {
       setPendingScoreClear(null);
       // Clear the timeline too — otherwise "clear all" leaves trends behind and
       // the next run reports a delta against a score the user thought was gone.
-      setRunHistory(() => {
-        const cleared = emptyRunHistory();
-        writeRunHistory(cleared);
-        return cleared;
-      });
+      setRunHistory(emptyRunHistory());
       // Reports carry every model's answers. Written here because the save
       // effect skips an empty list.
       setRunReports([]);
@@ -1565,11 +1581,7 @@ function App() {
     setBenchmarkByModel((current) => removeBenchmarkResults(current, aliases));
     setListTestResult((current) => removeListTestScores(current, aliases));
     setClearedTopMatches((current) => removeSetValues(current, aliases));
-    setRunHistory((current) => {
-      const next = removeRuns(current, aliases);
-      if (next !== current) writeRunHistory(next);
-      return next;
-    });
+    setRunHistory((current) => removeRuns(current, aliases));
     clearModelFromBlindTaste(aliases);
     setRunReports((current) => {
       const next = removeModelFromReports(current, aliases);
@@ -2053,6 +2065,9 @@ function App() {
       // clearAppStorage. The state resets below then stop the save effects
       // writing anything back, and stop the UI showing data that is gone.
       clearAppStorage();
+      // The speed test and context check hold their results in memory, and the
+      // next run would write the cleared ones back.
+      rigScoreSession.reloadSaved();
       // Same invariant as initialBenchmark above: on desktop the demo transcript
       // and scores must never appear as if the user ran a real test. Clearing
       // everything and then seeding sample data is the worst place to break it —
@@ -2065,7 +2080,7 @@ function App() {
       setListTestResult(null);
     setReportReady(false);
       setQueuedModelIds(new Set<string>());
-      setShortlistIds(new Set(DEFAULT_SHORTLIST_IDS));
+      setShortlistIds(startingShortlist());
       setPendingRunMode(null);
       setPendingSingleModel(null);
       setBenchmarkQuestionCount(10);
@@ -2692,11 +2707,7 @@ function App() {
         : current));
       setRunReports((current) => replaceRunInReports(current, retested, rescoreEntry, rerankReport));
       // The timeline keeps one entry per run, so the run's entry takes the new score in place.
-      setRunHistory((current) => {
-        const next = replaceRunScores(current, retested, toTestedModelScore(retested).preciseTotal);
-        if (next !== current) writeRunHistory(next);
-        return next;
-      });
+      setRunHistory((current) => replaceRunScores(current, retested, toTestedModelScore(retested).preciseTotal));
       const answer = retested.prompts.find((prompt) => prompt.id === promptId);
       tellUser(answer?.timedOut
         ? `${label} ran out of time again, so the score is unchanged. Something may still be using the graphics card.${busyNote}`
@@ -2957,7 +2968,7 @@ function App() {
     if (needed.length === 0) return true;
 
     setActivity(`Downloading ${needed.map((m) => m.label).join(' + ')} — ${formatBytesGb(totalBytes)} in total.`);
-    for (const item of needed) {
+    for (const [index, item] of needed.entries()) {
       // A video model and its encoder are two files; Stop during the first
       // must not be followed by the second starting anyway.
       if (pullQueueShouldStop()) return false;
@@ -2990,6 +3001,8 @@ function App() {
           // gated file, and the downloader keeps it off the CDN.
           sha256: item.sha256,
           token: item.gated ? readHuggingFaceToken() || undefined : undefined,
+          // Free space is checked for the whole model before its first file.
+          laterBytes: needed.slice(index + 1).reduce((sum, later) => sum + later.bytes, 0),
         });
       } catch (error) {
         // A canceled stream lands here too; say stopped rather than failed,
@@ -3540,9 +3553,31 @@ function App() {
 
   /** Resolves true only when the show finished with results: the Code round builds after nothing else. */
   const runListTest = useCallback(async (questionsOverride?: BenchmarkQuestion[]): Promise<boolean> => {
+    // One show at a time. During a show the wizard's done steps stay
+    // clickable, and Start began a second show on top of the first: the main
+    // process refused every contestant ("A benchmark is already running",
+    // reported as Ollama's words) and the first show ran on behind it. The
+    // show already running stays on screen.
+    if (showRunning) {
+      tellUser(SHOW_ALREADY_RUNNING);
+      return false;
+    }
     // The main process refuses every contestant during a speed test, and the
-    // show would end with no results; say so before starting.
+    // show would end with no results; say so before starting. As a failed run,
+    // as below: a toast alone left Simple Mode waiting on Compare with no Stop,
+    // or crowned the last show's winner again.
     if (rigScoreBusy(rigScoreSession.getState())) {
+      setRunProgress({
+        mode: 'speed-date',
+        phase: 'failed',
+        label: 'Speed Dating',
+        currentModel: 'Waiting',
+        completed: 0,
+        total: 0,
+        percent: 0,
+        message: RIG_SCORE_BUSY,
+        failureKind: 'other',
+      });
       tellUser(RIG_SCORE_BUSY);
       return false;
     }
@@ -3567,7 +3602,15 @@ function App() {
     // shortlisted models can all be platform-incompatible, which this filter
     // removes but the download step's count does not.
     if (runnableRows.length < MIN_CONTESTANTS) {
-      const why = runnableRows.length === 0
+      // Ollama was down when RigMatch last looked, so the installed list is
+      // stale: the offline poll runs every 15 s. Run again straight after
+      // starting Ollama said the models were not installed. Look now, and say
+      // what is true.
+      const stale = !ollama.ready && !shortlistedRows.every((row) => row.localProvider === 'lm-studio');
+      if (stale) void refreshProviderStatus();
+      const why = stale
+        ? 'Ollama was not answering when RigMatch last checked. RigMatch is checking again now; run the show again in a few seconds.'
+        : runnableRows.length === 0
         // Scoped to chat models for the same reason as onChooseForMe above.
         ? 'No installed chat models can run on this computer yet. Download at least two that fit.'
         : `Speed Dating needs at least ${MIN_CONTESTANTS} installed models that run on this computer.`;
@@ -3586,7 +3629,7 @@ function App() {
         total: runnableRows.length,
         percent: 0,
         message: why,
-        failureKind: 'too-few',
+        failureKind: stale ? 'unreachable' : 'too-few',
       });
       setActivity(why);
       return false;
@@ -3641,6 +3684,7 @@ function App() {
       // slow question was enough. Now that model sits out and the show goes on.
       const failures: RunFailure[] = [];
       let stoppedByUser = false;
+      let stoppedDuring: string | null = null;
       for (const [index, row] of runnableRows.entries()) {
         const progressId = `${listRunId}-${index}`;
         activeBenchmarkProgressIdRef.current = progressId;
@@ -3689,6 +3733,7 @@ function App() {
           // Stop ends the show. Anything else ends only this contestant's run.
           if (stopRunRef.current || failure.kind === 'stopped') {
             stoppedByUser = true;
+            stoppedDuring = row.displayName;
             break;
           }
           failures.push({ model: row.displayName, ...failure });
@@ -3775,6 +3820,34 @@ function App() {
         setActivity(ended.message);
         endBlindShow();
         void refreshProviderStatus();
+        return false;
+      }
+      // Stopped before every model had its turn: the finished scores are kept
+      // (above), and nobody is crowned from part of a show.
+      if ((stoppedByUser || stopRunRef.current) && results.length + failures.length < runnableRows.length) {
+        const message = stoppedPartwayMessage(results.map((result) => result.model), stoppedDuring, getFriendlyModelName);
+        await agentArcadeApi.appendLog({
+          level: 'info',
+          source: 'renderer',
+          message: 'Speed Dating stopped before every model finished',
+          details: { finished: results.map((result) => result.model), stoppedDuring, failures },
+        }).catch(() => undefined);
+        setRunProgress((current) => ({
+          mode: 'speed-date',
+          phase: 'failed',
+          label: 'Speed Dating',
+          currentModel: stoppedDuring ?? results[results.length - 1].model,
+          completed: current?.completed ?? results.length,
+          total: runnableRows.length,
+          percent: current?.percent ?? 0,
+          message,
+          failureKind: 'stopped',
+          failedModels: [...failures],
+          lastResult: current?.lastResult,
+        }));
+        if (uiMode !== 'beginner') tellUser(message);
+        setActivity(message);
+        endBlindShow();
         return false;
       }
       // Crowned at the fader the show was started at, which is where the Top
@@ -3887,7 +3960,7 @@ function App() {
       activeBenchmarkProgressIdRef.current = null;
       setIsListTesting(false);
     }
-  }, [benchmarkPromptPlan, benchmarkQuestionCount, currentSuiteName, loadLogs, ollama, recordRuns, saveTestReport, refreshProviderStatus, selectNav, selectedHost, shortlistedRows, system.hostname, system.platform, uiMode, skillJudgeFor, rigStampForModel, tellUser, autoJudgeModels, judgeEndpoints, blindOn, beginBlindShow, finishBlindShow, endBlindShow, sampling]);
+  }, [benchmarkPromptPlan, benchmarkQuestionCount, currentSuiteName, showRunning, loadLogs, ollama, recordRuns, saveTestReport, refreshProviderStatus, selectNav, selectedHost, shortlistedRows, system.hostname, system.platform, uiMode, skillJudgeFor, rigStampForModel, tellUser, autoJudgeModels, judgeEndpoints, blindOn, beginBlindShow, finishBlindShow, endBlindShow, sampling]);
 
   /**
    * A skill run that throws must not leave the mini bar spinning forever.
@@ -4210,7 +4283,7 @@ function App() {
           // and its result carries the name a person reads.
           demos.push({ model: result.model, kind: 'image', imageDataUrl: result.imageDataUrl, note: describeLabFailure(result), grade: result.grade, score: result.score });
         } else if (job.kind === 'vision') {
-          demos.push({ model: job.model, kind: 'vision', imageDataUrl: result.imageDataUrl, description: result.response, note: describeLabFailure(result), grade: result.grade, score: result.score });
+          demos.push({ model: job.model, kind: 'vision', imageDataUrl: readingPictureSrc(result), description: result.response, note: describeLabFailure(result), grade: result.grade, score: result.score });
         }
       }
     }
@@ -4439,8 +4512,8 @@ function App() {
   }, [runImprovePass]);
 
   // Auto-improve: run up to N improve passes back to back, each feeding the
-  // latest code forward, and keep the BEST-scoring attempt (with judge grading on,
-  // "best" genuinely means "most working"). Stops early on a strong score or when
+  // latest code forward, and keep the BEST attempt: a judged score beats an
+  // unjudged one, then the higher score wins (replacesBestAttempt). Stops early on a strong score or when
   // the user hits Stop. Always ends showing something — the best attempt so far.
   const autoImproveAppBuilder = useCallback(async (previousDemo: DemoArtifact, times: number) => {
     const { model, html: startHtml } = previousDemo;
@@ -4468,8 +4541,9 @@ function App() {
       latestHtml = attempt.html;
       reviewNote = extractJudgedProblem(attempt.result.checks);
       const passJudged = wasJudged(attempt.result);
-      if ((attempt.result.score ?? 0) >= (best.score ?? 0)) {
-        best = { model, kind: 'app', html: attempt.html, judged: passJudged, grade: attempt.result.grade, score: attempt.result.score };
+      const candidate: DemoArtifact = { model, kind: 'app', html: attempt.html, judged: passJudged, grade: attempt.result.grade, score: attempt.result.score };
+      if (replacesBestAttempt(candidate, best)) {
+        best = candidate;
         writeAdvancedLabResults({ ...readAdvancedLabResults(), [model]: attempt.result });
       }
       // A strong score only ends the loop when the JUDGE actually verified this
@@ -4502,6 +4576,12 @@ function App() {
    * runs: questions, questions and then an app, or a skill test alone.
    */
   const startSimpleShow = useCallback(() => {
+    // A show is running: Start leaves it alone (see runListTest). Clearing the
+    // state below would cut the running show's results out of its own round.
+    if (showRunning) {
+      tellUser(SHOW_ALREADY_RUNNING);
+      return;
+    }
     // Clear the last round's ending before starting this one: the wizard
     // releases its Compare step when the run it is watching goes from running
     // to finished, and a 'complete' left over from the previous show is
@@ -4524,7 +4604,7 @@ function App() {
       return;
     }
     void runSkillTestsAfterRun(models, wizardSkill as 'app-builder' | 'vision' | 'listening').catch(reportSkillRunFailure);
-  }, [reportSkillRunFailure, runListTest, runSkillTestsAfterRun, shortlistedRows, wizardRound, wizardSkill]);
+  }, [reportSkillRunFailure, runListTest, runSkillTestsAfterRun, shortlistedRows, showRunning, tellUser, wizardRound, wizardSkill]);
 
   const closeRunSheet = useCallback(() => {
     setPendingRunMode(null);
@@ -4688,8 +4768,19 @@ function App() {
    */
   useEffect(() => {
     if (runReports.length === 0) return;
-    writeLocalJsonWithFallback(RUN_REPORTS_STORAGE_KEY, reportStorageCandidates(runReports));
-  }, [runReports]);
+    const written = writeLocalJsonWithFallback(RUN_REPORTS_STORAGE_KEY, reportStorageCandidates(runReports));
+    noteSaveOutcome('reports', reportSaveNote(written), written < 0);
+  }, [runReports, noteSaveOutcome]);
+
+  // Every change to the timeline is written here, the one place that can say
+  // when storage refused it. writeRunHistory kept the newest 50 runs when the
+  // full write failed and told nobody: up to 150 runs and their trends were
+  // gone at the next launch (bug scan 2026-12-15, finding 26).
+  useEffect(() => {
+    if (!isDesktopRuntime) return;
+    const written = writeRunHistory(runHistory);
+    noteSaveOutcome('timeline', runHistorySaveNote(written), written !== null && written.saved < 0);
+  }, [runHistory, noteSaveOutcome]);
 
   useEffect(() => {
     writeLocal(UI_MODE_STORAGE_KEY, uiMode);
@@ -6247,6 +6338,26 @@ function getSavedHistory(): PersistedHistory | null {
     };
   } catch {
     return null;
+  }
+}
+
+/**
+ * The in-app chat saved beside the scores, whether or not any score is.
+ *
+ * getSavedHistory returns null with no scores, and the chat went with it: the
+ * save that runs at launch then wrote an empty chat over the file. Anyone who
+ * chatted before testing anything, or pressed "Clear all scores" (which says
+ * chat is kept), lost every conversation at the next start.
+ */
+function getSavedChat(): Record<string, ChatMessage[]> {
+  try {
+    const saved = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!saved) return {};
+    const parsed = JSON.parse(saved) as Partial<PersistedHistory>;
+    const selectedModel = typeof parsed.selectedModel === 'string' ? parsed.selectedModel : 'qwen2.5:7b';
+    return normalizeSavedChatMessagesByModel(parsed.chatMessagesByModel, parsed.chatMessages, selectedModel);
+  } catch {
+    return {};
   }
 }
 

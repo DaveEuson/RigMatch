@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import {
   demoBenchmark,
   demoDrawingFor,
@@ -16,7 +16,7 @@ import { createRigScoreDemo } from './lib/rigScoreDemo.ts';
 const delay = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 const OLLAMA_DOWNLOAD_URL = 'https://ollama.com/download';
 const RIGMATCH_RELEASES_URL = 'https://github.com/daveeuson/RigMatch/releases';
-const APP_VERSION = '0.11.0';
+const APP_VERSION = '0.11.4';
 
 // Sample App Builder output used to simulate token streaming in preview mode —
 // prose "reasoning" followed by a real single-file interactive canvas app.

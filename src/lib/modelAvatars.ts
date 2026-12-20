@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { getModelFamily, type ModelFamilyId } from './modelOrigins.ts';
 import machineAvatarLocal from '../assets/machine-avatar-local.webp';
 import modelAvatarAjax from '../assets/model-avatar-ajax.webp';

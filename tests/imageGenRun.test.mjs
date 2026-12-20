@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -36,20 +36,43 @@ function fakeClock(startAt = 0) {
   return { now: () => t, sleep: async (ms) => { t += ms; }, advance: (ms) => { t += ms; } };
 }
 
+/**
+ * A judge that looks: it answers each question about the picture, and misses
+ * the first thing the prompt asked for. A judge that says Yes to everything is
+ * not one that works (bug scan 2026-12-15, finding 15): it leaves the run unjudged.
+ */
+const looks = async (_image, question) => {
+  const index = PROMPT.propositions.findIndex((p) => question.startsWith(p.question));
+  return index === 0 || PROMPT.propositions[index]?.expected === false ? 'No' : 'Yes';
+};
 const alwaysYes = async () => 'Yes';
 
 test('a clean run returns the image and a judged score', async () => {
   const { transport } = fakeComfy();
   const clock = fakeClock();
   const result = await runImageGeneration({
-    transport, judge: alwaysYes, checkpoint: 'sd15.safetensors', imagePrompt: PROMPT, ...clock,
+    transport, judge: looks, checkpoint: 'sd15.safetensors', imagePrompt: PROMPT, ...clock,
   });
 
   assert.equal(result.imageDataUrl, 'data:image/png;base64,AAAA');
   assert.equal(result.judged, true);
   assert.ok(result.score > 0);
-  // The prompt has a proposition expected false, so a yes-machine cannot be 1.
-  assert.ok(result.adherence < 1);
+  assert.equal(result.adherence, 0.8);
+});
+
+test('a judge that says Yes to everything leaves the picture unjudged', async () => {
+  // Four of the five questions expect yes, so it scored 0.8, the pass line: a
+  // blank picture scored 90 and could win.
+  const { transport } = fakeComfy();
+  const result = await runImageGeneration({
+    transport, judge: alwaysYes, checkpoint: 'sd15.safetensors', imagePrompt: PROMPT, ...fakeClock(),
+  });
+  assert.equal(result.adherence, null);
+  assert.equal(result.judged, false);
+  assert.ok(result.score < 90);
+  const check = result.checks.find((c) => c.label === 'Prompt followed');
+  assert.equal(check.unchecked, true);
+  assert.equal(check.detail, 'The judge gave every question the same answer, so it could not tell what is in the picture. This run is unjudged.');
 });
 
 test('a run that fails mid-graph reports the ComfyUI error, not a silent zero', async () => {

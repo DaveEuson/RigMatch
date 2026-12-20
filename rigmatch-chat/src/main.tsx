@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
@@ -37,3 +37,9 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+// index.html's error handler is for a page that never started: it replaces the
+// whole page with the error. Once React is running, a stray error in a click
+// handler must not wipe the chat and the window's only close button with it;
+// render errors are the ErrorBoundary's, and the rest go to the console.
+window.onerror = null;

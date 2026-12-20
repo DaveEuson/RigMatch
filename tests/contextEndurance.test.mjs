@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const {
   SIZE_TOLERANCE, buildEndurancePrompt, calibrateLines, promptSizeOk, normalizeEnduranceRequest, runEndurance,
 } = require('../electron/enduranceRunner.cjs');
-const { unloadOllamaModel } = require('../electron/rigScoreRunner.cjs');
+const { unloadOllamaModel, noteStillReleasing } = require('../electron/rigScoreRunner.cjs');
 const { fetchJson } = await import('../cli/ollamaHttp.ts');
 const {
   ENDURANCE_STAGES, ENDURANCE_NUM_PREDICT, ENDURANCE_SPEED_KEPT_MIN, ENDURANCE_ON_CARD_MIN,
@@ -130,17 +130,17 @@ test('the three real result sets: the 3B and the 8B hold to 16K, the 14B slows d
   assert.match(big.detail, /At 16K it writes at 13 tok\/s, 31% of its 2K speed\. Only 87% of the model fits on the graphics card there; the rest runs from system memory\./);
 });
 
-test('the thresholds are 55% of the 2K speed and 92% on the card, and a stage is flagged only under them', () => {
-  assert.equal(ENDURANCE_SPEED_KEPT_MIN, 0.55);
+test('the thresholds are 50% of the 2K speed and 92% on the card, and a stage is flagged only under them', () => {
+  assert.equal(ENDURANCE_SPEED_KEPT_MIN, 0.5);
   assert.equal(ENDURANCE_ON_CARD_MIN, 0.92);
   const with16k = (writing, share) => {
     const stages = realStages('qwen3:8b');
     stages[2] = readingOf(ENDURANCE_STAGES[2], [14390, 3211, writing, 3, share, 16384]);
     return enduranceVerdict(resultOf(stages).stages);
   };
-  assert.equal(with16k(74 * 0.56, 1).kind, 'holds', 'just over 55% is the ordinary cost of a longer context');
-  assert.equal(with16k(74 * 0.54, 1).kind, 'slows');
-  assert.equal(with16k(74 * 0.54, 1).headline, 'Slows down past 8K', 'no spill, so no cause is claimed');
+  assert.equal(with16k(74 * 0.51, 1).kind, 'holds', 'just over 50% is the ordinary cost of a longer context');
+  assert.equal(with16k(74 * 0.49, 1).kind, 'slows');
+  assert.equal(with16k(74 * 0.49, 1).headline, 'Slows down past 8K', 'no spill, so no cause is claimed');
   assert.equal(with16k(74 * 0.9, 0.92).kind, 'holds', '92% on the card is not flagged');
   const spill = with16k(74 * 0.9, 0.91);
   assert.equal(spill.kind, 'spills', 'under 92% on the card, with the speed still fine');
@@ -212,7 +212,7 @@ test('it says how long before it starts: minutes, and more for a bigger, slower 
 
 // ---- The runner, against a stand-in Ollama -------------------------------------------
 
-async function run({ fake, request = enduranceRequest(MODEL, 'run-1'), signal, progress = [] } = {}) {
+async function run({ fake, request = enduranceRequest(MODEL, 'run-1'), signal, progress = [], ...overrides } = {}) {
   let nonce = 0;
   let key = 1000;
   return runEndurance({
@@ -225,6 +225,7 @@ async function run({ fake, request = enduranceRequest(MODEL, 'run-1'), signal, p
     onProgress: (update) => progress.push(update),
     makeNonce: () => `nonce-${(nonce += 1)}`,
     makePasskey: () => `RM-${(key += 1)}`,
+    ...overrides,
   });
 }
 
@@ -316,6 +317,25 @@ test('a prompt Ollama cut is marked as the wrong size, not as the model forgetti
   }
 });
 
+test('a context reading smaller than the prompt it held is not a cut prompt', () => {
+  // An Apple M4 on Ollama's MLX runner (0.40.16, 2026-11-18): the runner took
+  // the bigger context without loading the model again, and /api/ps went on
+  // reporting the 2K it was first loaded with. The 8K and 16K prompts went in
+  // whole (6,221 and 14,667 tokens, passkey kept), under a note that said
+  // Ollama had cut them to 2K. The prompt sizes, the 2K readings and the 0 s
+  // loads are that run's; the speeds stand in for it.
+  const result = resultOf([
+    readingOf(ENDURANCE_STAGES[0], [300, 900, 39, 4, 1, 2048]),
+    readingOf(ENDURANCE_STAGES[1], [6221, 900, 30, 0, 1, 2048]),
+    readingOf(ENDURANCE_STAGES[2], [14667, 900, 24, 0, 1, 2048]),
+  ]);
+  assert.deepEqual(result.stages.map((stage) => stage.sizeOk), [true, true, true]);
+  assert.deepEqual(result.stages.map((stage) => stage.contextShort), [false, false, false]);
+  assert.deepEqual(result.stages.map((stage) => stage.contextReported), [2048, 2048, 2048], 'the reading itself is kept as Ollama gave it');
+  assert.doesNotMatch(result.verdict.notes.join(' '), /gave the model a context/);
+  assert.equal(result.verdict.kind, 'holds');
+});
+
 test('the verdict from a full run: speed kept, spill and a forgotten passkey are each found', async () => {
   const fake = await fakeOllama({
     installed: [MODEL],
@@ -350,6 +370,52 @@ test('another program\'s model is never run beside: it refuses, loads nothing an
     }
   } finally {
     await fake.close();
+  }
+});
+
+test("RigMatch's own chat model, slow to leave after beforeRun freed it, is waited for and not taken for another program's", async () => {
+  // A big model on a slow card: still listed 400 ms after its unload.
+  const fake = await fakeOllama({ installed: [MODEL], loaded: ['qwen3.5:9b'], releaseMs: 400, onGenerate: simulate() });
+  const stuck = await fakeOllama({ installed: [MODEL], loaded: ['qwen3.5:9b'], onGenerate: simulate() });
+  try {
+    // As main.cjs's beforeRun does: unload it, and note it if the unload's own wait runs out first.
+    const beforeRun = async () => {
+      if (!(await unloadOllamaModel({ fetchJson, baseUrl: fake.url, model: 'qwen3.5:9b', settleMs: 50, pollMs: 10 }))) noteStillReleasing(fake.url, 'qwen3.5:9b');
+    };
+    const reply = await run({ fake, beforeRun });
+    assert.equal(reply.status, 'done');
+    assert.ok(fake.loads().every((model) => model === MODEL));
+
+    // Still there when the wait runs out: the check does not start, and says why without blaming another program.
+    noteStillReleasing(stuck.url, 'qwen3.5:9b');
+    const failed = await run({ fake: stuck, releaseWaitMs: 100 });
+    assert.deepEqual(failed, { status: 'failed', error: 'Ollama has not finished releasing qwen3.5:9b, which RigMatch had just unloaded. Run again in a moment.' });
+    assert.deepEqual(stuck.loads(), []);
+  } finally {
+    await fake.close();
+    await stuck.close();
+  }
+});
+
+test("asked to, a check that had to free RigMatch's own models first stops before loading anything, so the card can be read again", async () => {
+  const fake = await fakeOllama({ installed: [MODEL], loaded: ['qwen3.5:9b'], onGenerate: simulate() });
+  const plain = await fakeOllama({ installed: [MODEL], loaded: ['qwen3.5:9b'], onGenerate: simulate() });
+  try {
+    // beforeRun frees the chat's model, as main.cjs's does.
+    const freeing = (on) => async () => { await unloadOllamaModel({ fetchJson, baseUrl: on.url, model: 'qwen3.5:9b' }); };
+    const ask = { ...enduranceRequest(MODEL, 'run-1'), stopIfFreed: true };
+    assert.deepEqual(await run({ fake, request: ask, beforeRun: freeing(fake) }), { status: 'freed', loadedModels: ['qwen3.5:9b'] });
+    assert.deepEqual(fake.loads(), [], 'nothing was loaded');
+    assert.deepEqual(fake.unloads(), ['qwen3.5:9b'], "only RigMatch's own model was unloaded");
+    // With nothing of RigMatch's left to free, the same request runs.
+    assert.equal((await run({ fake, request: ask, beforeRun: freeing(fake) })).status, 'done');
+    // Not asked (the command line), it frees and runs, as before.
+    assert.equal((await run({ fake: plain, beforeRun: freeing(plain) })).status, 'done');
+    // Another program's model still means busy, asked or not.
+    assert.deepEqual(await run({ fake: plain, request: ask, beforeRun: async () => { plain.state.loaded.push({ name: 'mistral:7b', size: 100, size_vram: 100 }); } }), { status: 'busy', loadedModels: ['mistral:7b'] });
+  } finally {
+    await fake.close();
+    await plain.close();
   }
 });
 
@@ -388,6 +454,24 @@ test('a card that was busy before the check is said beside the verdict too', () 
   const busy = assembleEnduranceResult(MODEL, doneReply(stages), { level: 'busy', vramUsedPercent: 49, utilizationPercent: 62, message: 'Before starting: the graphics card is 62% busy.' }, 'now').result;
   assert.match(busy.verdict.notes.join(' '), /The graphics card was busy before the check started, so a slow-down here may be something else's and not the model's/);
   assert.equal(busy.verdict.kind, 'slows', 'it does not change what was measured');
+});
+
+test('a stage with no reading of the card says nothing about where the model sat, and the verdict stands', () => {
+  // Ollama's /api/ps did not answer after the stages, or listed the model without a size: no share.
+  const unread = realStages('qwen3:8b').map((stage) => ({ ...stage, gpuShare: null }));
+  const none = resultOf(unread).verdict;
+  assert.equal(none.kind, 'holds');
+  assert.equal(none.headline, 'Holds up to 16K on your card');
+  assert.doesNotMatch(none.detail, /graphics card/, 'no claim either way');
+  assert.match(none.detail, /The passkey hidden in the prompt came back at every size\./);
+
+  // The largest size unread: the smaller sizes' readings do not speak for it.
+  const partly = realStages('qwen3:8b');
+  partly[2] = { ...partly[2], gpuShare: null };
+  assert.doesNotMatch(resultOf(partly).verdict.detail, /graphics card/);
+
+  // Every size read: said, as before.
+  assert.match(resultOf(realStages('qwen3:8b')).verdict.detail, /The whole model stays on the graphics card\./);
 });
 
 test('stopping cleans up: the model is unloaded and nothing is reported', async () => {

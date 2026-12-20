@@ -1,9 +1,11 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
   IMAGE_BENCHMARK_PROMPTS,
+  askPropositions,
+  judgeTellsApart,
   readJudgeVerdict,
   scoreAdherence,
   scoreImageGeneration,
@@ -26,6 +28,37 @@ test('a yes-to-everything judge cannot score full marks', () => {
   const allYes = prompt.propositions.map(() => true);
   const { adherence } = scoreAdherence(prompt.propositions, allYes);
   assert.ok(adherence < 1, `a yes-machine scored ${adherence}`);
+});
+
+// Bug scan 2026-12-15, finding 15: "less than full marks" was 0.8, which is
+// the pass line, so a judge that said Yes to everything passed every picture.
+test('a judge that gives every question the same answer leaves the picture unjudged', async () => {
+  for (const prompt of IMAGE_BENCHMARK_PROMPTS) {
+    for (const word of ['Yes', 'No']) {
+      const asked = await askPropositions(async () => word, prompt);
+      assert.equal(asked.adherence, null, `${prompt.id}, all ${word}`);
+      assert.equal(asked.sameAnswer, true, `${prompt.id}, all ${word}`);
+    }
+  }
+});
+
+test('a judge whose answers differ is scored as before', async () => {
+  const prompt = IMAGE_BENCHMARK_PROMPTS[0];
+  const honest = async (question) => (prompt.propositions.find((p) => question.startsWith(p.question)).expected ? 'Yes' : 'No');
+  const asked = await askPropositions(honest, prompt);
+  assert.equal(asked.adherence, 1);
+  assert.equal(asked.sameAnswer, false);
+  // Unreadable answers are left out first: one readable answer cannot be "the same answer".
+  assert.equal(judgeTellsApart([true, null, null]), true);
+  assert.equal(judgeTellsApart([true, true, null]), false);
+});
+
+test('an unjudged picture is not scored as a pass', () => {
+  const unjudged = scoreImageGeneration({ produced: true, elapsedMs: 1000, steps: 20, adherence: null, sameAnswer: true });
+  const allYes = scoreImageGeneration({ produced: true, elapsedMs: 1000, steps: 20, adherence: 0.8 });
+  assert.equal(unjudged.judged, false);
+  assert.ok(unjudged.score < allYes.score);
+  assert.match(unjudged.checks.find((c) => c.label === 'Prompt followed').detail, /same answer/);
 });
 
 test('the judge verdict is read out of a sentence, not just a bare word', () => {

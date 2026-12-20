@@ -1,7 +1,7 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { ModelRow } from '../types';
 import { getFirstModelPicks } from './firstModel.ts';
-import { getFriendlyModelName, getHardwareFit, getModelCapabilities, isImageGenerationModel } from './modelCatalog.ts';
+import { USABLE_VRAM_MIN_GB, getFriendlyModelName, getHardwareFit, getModelCapabilities, isImageGenerationModel } from './modelCatalog.ts';
 import { nonChatKind } from './modelKind.ts';
 
 /**
@@ -40,7 +40,16 @@ export function pickJustChatModel(rows: ModelRow[], vramGb: number): JustChatCho
     sizeGb: row.sizeGb ?? null,
     installed: row.installed,
   });
-  const fits = (row: ModelRow) => COMFORTABLE.has(getHardwareFit(row, vramGb).tone);
+  // On a PC whose graphics memory holds no model, everything runs on the
+  // processor, and no fit there is comfortable: "Small pick" is the best
+  // there is. Asked for comfort, the card never appeared on such a PC, even
+  // with llama3.2:3b installed. A mixture that leans on system memory (its
+  // fitOverride) is not a small pick: it loads for a long time.
+  const onProcessor = vramGb < USABLE_VRAM_MIN_GB;
+  const fits = (row: ModelRow) => {
+    const fit = getHardwareFit(row, vramGb);
+    return COMFORTABLE.has(fit.tone) || (onProcessor && fit.recommend && !row.fitOverride);
+  };
   const picks = getFirstModelPicks('chat', vramGb).map((pick) => pick.id);
   const byName = new Map(rows.map((row) => [row.displayName, row]));
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * Refuse a Linux build that needs a newer C library than the oldest system
  * RigMatch supports.

@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -90,4 +90,58 @@ test('case differences do not read as a different install', async () => {
   const tree = await makeTree({ checkpoints: ['SD15.safetensors'] });
   const result = await verifyComfyFolder(tree.picked, ['sd15.safetensors']);
   assert.equal(result.ok, true);
+});
+
+// Bug scan 2026-12-15, finding 12: a stopped or busy ComfyUI sent an empty
+// listing, which read as "running with no models" and passed any folder as
+// verified, so a download could go to an install ComfyUI never reads.
+test('with no listing to check against, a folder is taken but marked unchecked', async () => {
+  const tree = await makeTree({ checkpoints: ['old_model_only_here.safetensors'] });
+  const result = await verifyComfyFolder(tree.picked, null);
+  assert.equal(result.ok, true);
+  assert.equal(result.checked, false);
+  assert.match(result.warning, /could not check that it reads this folder/);
+  // The same folder against the real listing is still refused.
+  const real = await verifyComfyFolder(tree.picked, ['sd_xl_base_1.0.safetensors']);
+  assert.equal(real.ok, false);
+});
+
+// Finding 13: the right folder was refused when its checkpoints sit in
+// subfolders or come from a folder shared with another app.
+test('checkpoints in subfolders match the way ComfyUI lists them', async () => {
+  const tree = await makeTree();
+  const dir = path.join(tree.expectedRoot, 'models', 'checkpoints');
+  await fs.mkdir(path.join(dir, 'SDXL'), { recursive: true });
+  await fs.mkdir(path.join(dir, 'SD15', 'old'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'SDXL', 'juggernautXL_v9.safetensors'), 'x');
+  await fs.writeFile(path.join(dir, 'SD15', 'old', 'dreamshaper_8.ckpt'), 'x');
+  for (const listing of [
+    ['SDXL\\juggernautXL_v9.safetensors', 'SD15\\old\\dreamshaper_8.ckpt'],
+    ['SDXL/juggernautXL_v9.safetensors', 'SD15/old/dreamshaper_8.ckpt'],
+  ]) {
+    const result = await verifyComfyFolder(tree.picked, listing);
+    assert.equal(result.ok, true, listing[0]);
+    assert.equal(result.warning, null, listing[0]);
+  }
+});
+
+test('a linked subfolder of checkpoints is followed, as ComfyUI follows it', async () => {
+  const tree = await makeTree();
+  const shared = await fs.mkdtemp(path.join(os.tmpdir(), 'shared-models-'));
+  await fs.writeFile(path.join(shared, 'v1-5-pruned-emaonly.safetensors'), 'x');
+  // A junction needs no admin rights on Windows; elsewhere this is a symlink.
+  await fs.symlink(shared, path.join(tree.expectedRoot, 'models', 'checkpoints', 'A1111'), 'junction');
+  const result = await verifyComfyFolder(tree.picked, ['A1111\\v1-5-pruned-emaonly.safetensors']);
+  assert.equal(result.ok, true);
+  assert.equal(result.warning, null);
+});
+
+test('an empty folder beside a server listing models elsewhere warns rather than refuses', async () => {
+  // ComfyUI ships checkpoints/ with a placeholder file; extra_model_paths.yaml
+  // then serves another app's models. That user could download nothing.
+  const tree = await makeTree({ checkpoints: ['put_checkpoints_here'] });
+  const result = await verifyComfyFolder(tree.picked, ['v1-5-pruned-emaonly.ckpt', 'sd_xl_base_1.0.safetensors']);
+  assert.equal(result.ok, true);
+  assert.equal(result.root, tree.expectedRoot);
+  assert.match(result.warning, /holds no checkpoints yet, and the running ComfyUI lists 2 from somewhere else/);
 });

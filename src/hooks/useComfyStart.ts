@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useSyncExternalStore } from 'react';
 import type { ComfyStartState } from '../lib/comfyAutoStart';
 import { comfyStartSnapshot, subscribeComfyStart } from '../lib/comfyStarter';

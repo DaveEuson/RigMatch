@@ -104,9 +104,10 @@ test('App sees a running speed test, counts it as the card being busy, and shows
   assert.match(app, /const gpuBusy = [^\n]*\|\| rigScoreRunning;/);
   assert.match(app, /if \(gpuBusy \|\| skillRunStatus\.phase === 'running'\) \{\n\s*await answer\(\{ started: false/);
   // Both ways a show starts say so instead of starting.
+  // A show refused this way also ends as a failed run (bug scan 2026-12-15, 5).
   for (const start of ['const startBenchmark = useCallback(async', 'const runListTest = useCallback(async']) {
-    const body = app.slice(app.indexOf(start), app.indexOf(start) + 600);
-    assert.match(body, /if \(rigScoreBusy\(rigScoreSession\.getState\(\)\)\) \{\n\s*tellUser\(RIG_SCORE_BUSY\);/, start);
+    const body = app.slice(app.indexOf(start), app.indexOf(start) + 1600);
+    assert.match(body, /if \(rigScoreBusy\(rigScoreSession\.getState\(\)\)\) \{\n(?:[^\n]*\n){0,12}?\s*tellUser\(RIG_SCORE_BUSY\);/, start);
   }
   assert.match(app, /disabled=\{isBenchmarking \|\| isListTesting \|\| rigScoreRunning\}/);
   // The load strip names it from any screen, with a Stop.
@@ -159,4 +160,25 @@ test('subscribers hear every change, and stop hearing when they leave', async ()
   leave();
   await made.runTiers([tier('light')]);
   assert.equal(heard, before);
+});
+
+test('after Clear Data the session forgets its results, and the next run does not write them back', async () => {
+  // The session kept what it loaded at launch: Results still showed cleared
+  // speeds, and the next test saved every one of them again.
+  let stored = [];
+  const writes = [];
+  const made = createRigSession(bridge({ light: done, standard: done }), {
+    loadHistory: () => stored,
+    saveHistory: (history) => { stored = history; writes.push(history); return true; },
+    loadEndurance: () => [],
+    now: () => '2026-10-24T21:00:00.000Z',
+  });
+  await made.runTiers([tier('light')]);
+  assert.equal(made.getState().history.length, 1);
+
+  stored = []; // what clearAppStorage leaves
+  made.reloadSaved();
+  assert.deepEqual(made.getState().history, []);
+  await made.runTiers([tier('standard')]);
+  assert.deepEqual(writes.at(-1).map((result) => result.tier), ['standard']);
 });

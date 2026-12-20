@@ -67,7 +67,7 @@
   --t-base: 180ms ease;
   --shadow-float: 0 16px 40px rgba(7, 5, 12, 0.5);
   --portrait-frame: 0 0 0 1px rgba(239, 188, 90, 0.45);
-  --winner-frame: 0 0 0 3px #efbc5a, 0 0 40px rgba(239, 188, 90, 0.45);
+  --winner-frame: 0 0 0 3px #efbc5a;
 
   /* ---- Aliases for the names the app already used. ---- */
   --line-bright: var(--line-strong);

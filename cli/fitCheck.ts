@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 /**
  * The command-line fit check, minus everything that touches the machine.
  *
@@ -13,6 +13,7 @@
  * (mergeModelRows), so the two agree about the models you have.
  */
 
+import { isIP } from 'node:net';
 import snapshot from '../electron/ollamaCapabilities.json' with { type: 'json' };
 import ollamaCatalog from '../electron/ollamaCatalog.cjs';
 import { gradeModel, mixtureSpillFit, pullCommand, unifiedMemoryFit, type FitGrade, type GradeRow } from '../src/lib/modelGrade.ts';
@@ -61,19 +62,90 @@ export const isCloudModel = (model: { name: string; remote?: boolean }) => Boole
  * https://example.com/ollama works. "0.0.0.0" means this machine.
  */
 export function ollamaUrl(raw = process.env.OLLAMA_HOST): string {
-  const value = raw?.trim() || '127.0.0.1:11434';
+  // Ollama's client trims the quotes a shell leaves around the value, and
+  // `set OLLAMA_HOST="127.0.0.1:11434"` in Windows cmd keeps them.
+  const value = raw?.trim().replace(/^["']+|["']+$/g, '').trim() || '127.0.0.1:11434';
+  const notAnAddress = (why: string) => new Error(`OLLAMA_HOST is "${value}", which is not an address: ${why}`);
   const scheme = value.match(/^(https?):\/\//i)?.[1].toLowerCase();
   const rest = scheme ? value.slice(scheme.length + 3) : value;
   const slash = rest.indexOf('/');
   const hostPort = slash < 0 ? rest : rest.slice(0, slash);
   const path = slash < 0 ? '' : rest.slice(slash).replace(/\/+$/, '');
-  const withPort = hostPort.match(/^(\[[^\]]+\]|[^:]*):(\d+)$/);
-  const host = withPort ? withPort[1] : hostPort;
+  // "::1" with no brackets and no port: Ollama's client takes it as the host, on its default port.
+  const bareIpv6 = isIP(hostPort) === 6;
+  const withPort = bareIpv6 ? null : hostPort.match(/^(\[[^\]]+\]|[^:]*):(\d+)$/);
+  const host = bareIpv6 ? `[${hostPort}]` : withPort ? withPort[1] : hostPort;
   const port = withPort ? withPort[2] : scheme === 'https' ? '443' : scheme === 'http' ? '80' : '11434';
   // A server address that means "every interface" (":11434", 0.0.0.0, ::) is this computer to a client.
   const local = !host || ['0.0.0.0', '::', '[::]'].includes(host);
-  return `${scheme ?? 'http'}://${local ? '127.0.0.1' : host}:${port}${path}`;
+  // A port that is not a number left the colon in the host: "not_a_host:xx"
+  // came out as http://not_a_host:xx:11434.
+  if (!local && !withPort && !bareIpv6 && hostPort.includes(':') && !/^\[[^\]]+\]$/.test(hostPort)) {
+    throw notAnAddress('the part after the colon should be a port number, as in 127.0.0.1:11434.');
+  }
+  // Port 0 and 99999 are digits, but no server listens on them: said here, not as "did not answer".
+  if (Number(port) < 1 || Number(port) > 65535) throw notAnAddress('a port is a number from 1 to 65535, as in 127.0.0.1:11434.');
+  // Only a space is refused here. "evil@localhost" and "127.0.0.1#@evil.com" are left to the
+  // URL parser, which reads where they point, and assertLocalOllama then judges that.
+  if (!local && (host.startsWith('[') ? isIP(host.slice(1, -1)) !== 6 : /\s/.test(host))) {
+    throw notAnAddress(host.startsWith('[') ? 'what is in the brackets is not an IPv6 address.' : 'it has a space in it.');
+  }
+  const url = `${scheme ?? 'http'}://${local ? '127.0.0.1' : host}:${port}${path}`;
+  try {
+    new URL(url);
+  } catch {
+    throw notAnAddress('it cannot be read as a web address.');
+  }
+  return url;
 }
+
+/** More memory than any graphics card or Mac has: a typo, not a computer. */
+const VRAM_FLAG_MAX_GB = 1024;
+
+/**
+ * --vram's number. "" was read as 0, so `--vram ""` graded for no graphics
+ * card without a word, and 99999 was taken as a card.
+ */
+export function parseVramFlag(vramFlag: string): number {
+  // Digits and one point only: Number() read 0x10 as 16 and 1e2 as 100.
+  const vramGb = /^(?:\d+\.?\d*|\.\d+)$/.test(vramFlag.trim()) ? Number(vramFlag) : Number.NaN;
+  if (!Number.isFinite(vramGb) || vramGb < 0 || vramGb > VRAM_FLAG_MAX_GB) {
+    throw new Error(`--vram takes a number of GB from 0 to ${VRAM_FLAG_MAX_GB}, such as --vram 12, not "${vramFlag}".`);
+  }
+  return vramGb;
+}
+
+/**
+ * `--vram -1` reads as "--vram with no value, then an option called -1" to
+ * Node's parser, which says the argument is ambiguous. Joined as --vram=-1 it
+ * reaches parseVramFlag, which says what a size is.
+ */
+export function joinNegativeVram(args: readonly string[]): string[] {
+  const joined: string[] = [];
+  for (let at = 0; at < args.length; at += 1) {
+    if (args[at] === '--vram' && /^-[\d.]/.test(args[at + 1] ?? '')) {
+      joined.push(`--vram=${args[at + 1]}`);
+      at += 1;
+    } else joined.push(args[at]);
+  }
+  return joined;
+}
+
+/**
+ * The computer --vram describes. On shared memory (a Mac, a Jetson) it is this
+ * chip with that much memory: as "A 16 GB graphics card", a 16 GB Mac was
+ * graded about 4.7 times faster than the same Mac detected. 0 means no
+ * graphics card at all, which is graded as such: a model too big for the
+ * processor is an F.
+ */
+export function flaggedHardware(vramGb: number, detected: FitHardware | null, common: Pick<FitHardware, 'platform' | 'arch'>, ramGb: number): FitHardware {
+  if (vramGb === 0) return { ...common, gpu: 'No graphics card', vramGb: 0, unifiedMemory: false, ramGb, source: 'flag', noGpu: true };
+  if (detected?.unifiedMemory) return { ...detected, vramGb, ramGb: vramGb, source: 'flag', driverProblem: null };
+  return { ...common, gpu: `${anOrA(vramGb)} ${vramGb} GB graphics card`, vramGb, unifiedMemory: false, ramGb, source: 'flag' };
+}
+
+/** "An 8 GB", "An 11 GB", "An 18 GB", "An 80 GB", but "A 12 GB": the number is read aloud. */
+const anOrA = (gb: number) => (/^(8|11$|11\.|18$|18\.)/.test(String(gb)) ? 'An' : 'A');
 
 /** A catalog size, with the other names Ollama lists it under. */
 export type CatalogRow = GradeRow & { aliases?: string[] };
@@ -88,7 +160,8 @@ export type RankedModel = {
   kind: NonChatKind | null;
 };
 
-type SnapshotSize = { inputs?: string[]; sizeGb?: number; cloudOnly?: boolean };
+/** `appleSizeGb`: what an Apple chip downloads for this tag, where that is not `sizeGb` (the MLX build). */
+type SnapshotSize = { inputs?: string[]; sizeGb?: number; appleSizeGb?: number; cloudOnly?: boolean };
 type SnapshotFamily = { badges: string[]; description?: string; sizes: Record<string, SnapshotSize> };
 
 /** The catalog's own reading of a family page (electron/ollamaCatalog.cjs), typed for this file. */
@@ -111,8 +184,13 @@ const toGiB = ollamaCatalog.decimalGbToGiB as (decimalGb: number) => number;
  * Embedding models, image makers and speech models are left out: the question
  * here is which model to chat with. Decision models (kev, d3) stay in, marked,
  * for --all and --installed: they are real models, just not chat ones.
+ *
+ * `apple` sizes each row as an Apple chip downloads it (see catalogFor).
  */
-export function catalogRows(families: Record<string, SnapshotFamily> = snapshot.families as Record<string, SnapshotFamily>): CatalogRow[] {
+export function catalogRows(
+  families: Record<string, SnapshotFamily> = snapshot.families as Record<string, SnapshotFamily>,
+  { apple = false }: { apple?: boolean } = {},
+): CatalogRow[] {
   const rows: CatalogRow[] = [];
   for (const [family, facts] of Object.entries(families)) {
     const sizes = Object.entries(facts.sizes ?? {}).filter(([, size]) => !size.cloudOnly && (size.sizeGb ?? 0) > 0);
@@ -127,14 +205,24 @@ export function catalogRows(families: Record<string, SnapshotFamily> = snapshot.
       }) ?? undefined;
       // "Latest" and "Unknown" are labels, not sizes; the grade reads the download instead.
       const params = ollamaCatalog.inferParamsFromTag(tag, size.sizeGb);
+      const listedGb = (apple && size.appleSizeGb) || size.sizeGb || 0;
       const row: CatalogRow = {
-        name, displayName: name, params: /^\d/.test(params) ? params : '', sizeGb: toGiB(size.sizeGb ?? 0), capabilities,
+        name, displayName: name, params: /^\d/.test(params) ? params : '', sizeGb: toGiB(listedGb), capabilities,
         description: facts.description, ...(twin && twin[0] === tag ? { aliases: [`${family}:latest`] } : {}),
       };
       if (isListed(row)) rows.push(row);
     }
   }
   return rows;
+}
+
+/**
+ * The catalog as this computer downloads it. A tag can hold two builds:
+ * Ollama gives an Apple chip the MLX one, which is not the size the other
+ * build is (gemma4:e4b is 6.6 GB on a PC and 9.5 GB on a Mac).
+ */
+export function catalogFor(hardware: Pick<FitHardware, 'platform' | 'arch'>): CatalogRow[] {
+  return catalogRows(undefined, { apple: hardware.platform === 'darwin' && hardware.arch === 'arm64' });
 }
 
 /** Worth a row in the list: a chat model, or a decision model shown as what it is. */
@@ -296,7 +384,7 @@ export function formatTable(
   // A terminal too narrow for the sign gets the plain title.
   const marquee = show && (!columns || columns >= MARQUEE_BORDER.length);
   const prose: string[] = [describeHardware(hardware)];
-  if (hardware.source === 'flag') prose.push('Graded for the graphics memory you gave with --vram, not this computer\'s.');
+  if (hardware.source === 'flag') prose.push(`Graded for the ${hardware.unifiedMemory ? 'shared' : 'graphics'} memory you gave with --vram, not this computer's.`);
   if (hardware.driverProblem) prose.push(gpuDriverMessage(hardware.driverProblem));
   if (provider === 'lm-studio') {
     prose.push('LM Studio names models its own way, so each command is a search: lms get shows what it found before downloading.');

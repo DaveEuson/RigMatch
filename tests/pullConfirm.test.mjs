@@ -1,4 +1,4 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
  */
 
 const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf-8');
-const pull = main.slice(main.indexOf("fetch(`${baseUrl}/api/pull`"));
+const pull = main.slice(main.indexOf("localStream(`${baseUrl}/api/pull`"));
 
 test('only a confirmed pull is reported complete', () => {
   const guard = pull.indexOf('if (!confirmed && !(await ollamaHasModel(baseUrl, model)))');

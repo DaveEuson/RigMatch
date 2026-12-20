@@ -1,7 +1,74 @@
-// RigMatch — Copyright (c) 2026 Dave Euson. All Rights Reserved. See LICENSE.
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { ReleaseNoteEntry } from '../components/UpdateCenter';
 
 export const releaseNotes: ReleaseNoteEntry[] = [
+  {
+    version: '0.11.4',
+    label: 'Fewer Surprises',
+    date: 'Beta build',
+    notes: [
+      'Your OpenRouter key survives a failed save. If the encrypted store could not write (a locked file, a full disk, a Keychain that said no), the old key could come back after a restart. The new key now stays, and clearing the key stays cleared.',
+      'What\'s New flags only new model families. After the 0.11.3 update, 23 old families (qwen3-next, olmo-3, cogito-2.1 and others) were marked New because their sizes had never been listed. A new size of a family you already know is no longer announced.',
+      'Sizes are read correctly at both ends. cogito-2.1:671b is 1.3 TB and now says too big instead of "Size unknown", and downloads under 50 MB such as all-minilm:22m no longer read as having no size. Models show one decimal everywhere, so 2.0 GB sits beside 4.7 GB.',
+      'On a Mac, the speed test, the context check and the command line say GPU, shared memory and "ran on the processor" instead of graphics card and graphics memory. A model too big for a Mac now names the shared memory it needs.',
+      'Context checks saved by 0.11.2 and 0.11.3 are refreshed when they load, so an old Mac result no longer keeps the old wording and verdict. The verdict uses the percentages shown on screen, leaves out a stage that wrote no speed and says so, and names the slower stage when it is close to the limit.',
+      'Stop works on the Mac GPU watch. It ends after the reading in flight, and a stopped run gives no verdict.',
+      'The Pick screen is calmer: "Picked · remove" is a quiet button, and the number on the portrait is the one pink mark. The glow around the winner portrait is gone. "Lovely!" and "That\'s a full stage!" lose their exclamation marks.',
+      'rigmatch-fit: --measure exits 1 when no tier ran, and refuses a model too big for the computer before loading it. An unknown option says "Unknown option --bogus", and --measure=qwen3:8b says the option takes no value after =. OLLAMA_HOST is read only when Ollama is the provider, --vram takes digits only, and --endurance reads the right graphics card on a PC that has several.',
+      'RigMatch\'s list of what each Ollama model can do is refreshed for 275 families. hy4, a cloud model, and inkling-2-mini are new.',
+    ],
+  },
+  {
+    version: '0.11.3',
+    label: 'Right on a Mac',
+    date: 'Beta build',
+    notes: [
+      'The Models list shows every size of a model family again. gemma4, qwen3.5, gpt-oss and about 35 other families had been left with one "latest" row once newer models pushed them down Ollama\'s library.',
+      'Sizes now match what your computer downloads. Some models come in two builds, and a Mac gets a different one: gemma4:e4b is 6.6 GB on a PC and 9.5 GB on a Mac. On Windows and Linux, gemma4 12b, 26b and 31b and four Nemotron models were listed up to 7 GB too small.',
+      'Gemma 4 speed estimates were two to three times too low, and gemma4:26b\'s six times: it is a mixture of experts, and is now graded as one.',
+      'On a Mac, a model that takes more than 85% of your memory is "Barely fits", a D, and is no longer recommended. It was a C.',
+      'On a 16 GB or 24 GB Mac, the Speed score offers the three tiers your memory can run, instead of asking you to download the 17.7 GB Extreme model. A brief jump in the desktop\'s own graphics use no longer marks a run "Not a clean score".',
+      'The context check calls a model slow only below half its short-context speed, and says when it writes a little slower, so the verdict no longer flips from one run to the next. On a Mac it no longer says Ollama cut a prompt that went in whole.',
+      'On a Mac, RigMatch says GPU instead of graphics card, and no longer calls a model slow next to a fast speed estimate.',
+      'Your OpenRouter key is now stored encrypted by your operating system. A key you already entered moves over the first time this version opens.',
+      'rigmatch-fit: Ctrl+C during --measure or --endurance through npx unloads the model again, --vram grades a Mac as a Mac, errors under --json come out as JSON, and an unknown option or a malformed OLLAMA_HOST gets a plain sentence.',
+      'RigMatch\'s list of what each Ollama model can do is refreshed for 273 families, now with the size each kind of computer downloads. inkling-2-small, a cloud model, is new.',
+    ],
+  },
+  {
+    version: '0.11.2',
+    label: 'Nothing Lost',
+    date: 'Beta build',
+    notes: [
+      'Your in-app chats are kept when you restart with no saved scores, or after "Clear all scores". They used to be dropped when RigMatch opened, and an empty chat was saved over them.',
+      'On a Mac or a Jetson, a model of 32B or more that is too big for your memory is graded F, "Too big", again. 0.11.1 let some of them, like codellama:34b, show as a downloadable C, "Tight fit".',
+      'Picture and audio model sizes are now in the same GB as everything else, so SDXL Turbo fits a 6 GB graphics card again, and Z-Image and FLUX.2 klein no longer read as a tight fit on 10 GB. phi3:mini is 2.0 GB everywhere; three "Start here" picks said 2.3 GB.',
+      '"Run all" on the Speed score no longer stops to say another program is using your graphics card when the model is RigMatch\'s own and still unloading. It now waits up to 15 seconds for it, as rigmatch-fit does.',
+      'The context check no longer counts RigMatch\'s own leftover chat or Labs model as another program on the card, and no longer says the whole model stayed on the graphics card when no reading came back.',
+      'Clear Data now clears your Speed score and context check results for good. They used to come back on the next run.',
+      '"Test this question again" refuses when a storage-full save dropped the question\'s text. It used to run the whole default test and save the wrong answer in its place. When storage is full, RigMatch now says which part of your history it dropped.',
+      'A tie on a task score, for "Best for" and the goal crowns, now goes to the model with the better Match Score instead of the one saved first. Top Match also leaves out scores measured on another computer or graphics card, as the grades and crowns already did.',
+      'RigMatch Chat keeps your newest messages if a save fails once, for example while antivirus or a sync tool holds the file. The personality box now stops at its 4,000-character limit and says so; text past it used to disappear after a restart.',
+      'The Windows installer now asks which apps to install before it installs them. The question used to come after the install had finished, so RigChat\'s shortcuts were never made, and every install and update deleted the RigMatch desktop shortcut. Updates from inside RigMatch now leave your shortcuts as they are and don\'t ask. If RigChat\'s shortcuts are missing, download this version\'s installer and run it: it asks, and makes them.',
+      'rigmatch-fit --endurance refuses embedding models, as the app does.',
+      'RigMatch\'s list of what each Ollama model can do is refreshed for 272 families, including ripple-preview, a 65B coding model. Two cloud-only models Ollama no longer lists are gone from it.',
+    ],
+  },
+  {
+    version: '0.11.1',
+    label: 'Sizes That Add Up',
+    date: 'Beta build',
+    notes: [
+      'Download sizes now match what a model takes up once it\'s installed. ollama.com counts in decimal GB, which made every download look about 7% bigger, so a few models that fit your graphics card were marked as too big. The Models list, its "Start here" picks and the Speed score now give the same size, and 13 sizes in the list RigMatch uses when it can\'t reach ollama.com were out of date and are corrected.',
+      'On a Mac or a Jetson, a model bigger than all of the memory is now graded F, "Too big", instead of C, "RAM assist". The graphics share that memory, so there is nothing for the model to spill into.',
+      'Context endurance and the Speed score no longer give up after five minutes with "Cannot reach local AI service" on a slow PC while Ollama is still loading the model.',
+      'Context endurance keeps a model\'s last sound reading when a new check can\'t reach a verdict. It no longer offers embedding models, which Ollama refused with an error, and no longer says gpt-oss lost the passkey when it gave the passkey while thinking.',
+      'The Fit grade now also spots a download squeezed below 4 bits from its size when its name doesn\'t say, so Bonsai 2\'s downloads say so before you download them.',
+      'internlm2:1m, a 7B model that reads a million tokens of context, no longer gets a D for being "tiny". Its tag names the context length, not the size.',
+      'rigmatch-fit no longer grades Ollama\'s cloud models as if they ran on your PC, and reads OLLAMA_HOST=:11434 as this computer, as Ollama does. Its LM Studio Top Match line gives the same download command as the table, and rigmatch-fit help points to --help.',
+      'RigMatch\'s list of what each Ollama model can do is refreshed for 273 families. autotrust-jev is a decision model, so it stays out of chat picks like the other decision models.',
+    ],
+  },
   {
     version: '0.11.0',
     label: 'Fairer Scores',
