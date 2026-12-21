@@ -18,7 +18,7 @@ export function externalLinkTarget(href: string, base: string): string | null {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  let own: string | null = null;
+  let own: string | null;
   try {
     own = new URL(base).origin;
   } catch {
