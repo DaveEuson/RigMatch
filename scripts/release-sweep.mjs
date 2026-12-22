@@ -514,7 +514,9 @@ check('security', 'the bridge only takes orders from the companion', () => {
     'the origin check no longer runs before the request is routed, so a foreign page could POST');
   must(/req\.method === 'POST' && url\.pathname === '\/generate'/.test(main),
     'the generate endpoint is gone, or no longer restricted to POST /generate');
-  must(/body\.length > 8192/.test(main),
+  // Counted in bytes as they arrive (size), so a body that is too big is
+  // answered "too long" rather than cut off.
+  must(/size \+= chunk\.length/.test(main) && /if \(size > 8192\)/.test(main),
     'the prompt size cap is gone — the only unbounded allocation this server has');
   // `origin && ...` only tests the header when it is present, so for a while
   // anything sending no Origin at all skipped the boundary entirely and could
