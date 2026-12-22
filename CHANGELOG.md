@@ -4,6 +4,25 @@ Every RigMatch release, newest first. These are the same notes the app shows in
 Update Center — this file and the GitHub release pages are generated from
 `src/data/releaseNotes.ts`, so there is only one place to write them.
 
+## 0.12.0 — Open Source
+_Beta build_
+
+- RigMatch is now open source, under the MIT License. Anyone can read the code, change it and share it.
+- Scores saved by earlier versions say Retest recommended until you run them again: answers are marked differently now, so an old score can't be ranked beside a new one. A judge that writes "8/10" gives 80, not 8. When the judges can't mark an open answer, it counts at the average of the answers they did mark. It used to drop out, and because open answers score lowest, a failing judge raised the score. If the judges marked none, the score says "Judges missed answers — retest".
+- Thinking that a model writes into its answer, between <think> tags, is no longer marked as part of the answer. "Best for" uses only the answers something could mark. The grade always matches the score shown beside it, so 79.9 is a B, not a B+. Asking one answer again no longer clears Retest recommended from an old run.
+- gpt-oss scored 0 on every answer, because Ollama ignores the thinking switch for it and it spent its whole answer allowance thinking. It now gets room to think, and as the automatic judge it goes to the back of the list. The App Builder reads the judge's verdict instead of code the judge quotes: a working game with "let score = 0" in it got an F.
+- A picture or video judge that answers Yes to every question no longer passes a blank picture; the run is marked unjudged. App Builder previews can no longer post notifications or open WebRTC connections, and "Write my own" with an empty box no longer builds Tetris.
+- The show can't be started on top of a running one or during the speed test, and Reload is gone from the menu of installed copies, where it threw a running show away. Stopping partway keeps the finished scores and crowns nobody. The show's clock, download step and progress match the screen, the next contestant no longer starts with the last one's scores, and the transcript says when the judges couldn't mark an answer. With two NVIDIA cards, RigMatch reads the bigger one.
+- Big downloads no longer fail near the end when Ollama goes quiet while it checks the file, and the progress bar no longer drops back to 0% at each layer. A model that needs a newer Ollama now says so instead of "not found".
+- Fit grades: a mixture model listed as latest, or under an LM Studio name, is graded by its size, and a small graphics card, or none, no longer grades worse than the processor alone. Embedding models and others you can't chat with stay out of picks. The close-time cleanup no longer deletes them, and it names the models it will delete.
+- ComfyUI starts from a folder with & or ^ in its path. The folder check reads subfolders and only trusts a real listing, free space is checked before a model download, and RigMatch says when the disk fills. On a DGX Spark or another Grace machine, video models are sized against its shared memory.
+- A reading test no longer saves the whole test picture with every result, which could fill the app's storage. RigChat writes each save to disk and keeps the one before it. A failed log write no longer fails what it was logging. RigMatch says when storage has to cut the test timeline or history, and Clear all data also forgets the last picture, video and sound lineups.
+- RigMatch Chat: a placeholder link in an answer, such as http://localhost:PORT, no longer replaces the window with "Startup error". Donate and Back to RigMatch work, or say why not. Picture, clip and sound jobs left running by a reload are marked failed. On Windows, updating RigMatch keeps the RigChat shortcuts.
+- Errors say plainly why a run, download or judge failed. My PC no longer suggests that RigMatch looks for other computers on your network. A Windows zip copy updates to the new zip instead of installing a second RigMatch. Runs on another computer's Ollama are filed under that computer, and your Hugging Face token is stored encrypted, like the OpenRouter key.
+- New: the pal check, on My PC below the context check, asks whether a model could pass for a person in a text chat. It is a rule-based check of eight messages and is not part of the Match Score.
+- rigmatch-fit: --measure <model> refuses only a model whose own fit grade is F. 0.11.4 refused models a small card can run, such as qwen3:8b on a 6 GB card.
+- RigMatch's list of what each Ollama model can do is refreshed for 289 families. qwen4, mistral-5-flash, mistral-5-nano, molmo3, medgemma2 and nine others are new.
+
 ## 0.11.4 — Fewer Surprises
 _Beta build_
 
