@@ -23,8 +23,19 @@ import { summarizeTaskScores } from './taskScores.ts';
  * v6 score and a v7 score cannot be ranked against each other. Also in v7: an
  * open-ended answer is marked by two different local judges, averaged
  * (electron/judgePanel.cjs), where v6 asked one.
+ *
+ * v8 (0.12.0): answer quality is read the way it was always meant to be.
+ * Thinking a model writes into its answer between <think> tags is no longer
+ * marked as the answer. An answer the judges could not mark counts at the
+ * average of the ones they did, where it dropped out and took the hardest
+ * questions with it, so a failing judge raised the score (benchmarkTotals.cjs).
+ * A judge's "8/10" is 80, not 8, and one that quotes code before its verdict
+ * is read for its verdict (judgeScoring.cjs). gpt-oss gets room to think and
+ * is no longer a first-choice automatic judge. The grade is read from the
+ * one-decimal score shown beside it. Each of these moves the same model's
+ * score on the same PC, so a v7 score and a v8 one cannot be ranked together.
  */
-export const CURRENT_SCORE_SCHEMA_VERSION = 7;
+export const CURRENT_SCORE_SCHEMA_VERSION = 8;
 
 /**
  * Relative weights that make up the 0–100 Match Score. They sum to 1.0.
@@ -160,6 +171,7 @@ export function toTestedModelScore(
     taskScores: summarizeTaskScores(result.prompts),
     rig,
     ...(result.sampling === 'model' ? { sampling: 'model' as const } : {}),
+    ...(result.judgeMissed ? { judgeMissed: result.judgeMissed } : {}),
   };
 }
 
@@ -192,9 +204,19 @@ export function upsertModelScores(
  * with no stamp predates stamping and can claim neither — the schema-version
  * badge already covers genuinely old scores.
  */
-export type ScoreDrift = 'model-changed' | 'hardware-changed' | 'measured-elsewhere' | null;
+export type ScoreDrift = 'model-changed' | 'hardware-changed' | 'measured-elsewhere' | 'judge-missed' | null;
 
 export function scoreDrift(
+  score: TestedModelScore,
+  current: { gpuModel?: string; vramGb?: number; modelDigest?: string },
+): ScoreDrift {
+  // Said after any change of machine or model, which explains more. A run whose
+  // judges marked none of the answers only they can mark has an answer quality
+  // from the rest, so it is not ranked for a goal or crowned for a task.
+  return rigDrift(score, current) ?? (score.judgeMissed ? 'judge-missed' : null);
+}
+
+function rigDrift(
   score: TestedModelScore,
   current: { gpuModel?: string; vramGb?: number; modelDigest?: string },
 ): ScoreDrift {
@@ -224,6 +246,7 @@ export function scoreDrift(
 export function scoreDriftLabel(drift: Exclude<ScoreDrift, null>): string {
   if (drift === 'model-changed') return 'Model updated since this score — retest';
   if (drift === 'measured-elsewhere') return 'Measured on another computer — retest here';
+  if (drift === 'judge-missed') return 'Judges missed answers — retest';
   return 'Scored on different hardware — retest';
 }
 

@@ -96,7 +96,7 @@ function BlindReveal({ session, onClose }: { session: BlindSession; onClose: () 
                 {same(model, session.judgeWinner) && <span className="blind-reveal-tag judge">Match winner</span>}
               </span>
               <strong className="blind-reveal-score">
-                {judged ? `${judged.total} Match · ${judged.grade}` : 'Did not finish'}
+                {judged ? `${judged.scoreLabel ?? judged.total} Match · ${judged.grade}` : 'Did not finish'}
               </strong>
             </li>
           );

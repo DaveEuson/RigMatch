@@ -554,7 +554,9 @@ export function UtilityPanel({
                         {!isLegacyScore(score) && drift && (
                           <span
                             className="legacy-score-badge drift-badge"
-                            title={score.rig ? (score.rig.host ? `Scored on ${score.rig.host} — that computer's hardware is not known here — with RigMatch ${score.rig.appVersion}.` : `Scored on ${score.rig.gpu ?? 'this computer'}${score.rig.vramGb ? ` (${score.rig.vramGb} GB)` : ''} with RigMatch ${score.rig.appVersion}.`) : undefined}
+                            title={drift === 'judge-missed'
+                              ? `No judge could mark the ${score.judgeMissed} answers only a judge can mark, so its answer quality comes from its other answers.`
+                              : score.rig ? (score.rig.host ? `Scored on ${score.rig.host} — that computer's hardware is not known here — with RigMatch ${score.rig.appVersion}.` : `Scored on ${score.rig.gpu ?? 'this computer'}${score.rig.vramGb ? ` (${score.rig.vramGb} GB)` : ''} with RigMatch ${score.rig.appVersion}.`) : undefined}
                           >
                             {scoreDriftLabel(drift)}
                           </span>

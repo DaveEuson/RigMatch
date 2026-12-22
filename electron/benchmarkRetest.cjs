@@ -72,12 +72,14 @@ function mergeRetest(previous, retestedPrompt, { at = new Date().toISOString() }
     },
   };
   const totals = totalsFromPrompts(prompts, previous.scores.fit);
+  const { judgeMissed: _previousMissed, ...rest } = previous;
   return {
-    ...previous,
+    ...rest,
     prompts,
     scores: totals.scores,
     avgTokensPerSecond: totals.avgTokensPerSecond,
     avgLatencyMs: totals.avgLatencyMs,
+    ...(totals.judgeMissed ? { judgeMissed: totals.judgeMissed } : {}),
   };
 }
 

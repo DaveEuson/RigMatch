@@ -296,6 +296,12 @@ export type BenchmarkResult = {
    */
   sampling?: 'model';
   modelSettings?: Record<string, number> | null;
+  /**
+   * Answers a judge was asked to mark and could not, left out of answer
+   * quality because the judges marked none of this run's answers to stand in
+   * for them (electron/benchmarkTotals.cjs). Absent when there were none.
+   */
+  judgeMissed?: number;
 };
 
 /** What a score was measured on, stamped at scoring time. */
@@ -365,6 +371,8 @@ export type TestedModelScore = {
    * Absent for the usual settings.
    */
   sampling?: 'model';
+  /** The run's judgeMissed: answers left out because no judge could mark them. */
+  judgeMissed?: number;
 };
 
 export type BenchmarkProgressUpdate = {
@@ -909,6 +917,8 @@ export type RunProgress = {
   lastResult?: {
     model: string;
     total: number;
+    /** The one-decimal score the grade is read from (formatMatchScore). */
+    scoreLabel?: string;
     grade: string;
 }
   questionIndex?: number;

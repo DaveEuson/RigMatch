@@ -88,14 +88,20 @@ export function summarizeTaskScores(prompts: BenchmarkPromptResult[]): TaskScore
         && prompt.status !== 'failed',
     );
     if (matching.length === 0) continue;
-    const total = matching.reduce((sum, prompt) => sum + prompt.sobrietyScore, 0);
     // An older run has no scoredBy at all; count those as graded so this does
     // not retroactively cast doubt on results it cannot actually assess.
-    const graded = matching.filter((prompt) => prompt.scoredBy !== 'unjudged').length;
+    const marked = matching.filter((prompt) => prompt.scoredBy !== 'unjudged');
+    // The score is the marked answers' alone, as answer quality is
+    // (benchmarkTotals.cjs). It averaged in answers nothing could mark (chat
+    // scored by its length) while counting only the marked ones as graded, so
+    // a "Best for" crown could rest on placeholders. With nothing marked it
+    // keeps the placeholder average, which isVerdictWorthy never crowns.
+    const pool = marked.length > 0 ? marked : matching;
+    const total = pool.reduce((sum, prompt) => sum + prompt.sobrietyScore, 0);
     scores[group.id] = {
-      score: Math.round(total / matching.length),
+      score: Math.round(total / pool.length),
       questions: matching.length,
-      graded,
+      graded: marked.length,
     };
   }
 

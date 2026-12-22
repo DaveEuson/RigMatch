@@ -47,25 +47,50 @@ function totalsFromPrompts(promptResults, fitScore) {
    * run still produces a score rather than a blank.
    */
   const markedResults = promptResults.filter((result) => result.scoredBy !== 'unjudged');
-  const avgSobriety = average((markedResults.length > 0 ? markedResults : promptResults)
-    .map((result) => result.sobrietyScore));
+  /**
+   * An answer a judge was asked to mark and could not (it timed out, gave up,
+   * or answered with no score), and no rule could mark either. Left out, it
+   * took the run's hardest answers with it: the open questions only a judge
+   * can mark, which score lower than the ones a rule checks. So a judge that
+   * failed raised the model's answer quality. Each one counts at the average
+   * of the answers the judges did mark in this run. When they marked none,
+   * there is nothing to stand in for them: they stay out, and the run says how
+   * many (judgeMissed), so the score is shown as one to retest.
+   */
+  const judgedResults = promptResults.filter((result) => result.scoredBy === 'judge');
+  const missedResults = promptResults.filter((result) => result.scoredBy === 'unjudged' && result.judgeIssue);
+  const judgedMean = judgedResults.length > 0 ? average(judgedResults.map((result) => result.sobrietyScore)) : null;
+  const qualityMarks = markedResults.map((result) => result.sobrietyScore)
+    .concat(judgedMean === null ? [] : missedResults.map(() => judgedMean));
+  const avgSobriety = qualityMarks.length > 0
+    ? average(qualityMarks)
+    : average(promptResults.map((result) => result.sobrietyScore));
   const counted = promptResults.reduce((sum, result) => sum + (result.countedRuns ?? 0), 0);
   const stable = promptResults.reduce((sum, result) => sum + (result.stableRuns ?? 0), 0);
   const stability = Math.round((stable / Math.max(1, counted)) * 100);
   const speed = speedScoreFor(avgTokens);
-  const total = clamp(Math.round(speed * 0.32 + avgSobriety * 0.34 + stability * 0.18 + fitScore * 0.16));
+  const sobriety = Math.round(avgSobriety);
+  // The Match the app shows: one decimal, from the rounded parts, added in the
+  // same order as calculatePreciseTotal in src/lib/scoring.ts at Balanced. The
+  // grade is read from that number. It was read from a total worked out from
+  // the unrounded answer quality and rounded to a whole number, so the app
+  // could show "87.6" beside an A, which starts at 88.
+  const precise = clamp(Number((sobriety * 0.34 + speed * 0.32 + stability * 0.18 + fitScore * 0.16).toFixed(1)));
+  const total = Math.round(precise);
+  const judgeMissed = judgedMean === null ? missedResults.length : 0;
   return {
     scores: {
       speed,
-      sobriety: Math.round(avgSobriety),
+      sobriety,
       stability,
       fit: fitScore,
       total,
-      grade: gradeFor(total),
+      grade: gradeFor(precise),
     },
     avgTokensPerSecond: Math.round(avgTokens * 10) / 10,
     avgLatencyMs: Math.round(avgLatency),
     unmarkedCount: promptResults.length - markedResults.length,
+    judgeMissed,
   };
 }
 

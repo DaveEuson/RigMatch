@@ -65,7 +65,7 @@ export function RunProgressPanel({
             Logs
           </button>
         ) : progress.lastResult ? (
-          <strong>{progress.lastResult.model}: {progress.lastResult.total} / {progress.lastResult.grade}</strong>
+          <strong>{progress.lastResult.model}: {progress.lastResult.scoreLabel ?? progress.lastResult.total} / {progress.lastResult.grade}</strong>
         ) : null}
       </div>
     </div>

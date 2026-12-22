@@ -31,9 +31,18 @@ test('answers the judges could not mark are counted and said', () => {
   ];
   assert.equal(judgeFellBack(prompts[1]), false, 'one judge marking it alone is still judged');
   assert.equal(judgeFellBack(prompts[2]), true);
-  assert.equal(judgeFallbackNote(prompts, 'llama3.2'), "The judges could not mark 2 of llama3.2's 4 answers, so RigMatch's own rules scored those.");
-  assert.equal(judgeFallbackNote(prompts.slice(2), 'llama3.2'), "The judges could not mark any of llama3.2's answers, so RigMatch's own rules scored all 2.");
+  assert.equal(judgeFallbackNote(prompts, 'llama3.2'), "The judges could not mark 2 of llama3.2's 4 answers. RigMatch's own rules marked them.");
+  assert.equal(judgeFallbackNote(prompts.slice(2), 'llama3.2'), "The judges could not mark any of llama3.2's 2 answers. RigMatch's own rules marked them.");
   assert.equal(judgeFallbackNote(prompts.slice(0, 2)), null);
+  // An open answer no rule can mark either is not "scored by rules": it counts
+  // at the judged answers' average, or is left out when the judges marked none.
+  const open = { scoredBy: 'unjudged', judgeIssue: 'a could not be reached: timed out.' };
+  assert.equal(judgeFallbackNote([prompts[0], prompts[2], open], 'qwen3'),
+    "The judges could not mark 2 of qwen3's 3 answers. RigMatch's own rules marked 1. 1 counts at the average of the answers the judges did mark.");
+  assert.equal(judgeFallbackNote([prompts[0], open, open]),
+    "The judges could not mark 2 of these 3 answers. They count at the average of the answers the judges did mark.");
+  assert.equal(judgeFallbackNote([open]),
+    "The judges could not mark the only answer. It is left out of answer quality. Run the test again for a full score.");
 });
 
 test('the transcript, the finish line and the show say when judges fell back', () => {

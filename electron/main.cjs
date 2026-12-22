@@ -18,6 +18,7 @@ const {
   summarizePromptDiagnostics,
   scoreSobriety,
   heuristicCanGrade,
+  answerWithoutThinking,
   getBenchmarkPromptStatus,
   summarizeScoredBy,
   summarizeDoneReasons,
@@ -4086,14 +4087,18 @@ async function runBenchmarkInner(request = {}, sender, signal) {
         }
         toolAnswer = generateResult.toolAnswer || null;
         ranOutOfTime = Boolean(generateResult.timedOut);
-        responseText = generateResult.responseText;
+        // Thinking written inline, between <think> tags, is not the answer: the
+        // judges and the rules marked it as one. A tool answer is a description
+        // of its calls, written here, so it has none.
+        responseText = toolAnswer ? generateResult.responseText : answerWithoutThinking(generateResult.responseText);
         evalCount = generateResult.evalCount;
         evalDurationSeconds = generateResult.evalDurationSeconds;
         doneReason = generateResult.doneReason;
         totalDurationMs = generateResult.totalDurationMs;
         promptEvalDurationMs = generateResult.promptEvalDurationMs;
         loadDurationMs = generateResult.loadDurationMs;
-        thinkingDisabled = generateResult.thinkingDisabled;
+        // The model thought, so thinking was not off, whatever was asked.
+        thinkingDisabled = generateResult.thinkingDisabled && responseText === generateResult.responseText;
       } catch (error) {
         // If the user hit Stop, the generation was aborted — report that cleanly
         // instead of the low-level "timed out" the aborted fetch produces.
@@ -4420,6 +4425,8 @@ async function runBenchmarkInner(request = {}, sender, signal) {
     avgTokensPerSecond: totals.avgTokensPerSecond,
     prompts: promptResults,
     scores: totals.scores,
+    // Answers no judge could mark, with none marked to stand in for them.
+    ...(totals.judgeMissed ? { judgeMissed: totals.judgeMissed } : {}),
     // What Fit was read from: Ollama's report of the loaded model, an estimate
     // from its size, or (nothing known) the size in its name.
     fitBasis,

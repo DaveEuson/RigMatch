@@ -11,7 +11,7 @@ import { blindNames, readBlindModeOn, saveBlindPick, writeBlindModeOn } from './
 import type { BlindMasking } from './blindShowContext.ts';
 
 /** What the judge made of one contestant, at the fader the show ran at. */
-export type BlindJudgeScore = { model: string; total: number; grade: string };
+export type BlindJudgeScore = { model: string; total: number; scoreLabel?: string; grade: string };
 
 export type BlindSession = {
   /** Every contestant, in seat order. */

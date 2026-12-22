@@ -2584,18 +2584,19 @@ function App() {
         lastResult: {
           model: result.model,
           total: result.scores.total,
+          scoreLabel: formatMatchScore(result.scores),
           grade: result.scores.grade,
         },
       });
       const judgeNote = judgeFallbackNote(result.prompts, result.model);
-      setActivity(`${result.model} finished with ${result.scores.grade} grade and ${result.scores.total} match score.${judgeNote ? ` ${judgeNote}` : ''}`);
+      setActivity(`${result.model} finished with ${result.scores.grade} grade and ${formatMatchScore(result.scores)} match score.${judgeNote ? ` ${judgeNote}` : ''}`);
       // Run Logs previously only recorded failures — both appendLog calls lived in
       // catch blocks — so a panel whose whole purpose is showing what ran was
       // empty after every successful run.
       await agentArcadeApi.appendLog({
         level: 'info',
         source: 'renderer',
-        message: `Tested ${result.model}: ${result.scores.total} Match (${result.scores.grade})`,
+        message: `Tested ${result.model}: ${formatMatchScore(result.scores)} Match (${result.scores.grade})`,
         details: {
           model: result.model,
           computer: selectedHost?.hostname ?? system.hostname,
@@ -2730,7 +2731,7 @@ function App() {
       const answer = retested.prompts.find((prompt) => prompt.id === promptId);
       tellUser(answer?.timedOut
         ? `${label} ran out of time again, so the score is unchanged. Something may still be using the graphics card.${busyNote}`
-        : `Asked “${label}” again. ${model} now scores ${retested.scores.total} (${retested.scores.grade}).${busyNote}`);
+        : `Asked “${label}” again. ${model} now scores ${formatMatchScore(retested.scores)} (${retested.scores.grade}).${busyNote}`);
     } catch (error) {
       const failure = describeRunFailure(getErrorMessage(error), runtime.provider === 'lm-studio' ? 'LM Studio' : 'Ollama');
       tellUser(failure.kind === 'stopped' ? 'You stopped asking it again. The first answer stays.' : `Could not ask it again. ${failure.reason}`);
@@ -3817,6 +3818,7 @@ function App() {
           lastResult: {
             model: result.model,
             total: result.scores.total,
+            scoreLabel: formatMatchScore(result.scores),
             grade: result.scores.grade,
           },
           failedModels: [...failures],
@@ -3920,6 +3922,7 @@ function App() {
         lastResult: {
           model: winner.model,
           total: ranked[0].total,
+          scoreLabel: formatMatchScore(ranked[0]),
           grade: ranked[0].grade,
         },
       });
@@ -3936,7 +3939,7 @@ function App() {
       });
       if (failures.length) tellUser(droppedOutMessage(failures, getFriendlyModelName));
       // In the same render as the result, so no screen shows it before the pick step covers them.
-      if (blindShow) finishBlindShow(results, ranked.map(({ model, total, grade }) => ({ model, total, grade })), winner.model);
+      if (blindShow) finishBlindShow(results, ranked.map((entry) => ({ model: entry.model, total: entry.total, scoreLabel: formatMatchScore(entry), grade: entry.grade })), winner.model);
       setReadyReportId(saveTestReport(results, winner.model, runBalance, true) ?? null);
       // A show set up with judges, scored by rules where they gave no usable
       // mark, read as judged: nothing said so.
@@ -3948,7 +3951,7 @@ function App() {
       await agentArcadeApi.appendLog({
         level: 'info',
         source: 'renderer',
-        message: `Speed Dating finished: ${winner.model} won with ${ranked[0].total} Match (${ranked[0].grade})`,
+        message: `Speed Dating finished: ${winner.model} won with ${formatMatchScore(ranked[0])} Match (${ranked[0].grade})`,
         details: {
           computer: selectedHost?.hostname ?? system.hostname,
           modelsTested: results.length,
@@ -3956,7 +3959,7 @@ function App() {
           suite: currentSuiteName,
           balance: runBalance,
           ranking: ranked
-            .map((entry) => `${entry.model}: ${entry.total} ${entry.grade}`)
+            .map((entry) => `${entry.model}: ${formatMatchScore(entry)} ${entry.grade}`)
             .join(', '),
         },
       });
