@@ -215,9 +215,19 @@ export function reportResults(results: BenchmarkResult[], suiteName: string | un
   return rankMatchResults(results.map((result) => toTestedModelScore(result, suiteName, undefined, balance)), balance);
 }
 
-/** One entry scored again from its retested run, keeping its suite, rig stamp and fader. */
+/**
+ * One entry scored again from its retested run, keeping its suite, rig stamp,
+ * fader and scoring version. A run saved under an older version keeps it: one
+ * answer asked again does not make the rest of the run's answers current, and
+ * stamping it current hid the "Retest recommended" the whole run still needs.
+ */
 export function rescoreEntry(result: BenchmarkResult, entry: TestedModelScore): TestedModelScore {
-  return { ...entry, ...toTestedModelScore(result, entry.suiteName, entry.rig, entry.balance) };
+  const { judgeMissed: _previousMissed, ...kept } = entry;
+  return {
+    ...kept,
+    ...toTestedModelScore(result, entry.suiteName, entry.rig, entry.balance),
+    scoreSchemaVersion: entry.scoreSchemaVersion,
+  };
 }
 
 /** A report's results ranked again at the fader they were saved at (Balanced for reports saved without one). */

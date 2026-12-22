@@ -315,8 +315,43 @@ function clamp(value) {
   return Math.min(100, Math.max(0, value));
 }
 
+/**
+ * The answer without the thinking a model writes into it inline.
+ *
+ * A model that ignores think:false (or a runtime that does not split thinking
+ * out) puts its notes in the answer between <think> tags, and the judges and
+ * the rules marked those notes as part of the answer. Three shapes:
+ * closed <think>…</think> blocks; a template that opens the block itself, so
+ * the answer starts mid-thought and only the closing </think> arrives; and an
+ * answer that opens <think> and never closes it, which ran out of room while
+ * thinking and has no answer at all. A <think> later in an answer that is
+ * never closed is left alone: that is text about the tag, not thinking.
+ */
+function answerWithoutThinking(text) {
+  const original = String(text ?? '');
+  let answer = original;
+  const firstClose = answer.indexOf('</think>');
+  if (firstClose >= 0 && !answer.slice(0, firstClose).includes('<think>')) {
+    answer = answer.slice(firstClose + '</think>'.length);
+  }
+  let kept = '';
+  let at = 0;
+  for (let open = answer.indexOf('<think>'); open >= 0; open = answer.indexOf('<think>', at)) {
+    const close = answer.indexOf('</think>', open);
+    if (close < 0) {
+      if (!answer.slice(at, open).trim() && !kept.trim()) return '';
+      break;
+    }
+    kept += answer.slice(at, open);
+    at = close + '</think>'.length;
+  }
+  const visible = kept + answer.slice(at);
+  return visible === original ? original : visible.trim();
+}
+
 module.exports = {
   BENCHMARK_THINK_DISABLED,
+  answerWithoutThinking,
   HEURISTIC_BLIND_TYPES,
   candourEngagement,
   heuristicCanGrade,

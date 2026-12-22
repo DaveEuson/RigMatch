@@ -64,9 +64,9 @@ test('the three copies of the weights still agree', () => {
   // The repo's pattern for a value the main process cannot import is to
   // duplicate it and lock it here, the same way the grade bands are locked.
   const totals = readFileSync(new URL('../electron/benchmarkTotals.cjs', import.meta.url), 'utf-8');
-  const line = totals.split('\n').find((l) => l.includes('const total ='));
-  assert.ok(line, 'benchmarkTotals.cjs no longer has a total line to check');
-  for (const [signal, key] of [['speed', 'speed'], ['avgSobriety', 'sobriety'], ['stability', 'stability'], ['fitScore', 'fit']]) {
+  const line = totals.split('\n').find((l) => l.includes('const precise ='));
+  assert.ok(line, 'benchmarkTotals.cjs no longer has a precise-total line to check');
+  for (const [signal, key] of [['speed', 'speed'], ['sobriety', 'sobriety'], ['stability', 'stability'], ['fitScore', 'fit']]) {
     assert.ok(
       line.includes(`${signal} * ${SCORE_WEIGHTS[key]}`),
       `benchmarkTotals.cjs weights ${signal} differently from SCORE_WEIGHTS.${key} (${SCORE_WEIGHTS[key]})`,
