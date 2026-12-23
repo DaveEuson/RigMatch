@@ -5717,6 +5717,7 @@ function App() {
             unifiedMemory={Boolean(system.gpu.isUnifiedMemory)}
             gpuModel={system.gpu.model}
             gpuCards={system.gpu.cards}
+            kvCache={system.ollamaKvCache?.type}
             platform={system.platform}
             arch={system.arch}
             queuedCount={queuedRows.length}

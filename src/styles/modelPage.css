@@ -88,6 +88,11 @@
 .mp-command code { background: none; padding: 0; color: var(--muted); font: 500 var(--fs-ui) / 1.2 var(--figure); }
 .mp-command .copy-command-button { display: inline-flex; align-items: center; gap: var(--s1); }
 .mp-command .copy-command-button svg { width: 14px; height: 14px; }
+/* Short chat room: both figures and the setting that doubles it. */
+.mp-chat-room { grid-column: 2; display: grid; gap: var(--s1); margin-top: var(--s1); }
+.mp-chat-room .mp-command { grid-column: auto; }
+.mp-chat-room .mp-command code { overflow-wrap: anywhere; }
+.mp-fit p.mp-chat-then { color: var(--muted); }
 
 .mp-actions {
   display: flex;

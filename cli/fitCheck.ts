@@ -16,7 +16,8 @@
 import { isIP } from 'node:net';
 import snapshot from '../electron/ollamaCapabilities.json' with { type: 'json' };
 import ollamaCatalog from '../electron/ollamaCatalog.cjs';
-import { cardSplit, gradeModel, mixtureSpillFit, pullCommand, unifiedMemoryFit, type FitGrade, type GradeRow } from '../src/lib/modelGrade.ts';
+import { cardSplit, gradeModel, mixtureSpillFit, pullCommand, unifiedMemoryFit, type FitGrade, type GradeRow, type KvCacheType } from '../src/lib/modelGrade.ts';
+import { kvCacheSteps } from '../src/lib/kvCacheTip.ts';
 import { canGenerateText, isEmbeddingModel } from '../src/lib/modelCatalog.ts';
 import { isSpecialistModel } from '../src/lib/chooseLineup.ts';
 import { NON_CHAT_NOTE, NON_CHAT_TAG, nonChatKind, type NonChatKind } from '../src/lib/modelKind.ts';
@@ -38,6 +39,8 @@ export type FitHardware = {
   driverProblem?: GpuDriverProblem | null;
   /** Two or more cards that split models (pooledCards in systemProfile.cjs); vramGb is what they hold together. */
   cards?: Array<{ model: string; vramGb: number }>;
+  /** The KV cache the local Ollama runs (ollamaSettings.cjs), which sets how long a chat fits. */
+  kvCache?: KvCacheType;
 };
 
 /** What Ollama's /api/tags lists: sizes in GiB, as the app reads them. */
@@ -246,7 +249,7 @@ function isListed(row: GradeRow): boolean {
  */
 export function rankModels(
   catalog: CatalogRow[],
-  machine: Pick<FitHardware, 'vramGb' | 'unifiedMemory'> & Partial<Pick<FitHardware, 'gpu' | 'ramGb' | 'noGpu' | 'cards'>>,
+  machine: Pick<FitHardware, 'vramGb' | 'unifiedMemory'> & Partial<Pick<FitHardware, 'gpu' | 'ramGb' | 'noGpu' | 'cards' | 'kvCache'>>,
   { installed = null, provider = 'ollama' }: { installed?: InstalledModel[] | null; provider?: Provider } = {},
 ): RankedModel[] {
   const hardware = { ...machine, ...cardSplit(machine.cards) };
@@ -445,6 +448,12 @@ export function formatTable(
   }
   footer.push('Speeds are estimates from the size and the card. RigMatch measures the real ones: https://github.com/DaveEuson/RigMatch');
   lines.push('', ...footer.flatMap((text) => wrap(text, columns)));
+  // Where chat room is short on Ollama's default cache: the one setting that
+  // about doubles it. The command keeps its own line, unwrapped, to copy whole.
+  if (provider === 'ollama' && shown.some((model) => !model.kind && model.grade.chatWords8bit)) {
+    const steps = kvCacheSteps(hardware.platform);
+    lines.push('', ...wrap(`Short on chat room? Ollama's 8-bit cache about doubles it, usually with no noticeable difference to answers. Run this, ${steps.then}:`, columns), steps.command);
+  }
   // The best model that runs here, whichever list is showing.
   const top = running[0];
   if (show && top) {
@@ -474,6 +483,7 @@ export function toJson(
       source: hardware.source,
       ...(hardware.driverProblem ? { driverProblem: hardware.driverProblem } : {}),
       ...(hardware.cards && hardware.cards.length > 1 ? { cards: hardware.cards } : {}),
+      ...(hardware.kvCache ? { kvCache: hardware.kvCache } : {}),
     },
     provider,
     ollamaReachable: provider === 'ollama' ? ollamaReachable : null,
