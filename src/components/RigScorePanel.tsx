@@ -22,6 +22,7 @@ import { rigScoreBusy, rigScoreSession as session, useRigScoreSession } from '..
 import { largestCardGb } from '../lib/modelGrade';
 import type { ScoreboardInfo } from '../lib/rigScoreSubmit';
 import type { GpuContention, OllamaStatus, PullProgressUpdate, SystemProfile } from '../types';
+import { CodingAgentCheck } from './CodingAgentCheck';
 import { ContextEndurance } from './ContextEndurance';
 import { GpuContentionNote } from './GpuContentionNote';
 import { PalCheck } from './PalCheck';
@@ -395,6 +396,7 @@ export function RigScorePanel({
       )}
 
       <ContextEndurance models={ollama.models} ready={ollama.ready} busy={busy} sharedMemory={shared} />
+      <CodingAgentCheck models={ollama.models} ready={ollama.ready} busy={busy} sharedMemory={shared} />
       <PalCheck models={ollama.models} ready={ollama.ready} busy={busy} sharedMemory={shared} />
 
       <p className="rigscore-footnote">

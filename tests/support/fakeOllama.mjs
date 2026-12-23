@@ -27,6 +27,11 @@ import { RIG_REFERENCES, RIG_TIERS } from '../../src/lib/rigScore.ts';
  *  - onChat(body): answers /api/chat, for the pal check. Returns the reply to
  *    send; may throw to answer with a 500. A chat loads the model as a
  *    generate does. Absent, the reply is "ok".
+ *  - chatPs(body): fields for the model's /api/ps entry after a chat (size,
+ *    size_vram, context_length), for the coding-agent check, whose memory
+ *    depends on the context it was loaded with.
+ *  - showExtra(model): fields added to /api/show's answer (capabilities,
+ *    model_info).
  *
  * Not a test file (no .test.mjs), so run-tests does not collect it.
  */
@@ -44,6 +49,8 @@ export async function fakeOllama({
   generateError = null,
   onGenerate = null,
   onChat = null,
+  chatPs = null,
+  showExtra = null,
 } = {}) {
   const tierOf = (model) => RIG_TIERS.find((entry) => entry.model === model);
   const speedsFor = (model) => {
@@ -83,7 +90,7 @@ export async function fakeOllama({
       if (request.url === '/api/ps') return send({ models: state.loaded.map((entry) => ({ name: entry.name, size: entry.size, size_vram: entry.size_vram, expires_at: entry.expires_at, context_length: entry.context_length })) });
       if (request.url === '/api/version') return send({ version: '0.35.1' });
       if (request.url === '/api/show') {
-        return send({ modelfile: `FROM /models/blobs/${digestFor(parsed?.model)}`, details: { quantization_level: 'Q4_K_M' } });
+        return send({ modelfile: `FROM /models/blobs/${digestFor(parsed?.model)}`, details: { quantization_level: 'Q4_K_M' }, ...showExtra?.(parsed?.model) });
       }
       if (request.url === '/api/generate') {
         if (parsed.keep_alive === 0) {
@@ -124,7 +131,7 @@ export async function fakeOllama({
         }
         state.loaded = [
           ...state.loaded.filter((entry) => entry.name !== parsed.model),
-          { name: parsed.model, size: 100, size_vram: 100, expires_at: new Date(Date.now() + 110_000).toISOString() },
+          { name: parsed.model, size: 100, size_vram: 100, expires_at: new Date(Date.now() + 110_000).toISOString(), ...chatPs?.(parsed) },
         ];
         if (stall || stallModels.includes(parsed.model)) { stalled.push(response); return undefined; }
         return send(reply ?? { message: { role: 'assistant', content: 'ok' }, eval_count: 2, total_duration: 1.2e9, load_duration: 1e9, done: true });

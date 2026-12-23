@@ -17,6 +17,8 @@ import {
   type EnduranceRunReply,
   type EnduranceRunRequest,
 } from './contextEndurance.ts';
+import { assembleCodingResult, codingRequest, type CodingOutcome, type CodingProgress, type CodingResult, type CodingRunReply, type CodingRunRequest } from './codingAgentCheck.ts';
+import { addCodingResult, readCodingResults, saveCodingResults } from './codingAgentHistory.ts';
 import { addEnduranceResult, readEnduranceResults, saveEnduranceResults } from './enduranceHistory.ts';
 import { getErrorMessage } from './format.ts';
 import { assemblePalResult, palRequest, type PalOutcome, type PalProgress, type PalResult, type PalRunReply, type PalRunRequest } from './palCheck.ts';
@@ -46,6 +48,9 @@ export type RigScoreBridge = {
   /** The pal check (palCheck.ts). Stopped with cancelRigScore too. */
   runPalCheck?: (request: PalRunRequest) => Promise<PalRunReply>;
   onPalProgress?: (callback: (update: PalProgress) => void) => () => void;
+  /** The coding-agent check (codingAgentCheck.ts). Stopped with cancelRigScore too. */
+  runCodingCheck?: (request: CodingRunRequest) => Promise<CodingRunReply>;
+  onCodingProgress?: (callback: (update: CodingProgress) => void) => () => void;
 };
 
 export type RigSessionState = {
@@ -70,6 +75,13 @@ export type RigSessionState = {
   palResults: PalResult[];
   /** Why a model has no new pal check: busy, stopped, failed. */
   palMessages: Record<string, string>;
+  /** The coding-agent check in progress. It loads a model twice, so it holds the card too. */
+  coding: { model: string; progressId: string } | null;
+  codingProgress: CodingProgress | null;
+  /** Each model's latest coding-agent check, newest first. */
+  codingResults: CodingResult[];
+  /** Why a model has no new coding-agent check: busy, shared, stopped, failed. */
+  codingMessages: Record<string, string>;
 };
 
 export type RigSession = {
@@ -80,6 +92,8 @@ export type RigSession = {
   checkContext: (model: string) => Promise<void>;
   /** The pal check on one installed model. */
   checkPal: (model: string) => Promise<void>;
+  /** The coding-agent check on one installed model. */
+  checkCoding: (model: string) => Promise<void>;
   stop: () => void;
   /** This computer shares one pool of memory (a Mac, a Jetson): its messages say GPU, not graphics card. The screen says so once it knows. */
   setSharedMemory: (shared: boolean) => void;
@@ -93,8 +107,8 @@ export type RigSession = {
   reloadSaved: () => void;
 };
 
-/** The graphics card is taken by a speed test, a context check or a pal check. */
-export const rigScoreBusy = (state: RigSessionState): boolean => Boolean(state.running || state.endurance || state.pal);
+/** The graphics card is taken by a speed test, a context check, a pal check or a coding-agent check. */
+export const rigScoreBusy = (state: RigSessionState): boolean => Boolean(state.running || state.endurance || state.pal || state.coding);
 
 export function createRigSession(
   bridge: RigScoreBridge,
@@ -105,12 +119,15 @@ export function createRigSession(
     saveEndurance?: (results: EnduranceResult[]) => boolean;
     loadPal?: () => PalResult[];
     savePal?: (results: PalResult[]) => boolean;
+    loadCoding?: () => CodingResult[];
+    saveCoding?: (results: CodingResult[]) => boolean;
     now?: () => string;
   } = {},
 ): RigSession {
   const save = options.saveHistory ?? saveRigHistory;
   const saveEndurance = options.saveEndurance ?? saveEnduranceResults;
   const savePal = options.savePal ?? savePalResults;
+  const saveCoding = options.saveCoding ?? saveCodingResults;
   const now = options.now ?? (() => new Date().toISOString());
   let state: RigSessionState | null = null;
   const listeners = new Set<() => void>();
@@ -119,6 +136,7 @@ export function createRigSession(
   let unlisten: (() => void) | null = null;
   let unlistenEndurance: (() => void) | null = null;
   let unlistenPal: (() => void) | null = null;
+  let unlistenCoding: (() => void) | null = null;
 
   const getState = (): RigSessionState => {
     state ??= {
@@ -135,6 +153,10 @@ export function createRigSession(
       palProgress: null,
       palResults: (options.loadPal ?? readPalResults)(),
       palMessages: {},
+      coding: null,
+      codingProgress: null,
+      codingResults: (options.loadCoding ?? readCodingResults)(),
+      codingMessages: {},
     };
     return state;
   };
@@ -274,9 +296,43 @@ export function createRigSession(
     set({ pal: null, palProgress: null });
   };
 
+  const recordCoding = (model: string, outcome: CodingOutcome) => {
+    const current = getState();
+    const codingMessages = { ...current.codingMessages };
+    if (outcome.kind === 'measured') {
+      delete codingMessages[model];
+      const codingResults = addCodingResult(current.codingResults, outcome.result);
+      set({ codingResults, codingMessages, saveFailed: !saveCoding(codingResults) });
+    } else {
+      codingMessages[model] = outcome.message;
+      set({ codingMessages });
+    }
+  };
+
+  const checkCoding = async (model: string) => {
+    const run = bridge.runCodingCheck;
+    if (!run || rigScoreBusy(getState())) return;
+    stopRequested = false;
+    unlistenCoding ??= bridge.onCodingProgress?.((update) => {
+      if (update.id === getState().coding?.progressId) set({ codingProgress: update });
+    }) ?? null;
+    const progressId = `coding-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const codingMessages = { ...getState().codingMessages };
+    delete codingMessages[model];
+    set({ coding: { model, progressId }, codingProgress: null, codingMessages });
+    let outcome: CodingOutcome;
+    try {
+      outcome = assembleCodingResult(model, await run(codingRequest(model, progressId)), now());
+    } catch (error) {
+      outcome = { kind: 'failed', message: `The check did not finish: ${getErrorMessage(error)}` };
+    }
+    recordCoding(model, outcome);
+    set({ coding: null, codingProgress: null });
+  };
+
   const stop = () => {
     const current = getState();
-    const progressId = current.running?.progressId ?? current.endurance?.progressId ?? current.pal?.progressId;
+    const progressId = current.running?.progressId ?? current.endurance?.progressId ?? current.pal?.progressId ?? current.coding?.progressId;
     if (!progressId) return;
     stopRequested = true;
     void bridge.cancelRigScore?.(progressId);
@@ -291,6 +347,7 @@ export function createRigSession(
     runTiers,
     checkContext,
     checkPal,
+    checkCoding,
     stop,
     setSharedMemory: (shared) => { sharedMemory = shared; },
     markShared: (id) => {
@@ -303,6 +360,10 @@ export function createRigSession(
       saveFailed: false,
       enduranceResults: (options.loadEndurance ?? readEnduranceResults)(),
       enduranceMessages: {},
+      palResults: (options.loadPal ?? readPalResults)(),
+      palMessages: {},
+      codingResults: (options.loadCoding ?? readCodingResults)(),
+      codingMessages: {},
     }),
   };
 }

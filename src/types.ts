@@ -4,6 +4,7 @@ import type { TaskScores } from './lib/taskScores.ts';
 import type { HardwareFit } from './lib/modelCatalog.ts';
 import type { KvCacheType } from './lib/modelGrade.ts';
 import type { EnduranceProgress, EnduranceRunReply, EnduranceRunRequest } from './lib/contextEndurance.ts';
+import type { CodingProgress, CodingRunReply, CodingRunRequest } from './lib/codingAgentCheck.ts';
 import type { PalProgress, PalRunReply, PalRunRequest } from './lib/palCheck.ts';
 import type { RigProgress, RigRunReply, RigRunRequest } from './lib/rigScoreRun.ts';
 import type { RigShareReply, RigSubmission, ScoreboardInfo } from './lib/rigScoreSubmit.ts';
@@ -819,6 +820,9 @@ export type AgentArcadeApi = {
   /** The pal check, one model at a time; stopped with cancelRigScore too. */
   runPalCheck?: (request: PalRunRequest) => Promise<PalRunReply>;
   onPalProgress?: (callback: (update: PalProgress) => void) => () => void;
+  /** The coding-agent check, one model at a time; stopped with cancelRigScore too. */
+  runCodingCheck?: (request: CodingRunRequest) => Promise<CodingRunReply>;
+  onCodingProgress?: (callback: (update: CodingProgress) => void) => () => void;
   onPullProgress?: (callback: (update: PullProgressUpdate) => void) => () => void;
   sendChat: (request: { model: string; message: string; baseUrl?: string; provider?: LocalModelProvider; images?: string[]; history?: ChatTurn[] }) => Promise<ChatResponse>;
   getLogs: (limit?: number) => Promise<AppLogResponse>;
