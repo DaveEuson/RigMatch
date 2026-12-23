@@ -2,6 +2,7 @@
 import type { BenchmarkQuestionType } from './benchmarkSuite.ts';
 import type { TaskScores } from './lib/taskScores.ts';
 import type { HardwareFit } from './lib/modelCatalog.ts';
+import type { KvCacheType } from './lib/modelGrade.ts';
 import type { EnduranceProgress, EnduranceRunReply, EnduranceRunRequest } from './lib/contextEndurance.ts';
 import type { PalProgress, PalRunReply, PalRunRequest } from './lib/palCheck.ts';
 import type { RigProgress, RigRunReply, RigRunRequest } from './lib/rigScoreRun.ts';
@@ -28,6 +29,11 @@ export type SystemProfile = {
     availableGb: number;
     usedGb: number;
   };
+  /**
+   * The KV cache the local Ollama keeps chats in (ollamaSettings.cjs): f16 is
+   * its default, q8_0 takes about half the memory, q4_0 about a quarter.
+   */
+  ollamaKvCache?: { type: KvCacheType; source: 'loaded' | 'settings' | 'service' | 'environment' | 'default' };
   gpu: {
     vendor: string;
     model: string;

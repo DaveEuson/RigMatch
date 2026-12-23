@@ -25,6 +25,7 @@ import { parseArgs } from 'node:util';
 import si from 'systeminformation';
 import pkg from './package.json' with { type: 'json' };
 import systemProfile from '../electron/systemProfile.cjs';
+import ollamaSettings from '../electron/ollamaSettings.cjs';
 import { catalogFor, flaggedHardware, formatTable, joinNegativeVram, ollamaUrl, parseVramFlag, rankModels, toJson, type FitHardware, type Provider } from './fitCheck.ts';
 import { checkEnduranceArgs } from './endurance.ts';
 import { runEnduranceCommand } from './enduranceCommand.ts';
@@ -113,6 +114,16 @@ async function detectHardware(vramFlag: string | undefined): Promise<FitHardware
   };
 }
 
+/** The cache the Ollama on this computer runs; one on another computer keeps its own log. */
+async function localKvCache(baseUrl: string): Promise<FitHardware['kvCache']> {
+  const host = new URL(baseUrl).hostname.replace(/^\[|\]$/g, '');
+  if (!['127.0.0.1', 'localhost', '::1', '0.0.0.0'].includes(host)) return undefined;
+  const found = await ollamaSettings.readOllamaKvCache({
+    platform: process.platform, env: process.env, homedir: os.homedir(), run: (command: string, args: string[]) => run(command, args, 3000),
+  }).catch(() => null);
+  return found?.type as FitHardware['kvCache'];
+}
+
 /** The NVIDIA driver, for the stamp, read the way the app reads it (nvidia-smi's header). */
 async function driverVersion(gpu: string): Promise<string | undefined> {
   if (!/nvidia/i.test(gpu)) return undefined;
@@ -174,10 +185,12 @@ async function main(): Promise<number> {
   }
 
   const baseUrl = provider === 'ollama' ? ollamaUrl() : null;
-  const [hardware, installed] = await Promise.all([
+  const [detected, installed, kvCache] = await Promise.all([
     detectHardware(values.vram),
     baseUrl ? installedOllamaModels(baseUrl) : Promise.resolve(null),
+    baseUrl && values.vram === undefined ? localKvCache(baseUrl) : Promise.resolve(undefined),
   ]);
+  const hardware: FitHardware = kvCache ? { ...detected, kvCache } : detected;
   const ollamaReachable = installed !== null;
   if (values.installed && !ollamaReachable) {
     throw new Error(`Ollama did not answer at ${baseUrl}, so there is nothing installed to list. Start Ollama, or leave out --installed.`);

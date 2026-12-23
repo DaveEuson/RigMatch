@@ -49,6 +49,7 @@ const security = require('./security.cjs');
 const appLog = require('./appLog.cjs');
 const { chatMessageText, chatHistory } = require('./chatDock.cjs');
 const gpuContention = require('./gpuContention.cjs');
+const { readOllamaKvCache } = require('./ollamaSettings.cjs');
 const gpuProbe = require('./gpuProbe.cjs');
 const { fitWindowToScreen } = require('./windowFit.cjs');
 const { missingLibraries, debianPackagesFor } = require('./companionLibraries.cjs');
@@ -2299,6 +2300,9 @@ async function getSystemProfile({ checkForUpdates = false } = {}) {
   const networks = getPrivateNetworkAddresses();
   const cuda = await getCudaStatus(primaryGpu, { checkForUpdates });
   const cpuLoadPercent = await getCpuLoadPercent();
+  // How long a chat fits depends on it (ollamaSettings.cjs). A failed read is Ollama's default.
+  const ollamaKvCache = await readOllamaKvCache({ platform: process.platform, env: process.env, homedir: os.homedir(), run: runCommand })
+    .catch(() => ({ type: 'f16', source: 'default' }));
 
   const isMac = process.platform === 'darwin';
   const isAppleSilicon = isMac && os.arch() === 'arm64';
@@ -2339,6 +2343,7 @@ async function getSystemProfile({ checkForUpdates = false } = {}) {
       bus: primaryGpu.bus || (isMac ? 'Built-in' : 'Unknown'),
       isUnifiedMemory: hasUnifiedMemory,
     },
+    ollamaKvCache,
     storage: {
       sizeGb: bytesToGb(primaryFs.size),
       availableGb: bytesToGb(primaryFs.available),

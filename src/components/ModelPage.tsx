@@ -6,6 +6,8 @@ import { formatHistoryTime, getFriendlyModelName, getModelProfile } from '../lib
 import { cardSplit, gradeRow, measuredBandwidth, pullCommand } from '../lib/modelGrade';
 import { OWN_SETTINGS_NOTE, formatMatchScore } from '../lib/scoring';
 import { getResponseEstimate } from '../lib/format';
+import { formatLocale } from '../lib/formatLocale';
+import { kvCacheSteps, roundWords } from '../lib/kvCacheTip';
 import { modelTests, type ModelTest } from '../lib/testHistory';
 import type { RunHistory } from '../lib/runHistory';
 import type { StoredRunReport } from '../lib/runReports';
@@ -94,11 +96,15 @@ export function ModelPage({
   const row = rows.find((entry) => entry.displayName === model || entry.id === model);
   const vramGb = system.gpu.vramGb || 0;
   // The same call the Models list makes for this row, so both show one letter.
-  const hardware = { vramGb, unifiedMemory: Boolean(system.gpu.isUnifiedMemory), gpu: system.gpu.model, ...cardSplit(system.gpu.cards) };
+  const hardware = { vramGb, unifiedMemory: Boolean(system.gpu.isUnifiedMemory), gpu: system.gpu.model, ...cardSplit(system.gpu.cards), kvCache: system.ollamaKvCache?.type };
   const fitGrade = row
     ? gradeRow(row, hardware, { score, benchmark, bandwidthGbps: measuredBandwidth(rows, modelScores, hardware) })
     : null;
   const kind = row ? nonChatKind(row) : null;
+  // Where chat room is short on Ollama's default cache: both figures, and the one setting.
+  const shortChat = !kind && fitGrade?.chatWords && fitGrade.chatWords8bit && row?.localProvider !== 'lm-studio' ? fitGrade : null;
+  const words = (count: number) => roundWords(count).toLocaleString(formatLocale());
+  const kvSteps = shortChat ? kvCacheSteps(system.platform) : null;
   const command = row && row.runtime !== 'comfyui' ? pullCommand(model, row.localProvider === 'lm-studio' ? 'lm-studio' : 'ollama') : null;
 
 
@@ -154,6 +160,19 @@ export function ModelPage({
               <code>{command}</code>
               <CopyCommandButton command={command} variant="text" />
             </span>
+          )}
+          {shortChat && kvSteps && (
+            <div className="mp-chat-room">
+              <p>
+                Room for a chat of about {words(shortChat.chatWords ?? 0)} words as Ollama is set up, about {words(shortChat.chatWords8bit ?? 0)} with its 8-bit cache.
+                {' '}Ollama says that usually makes no noticeable difference to answers.
+              </p>
+              <span className="mp-command">
+                <code>{kvSteps.command}</code>
+                <CopyCommandButton command={kvSteps.command} variant="text" />
+              </span>
+              <p className="mp-chat-then">Run it, {kvSteps.then}. It applies to every model.</p>
+            </div>
           )}
         </div>
       )}

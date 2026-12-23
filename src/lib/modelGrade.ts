@@ -46,7 +46,20 @@ export type FitGrade = {
   reasons: string[];
   /** The reasons as one line: "Fits in your graphics memory with 3 GB spare · about 40 words a second · strong for its size". */
   summary: string;
+  /**
+   * About how many words of chat fit in the memory the model leaves free,
+   * with the cache Ollama runs (kvCache). Null where nothing measures it: on
+   * the processor, or for a model that spills past the card.
+   */
+  chatWords?: number | null;
+  /** The same with Ollama's 8-bit cache, only where the cache is f16 and chat room is short. */
+  chatWords8bit?: number | null;
 };
+
+/** The KV cache types Ollama offers (OLLAMA_KV_CACHE_TYPE). */
+export type KvCacheType = 'f16' | 'q8_0' | 'q4_0';
+/** Each type's memory beside f16, per Ollama's FAQ: q8_0 about half, q4_0 about a quarter. */
+const KV_CACHE_SHARE: Record<KvCacheType, number> = { f16: 1, q8_0: 0.5, q4_0: 0.25 };
 
 export type GradeHardware = {
   vramGb: number;
@@ -65,6 +78,8 @@ export type GradeHardware = {
    */
   cardCount?: number;
   cardVramGb?: number;
+  /** The KV cache the local Ollama runs (ollamaSettings.cjs); f16, its default, when not given. */
+  kvCache?: KvCacheType;
 };
 
 /** The card figures a grade needs from a profile's list of cards; nothing for one card. */
@@ -602,11 +617,21 @@ function qualityPoints(row: GradeRow, evidence: GradeEvidence): { points: number
  * for an 8B model and less than linearly with size. 32,000 tokens or more
  * scores 100; 2,000 or fewer scores 0.
  */
-function contextPoints(spareGb: number, totalB: number): number {
-  const kbPerToken = 40 * Math.max(totalB, 0.1) ** 0.6;
-  const tokens = (Math.max(0, spareGb) * 1024 * 1024) / kbPerToken;
+function contextPoints(spareGb: number, totalB: number, kvCache: KvCacheType = 'f16'): number {
+  return pointsForTokens(contextTokens(spareGb, totalB, kvCache));
+}
+
+function contextTokens(spareGb: number, totalB: number, kvCache: KvCacheType): number {
+  const kbPerToken = 40 * Math.max(totalB, 0.1) ** 0.6 * KV_CACHE_SHARE[kvCache];
+  return (Math.max(0, spareGb) * 1024 * 1024) / kbPerToken;
+}
+
+function pointsForTokens(tokens: number): number {
   return tokens <= 2048 ? 0 : clamp((100 * Math.log2(tokens / 2048)) / 4);
 }
+
+/** Below this, chat room counts against a grade (contextPoints under 50). */
+const SHORT_CHAT_TOKENS = 8192;
 
 function letterFor(points: number): FitGradeLetter {
   if (points >= 85) return 'A';
@@ -721,7 +746,12 @@ export function gradeModel(row: GradeRow, hardware: GradeHardware, evidence: Gra
   // there. Counted as none, a 2 GB card made old 7B models a D that the
   // processor alone made a C.
   const spills = !hardware.unifiedMemory && (row.sizeGb ?? 0) > vramGb;
-  const context = vramGb <= 0 || spills ? 50 : contextPoints(spareGb ?? 0, paramsBillions(row) ?? 1);
+  const kvCache = hardware.kvCache ?? 'f16';
+  const measurable = vramGb > 0 && !spills;
+  const chatTokens = measurable ? contextTokens(spareGb ?? 0, paramsBillions(row) ?? 1, kvCache) : null;
+  const context = chatTokens === null ? 50 : contextPoints(spareGb ?? 0, paramsBillions(row) ?? 1, kvCache);
+  // The tip: on the default cache, where chat room is short, the 8-bit one about doubles it.
+  const tokens8bit = chatTokens !== null && kvCache === 'f16' && chatTokens < SHORT_CHAT_TOKENS ? chatTokens * 2 : null;
   const raw = quality.points * 0.5 + speedPoints(tokensPerSecond ?? 0) * 0.25 + fitPts * 0.15 + context * 0.1;
   const points = Math.round(crowded ? Math.min(raw, 54) : squeezed ? Math.min(raw, 69) : raw);
 
@@ -733,7 +763,11 @@ export function gradeModel(row: GradeRow, hardware: GradeHardware, evidence: Gra
         : `about ${speed}`);
   }
   reasons.push(quality.reason);
-  if (context < 50) reasons.push('little room left for long chats');
+  if (context < 50) {
+    reasons.push(tokens8bit !== null && pointsForTokens(tokens8bit) > pointsForTokens(chatTokens ?? 0)
+      ? 'little room left for long chats, about twice as much with the 8-bit cache'
+      : 'little room left for long chats');
+  }
   return {
     ...base,
     letter: letterFor(points),
@@ -742,6 +776,8 @@ export function gradeModel(row: GradeRow, hardware: GradeHardware, evidence: Gra
     speedSource,
     reasons,
     summary: capitalize(reasons.join(' · ')),
+    chatWords: chatTokens === null ? null : Math.round(chatTokens / TOKENS_PER_WORD),
+    chatWords8bit: tokens8bit === null ? null : Math.round(tokens8bit / TOKENS_PER_WORD),
   };
 }
 
