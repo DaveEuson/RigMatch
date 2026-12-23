@@ -48,7 +48,13 @@ Run these in a terminal, in this `scoreboard` folder. `npx` fetches Wrangler, Cl
    It prints the address, for example `https://rigmatch-scoreboard.<your-subdomain>.workers.dev`.
 6. Check it: open that address with `/v1/cards` at the end. It should show the Standard board with no cards yet.
 
-The address then goes into the app for its Share button. The button isn't built yet.
+7. Put the address in two places, then release as usual:
+   - `SCOREBOARD_URL` in `electron/scoreboard.cjs`. The app's Share button stays hidden while it's empty.
+   - `SCOREBOARD_URL` in `site/scoreboard.html`, the public board page. It shows "opens soon" while it's empty.
+
+   `tests/scoreboardShare.test.mjs` fails if the two differ. The board page goes live on the next push to main; the Share button reaches people with the next release.
+
+To try the app against a scoreboard on your own PC, run `npx --yes wrangler@4.152.0 dev` in this folder and start RigMatch with `RIGMATCH_SCOREBOARD_URL=http://127.0.0.1:8787`. The app takes that variable only as a local address.
 
 ## Looking after it
 

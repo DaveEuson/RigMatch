@@ -25,7 +25,7 @@ GPU, VRAM, driver, Ollama version, app version, the digest and quantization of t
 
 Changed 2026-11-07. Dave set 1.0 to wait for a shared rating that is anonymous. A prefilled GitHub issue shows the sender's account, so results now go to the scoreboard (`scoreboard/`), a Cloudflare Worker on the free plan with a D1 database:
 
-1. A Share button on one result sends it (`src/lib/rigScoreSubmit.ts`): the rig stamp and the speeds, and a random id so a resend counts once. It's opt-in, one result at a time, never automatic. **Not built yet.**
+1. A Share button on one result sends it (`src/lib/rigScoreSubmit.ts`): the rig stamp and the speeds, and a random id so a resend counts once. It's opt-in, one result at a time, never automatic. The dialog lists every field it sends with this result's values (`src/components/RigShareDialog.tsx`, `src/lib/rigScoreShare.ts`), and the main process sends it (`electron/scoreboard.cjs`). Built; hidden until the Worker's address is filled in.
 2. The Worker checks every field against the test's own definition and keeps only the known fields. It refuses a run that spilled out of the graphics card, one something else disturbed, and the browser preview's samples.
 3. `GET /v1/cards` serves a tier's board: per card, the result count, median speeds and points. Only results on the reference's own model file are ranked.
 
@@ -37,7 +37,7 @@ The submission carries no host name, account, prompts, transcripts, file paths o
 2. **Runner** (done): `electron/rigScoreRunner.cjs` behind the `rigscore:run` IPC. It runs the fixed workload on the local Ollama and returns the per-run timings and the machine's stamp; `src/lib/rigScoreRun.ts` turns them into a `TierMeasure` and a `RigStamp`. It never pulls: a missing model comes back as not installed, and the screen offers the download through the usual consent dialog, with its size. It frees what RigMatch itself loaded (Labs, its chat) and, for anything another program loaded (the tier's own model included), does not start and says so. A model that comes to share the card during the test means nothing is kept. While it runs, App counts the card as busy, so no show, Labs test or RigMatch Chat request starts beside it.
 3. **Reference** (Light, Standard and Heavy done, 2026-10-24): measure the reference machine for each tier and write the numbers into `RIG_REFERENCES`. Heavy sat wholly on the 12 GB card, with under 1 GiB to spare. Extreme is pending: it needs a 24 GB card, which the reference machine does not have.
 4. **Screen** (done, card to follow): My PC › Speed score in Advanced Mode, with the tiers, the stamp, a plain-English speed scale and the history. The shareable card is still to do.
-5. **Submit and compare**: the scoreboard Worker and its checks (built, not yet deployed), then the app's Share button, the board on the site and, perhaps, real speeds from other people's cards beside the estimates in the app.
+5. **Submit and compare**: the scoreboard Worker and its checks, the app's Share button and the board on the site (`site/scoreboard.html`) are built and wait for the Worker to be deployed; then, perhaps, real speeds from other people's cards beside the estimates in the app.
 
 ## Open
 

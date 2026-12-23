@@ -1,0 +1,192 @@
+<!doctype html>
+<!-- RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RigMatch scoreboard: real local AI speeds by graphics card</title>
+    <meta name="description" content="How fast local AI models really run on each graphics card, measured on people's own computers with RigMatch's Speed score and shared by them." />
+    <link rel="icon" type="image/svg+xml" href="./icons/rigmatch-32.svg" />
+    <link rel="stylesheet" href="./site.css" />
+    <meta name="theme-color" content="#1b1726" />
+    <meta property="og:title" content="RigMatch scoreboard" />
+    <meta property="og:description" content="Real local AI speeds by graphics card, measured on people's own computers." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://daveeuson.github.io/RigMatch/scoreboard.html" />
+    <meta property="og:image" content="https://daveeuson.github.io/RigMatch/og-image.png" />
+    <style>
+      main { padding-block: 24px 40px; }
+      main h1 { margin: 8px 0 12px; font-size: clamp(36px, 4.6vw, 54px); line-height: 1.06; }
+      main h2 { margin: 32px 0 12px; font-size: clamp(22px, 2.4vw, 28px); line-height: 1.2; }
+      .lede { max-width: 66ch; margin: 0; font-size: 19px; text-wrap: pretty; }
+      .muted { color: var(--muted); }
+      .tiers { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 14px; }
+      .tiers button { padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+      .tiers button[aria-pressed="true"] { border-color: var(--gold); color: var(--text-strong); background: var(--panel); }
+      .board-note { max-width: 80ch; margin: 0 0 14px; color: var(--muted); }
+      .board-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+      table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+      th, td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+      th { color: var(--muted); font-size: 15px; font-weight: 500; background: var(--panel); }
+      td.num, th.num { text-align: right; }
+      tr:last-child td { border-bottom: 0; }
+      .board-empty { padding: 18px 16px; color: var(--muted); }
+      .steps { max-width: 70ch; padding-left: 20px; }
+      /* On a phone each card is a small block: its name, then its figures under labels. */
+      @media (max-width: 640px) {
+        .board-wrap { overflow-x: visible; }
+        thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+        tbody tr:last-child { border-bottom: 0; }
+        tbody td { padding: 0; border: 0; white-space: normal; text-align: left; }
+        tbody td.num { text-align: left; }
+        tbody td:first-child { grid-column: 1 / -1; color: var(--text-strong); font-weight: 600; overflow-wrap: anywhere; }
+        tbody td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 13px; }
+      }
+      .steps li { margin-bottom: 6px; }
+    </style>
+  </head>
+  <body>
+    <div class="stripe" aria-hidden="true"></div>
+    <header class="wrap site-head">
+      <a class="brand" href="./"><img src="./icons/rigmatch-32.svg" alt="" />RigMatch</a>
+      <nav class="site-nav" aria-label="Main">
+        <a class="hide-sm" href="./">Home</a>
+        <a class="hide-sm" href="./app/">Demo</a>
+        <a class="hide-sm" href="./ajax/">The Ajax report</a>
+        <a class="hide-sm" href="https://github.com/DaveEuson/RigMatch">GitHub</a>
+        <a class="btn btn-gold" href="https://github.com/DaveEuson/RigMatch/releases/latest">Download</a>
+      </nav>
+    </header>
+
+    <main class="wrap" id="top">
+      <h1>Scoreboard</h1>
+      <p class="lede">
+        How fast local AI really runs on each graphics card. Every number here was measured on someone's own computer
+        with RigMatch's Speed score and shared by them. Nothing is estimated.
+      </p>
+
+      <div class="tiers" role="group" aria-label="Tier">
+        <button type="button" data-tier="light" aria-pressed="false">Light</button>
+        <button type="button" data-tier="standard" aria-pressed="true">Standard</button>
+        <button type="button" data-tier="heavy" aria-pressed="false">Heavy</button>
+        <button type="button" data-tier="extreme" aria-pressed="false">Extreme</button>
+      </div>
+      <p class="board-note" id="board-note" aria-live="polite"></p>
+      <div class="board-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Graphics card</th>
+              <th scope="col" class="num">Memory</th>
+              <th scope="col" class="num">Results</th>
+              <th scope="col" class="num">Writing, tokens a second</th>
+              <th scope="col" class="num">Reading, tokens a second</th>
+              <th scope="col" class="num">Points</th>
+            </tr>
+          </thead>
+          <tbody id="board-rows"></tbody>
+        </table>
+        <p class="board-empty" id="board-empty" hidden></p>
+      </div>
+
+      <h2>Add your card</h2>
+      <ol class="steps">
+        <li><a href="https://github.com/DaveEuson/RigMatch/releases/latest">Download RigMatch</a> (free, for Windows, Mac and Linux).</li>
+        <li>In Advanced Mode, open My PC › Speed score and run a tier.</li>
+        <li>Press Share beside the result. RigMatch shows everything it will send before anything goes.</li>
+      </ol>
+      <p class="muted">
+        Each figure is the middle value of everyone's results for that card. Writing is how fast an answer comes out;
+        reading is how fast the model takes in a prompt. 1,000 points is the reference PC, and twice as fast at both is 2,000.
+        Results are anonymous: <a href="https://github.com/DaveEuson/RigMatch/blob/main/scoreboard/PRIVACY.md">what is kept and what isn't</a>.
+      </p>
+    </main>
+
+    <footer class="site-foot">
+      <div class="wrap">
+        <img src="./icons/rigmatch-32.svg" alt="" />
+        <span>RigMatch, by Dave Euson</span>
+        <nav aria-label="Footer">
+          <a href="./">Home</a>
+          <a href="./app/">Demo</a>
+          <a href="https://github.com/DaveEuson/RigMatch">GitHub</a>
+          <a href="https://buymeacoffee.com/daveeuson">Donate</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script>
+      // The scoreboard Worker's address: the same as SCOREBOARD_URL in
+      // electron/scoreboard.cjs (tests/scoreboardShare.test.mjs checks they match).
+      // Empty until it is deployed.
+      const SCOREBOARD_URL = '';
+
+      const rows = document.getElementById('board-rows');
+      const note = document.getElementById('board-note');
+      const empty = document.getElementById('board-empty');
+      const buttons = [...document.querySelectorAll('.tiers button')];
+      const number = (value, digits = 0) => value.toLocaleString(undefined, { maximumFractionDigits: digits });
+
+      function cell(text, label) {
+        const td = document.createElement('td');
+        if (label) {
+          td.className = 'num';
+          td.dataset.label = label;
+        }
+        // textContent only: a card's name comes from whoever shared the result.
+        td.textContent = text;
+        return td;
+      }
+
+      function show(message) {
+        rows.replaceChildren();
+        empty.textContent = message;
+        empty.hidden = false;
+      }
+
+      async function load(tier) {
+        buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.tier === tier)));
+        if (!SCOREBOARD_URL) {
+          note.textContent = '';
+          show('The scoreboard opens soon. Until then, Speed score results stay on each person\'s own PC.');
+          return;
+        }
+        note.textContent = 'Loading…';
+        try {
+          const response = await fetch(`${SCOREBOARD_URL}/v1/cards?tier=${encodeURIComponent(tier)}`);
+          if (!response.ok) throw new Error(String(response.status));
+          const board = await response.json();
+          const cards = Array.isArray(board.cards) ? board.cards : [];
+          cards.sort((a, b) => (b.points ?? -1) - (a.points ?? -1) || b.decodeTps - a.decodeTps);
+          note.textContent = board.reference
+            ? `${board.model}. The reference PC (${board.reference.gpu}, ${number(board.reference.vramGb)} GB) is 1,000 points.`
+            : `${board.model}. This tier has no reference PC yet, so it has no points.`;
+          if (cards.length === 0) {
+            show('No results for this tier yet. Be the first: see below.');
+            return;
+          }
+          empty.hidden = true;
+          rows.replaceChildren(...cards.map((card) => {
+            const tr = document.createElement('tr');
+            tr.append(
+              cell(String(card.gpu)),
+              cell(typeof card.vramGb === 'number' ? `${number(card.vramGb)} GB` : '?', 'Memory'),
+              cell(number(card.results), 'Results'),
+              cell(number(card.decodeTps, 1), 'Writing, tok/s'),
+              cell(number(card.prefillTps), 'Reading, tok/s'),
+              cell(typeof card.points === 'number' ? number(card.points) : '--', 'Points'),
+            );
+            return tr;
+          }));
+        } catch {
+          note.textContent = '';
+          show('The board couldn\'t be loaded. Try again in a few minutes.');
+        }
+      }
+
+      buttons.forEach((button) => button.addEventListener('click', () => { void load(button.dataset.tier); }));
+      void load('standard');
+    </script>
+  </body>
+</html>

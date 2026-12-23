@@ -36,6 +36,7 @@ const { cloudJudgeError, scoreQualityWithJudge } = require('./judgeScoring.cjs')
 const { DRAWING_ANSWER_TOKENS, DRAWING_TIMEOUT_MS, checkDrawing, drawingTimedOut, drawingJudgeMode, drawingNote } = require('./drawingRound.cjs');
 const { noteStillReleasing, runRigTier, unloadOllamaModel } = require('./rigScoreRunner.cjs');
 const { runEndurance } = require('./enduranceRunner.cjs');
+const { scoreboardInfo, shareRigResult } = require('./scoreboard.cjs');
 const { runPalCheck } = require('./palCheckRunner.cjs');
 const { fitFromPc, loadedFootprint } = require('./matchFit.cjs');
 const { localRequest, localStream } = require('./localHttp.cjs');
@@ -166,6 +167,8 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   'reddit.com',
   'www.reddit.com',
   'bsky.app',
+  // The scoreboard's public board (scoreboard.cjs BOARD_PAGE_URL), from "See the board".
+  'daveeuson.github.io',
 ]);
 
 function openExternalSafe(url) {
@@ -1234,6 +1237,9 @@ function registerHandlers() {
     return benchmarkStatusPayload();
   });
   handleLogged('rigscore:run', 'rigscore', (event, request) => runRigScore(request, event.sender));
+  // The scoreboard (scoreboard.cjs): one result, sent only when the person presses Share and agrees.
+  handleLogged('rigscore:scoreboardInfo', 'rigscore', () => scoreboardInfo());
+  handleLogged('rigscore:share', 'rigscore', (_event, submission) => shareRigResult(submission));
   handleLogged('endurance:run', 'rigscore', (event, request) => runContextEndurance(request, event.sender));
   handleLogged('pal:run', 'rigscore', (event, request) => runPalConversation(request, event.sender));
   ipcMain.handle('rigscore:cancel', (event, progressId) => {
