@@ -136,6 +136,14 @@ const api = {
     ipcRenderer.on('coding:progress', listener);
     return () => ipcRenderer.removeListener('coding:progress', listener);
   },
+  // The draft decoding check: the same answers with drafting on and off (electron/draftCheckRunner.cjs).
+  // Stop is cancelRigScore too.
+  runDraftCheck: (request) => ipcRenderer.invoke('draft:run', request),
+  onDraftProgress: (callback) => {
+    const listener = (_event, update) => callback(update);
+    ipcRenderer.on('draft:progress', listener);
+    return () => ipcRenderer.removeListener('draft:progress', listener);
+  },
   onPullProgress: (callback) => {
     const listener = (_event, update) => callback(update);
     ipcRenderer.on('ollama:pullProgress', listener);

@@ -19,6 +19,7 @@ import {
 } from './contextEndurance.ts';
 import { assembleCodingResult, codingRequest, type CodingOutcome, type CodingProgress, type CodingResult, type CodingRunReply, type CodingRunRequest } from './codingAgentCheck.ts';
 import { addCodingResult, readCodingResults, saveCodingResults } from './codingAgentHistory.ts';
+import { addDraftResult, assembleDraftResult, draftRequest, readDraftResults, saveDraftResults, type DraftOutcome, type DraftProgress, type DraftResult, type DraftRunReply, type DraftRunRequest } from './draftCheck.ts';
 import { addEnduranceResult, readEnduranceResults, saveEnduranceResults } from './enduranceHistory.ts';
 import { getErrorMessage } from './format.ts';
 import { assemblePalResult, palRequest, type PalOutcome, type PalProgress, type PalResult, type PalRunReply, type PalRunRequest } from './palCheck.ts';
@@ -51,6 +52,9 @@ export type RigScoreBridge = {
   /** The coding-agent check (codingAgentCheck.ts). Stopped with cancelRigScore too. */
   runCodingCheck?: (request: CodingRunRequest) => Promise<CodingRunReply>;
   onCodingProgress?: (callback: (update: CodingProgress) => void) => () => void;
+  /** The draft decoding check (draftCheck.ts). Stopped with cancelRigScore too. */
+  runDraftCheck?: (request: DraftRunRequest) => Promise<DraftRunReply>;
+  onDraftProgress?: (callback: (update: DraftProgress) => void) => () => void;
 };
 
 export type RigSessionState = {
@@ -82,6 +86,13 @@ export type RigSessionState = {
   codingResults: CodingResult[];
   /** Why a model has no new coding-agent check: busy, shared, stopped, failed. */
   codingMessages: Record<string, string>;
+  /** The draft decoding check in progress. It loads a model twice, so it holds the card too. */
+  draft: { model: string; progressId: string } | null;
+  draftProgress: DraftProgress | null;
+  /** Each model's latest draft decoding check, newest first. */
+  draftResults: DraftResult[];
+  /** Why a model has no new draft decoding check. */
+  draftMessages: Record<string, string>;
 };
 
 export type RigSession = {
@@ -94,6 +105,8 @@ export type RigSession = {
   checkPal: (model: string) => Promise<void>;
   /** The coding-agent check on one installed model. */
   checkCoding: (model: string) => Promise<void>;
+  /** The draft decoding check on one installed model. */
+  checkDraft: (model: string) => Promise<void>;
   stop: () => void;
   /** This computer shares one pool of memory (a Mac, a Jetson): its messages say GPU, not graphics card. The screen says so once it knows. */
   setSharedMemory: (shared: boolean) => void;
@@ -107,8 +120,8 @@ export type RigSession = {
   reloadSaved: () => void;
 };
 
-/** The graphics card is taken by a speed test, a context check, a pal check or a coding-agent check. */
-export const rigScoreBusy = (state: RigSessionState): boolean => Boolean(state.running || state.endurance || state.pal || state.coding);
+/** The graphics card is taken by a speed test or one of the checks. */
+export const rigScoreBusy = (state: RigSessionState): boolean => Boolean(state.running || state.endurance || state.pal || state.coding || state.draft);
 
 export function createRigSession(
   bridge: RigScoreBridge,
@@ -121,6 +134,8 @@ export function createRigSession(
     savePal?: (results: PalResult[]) => boolean;
     loadCoding?: () => CodingResult[];
     saveCoding?: (results: CodingResult[]) => boolean;
+    loadDraft?: () => DraftResult[];
+    saveDraft?: (results: DraftResult[]) => boolean;
     now?: () => string;
   } = {},
 ): RigSession {
@@ -128,6 +143,7 @@ export function createRigSession(
   const saveEndurance = options.saveEndurance ?? saveEnduranceResults;
   const savePal = options.savePal ?? savePalResults;
   const saveCoding = options.saveCoding ?? saveCodingResults;
+  const saveDraft = options.saveDraft ?? saveDraftResults;
   const now = options.now ?? (() => new Date().toISOString());
   let state: RigSessionState | null = null;
   const listeners = new Set<() => void>();
@@ -137,6 +153,7 @@ export function createRigSession(
   let unlistenEndurance: (() => void) | null = null;
   let unlistenPal: (() => void) | null = null;
   let unlistenCoding: (() => void) | null = null;
+  let unlistenDraft: (() => void) | null = null;
 
   const getState = (): RigSessionState => {
     state ??= {
@@ -157,6 +174,10 @@ export function createRigSession(
       codingProgress: null,
       codingResults: (options.loadCoding ?? readCodingResults)(),
       codingMessages: {},
+      draft: null,
+      draftProgress: null,
+      draftResults: (options.loadDraft ?? readDraftResults)(),
+      draftMessages: {},
     };
     return state;
   };
@@ -330,9 +351,43 @@ export function createRigSession(
     set({ coding: null, codingProgress: null });
   };
 
+  const recordDraft = (model: string, outcome: DraftOutcome) => {
+    const current = getState();
+    const draftMessages = { ...current.draftMessages };
+    if (outcome.kind === 'measured') {
+      delete draftMessages[model];
+      const draftResults = addDraftResult(current.draftResults, outcome.result);
+      set({ draftResults, draftMessages, saveFailed: !saveDraft(draftResults) });
+    } else {
+      draftMessages[model] = outcome.message;
+      set({ draftMessages });
+    }
+  };
+
+  const checkDraft = async (model: string) => {
+    const run = bridge.runDraftCheck;
+    if (!run || rigScoreBusy(getState())) return;
+    stopRequested = false;
+    unlistenDraft ??= bridge.onDraftProgress?.((update) => {
+      if (update.id === getState().draft?.progressId) set({ draftProgress: update });
+    }) ?? null;
+    const progressId = `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const draftMessages = { ...getState().draftMessages };
+    delete draftMessages[model];
+    set({ draft: { model, progressId }, draftProgress: null, draftMessages });
+    let outcome: DraftOutcome;
+    try {
+      outcome = assembleDraftResult(model, await run(draftRequest(model, progressId)), now());
+    } catch (error) {
+      outcome = { kind: 'failed', message: `The check did not finish: ${getErrorMessage(error)}` };
+    }
+    recordDraft(model, outcome);
+    set({ draft: null, draftProgress: null });
+  };
+
   const stop = () => {
     const current = getState();
-    const progressId = current.running?.progressId ?? current.endurance?.progressId ?? current.pal?.progressId ?? current.coding?.progressId;
+    const progressId = current.running?.progressId ?? current.endurance?.progressId ?? current.pal?.progressId ?? current.coding?.progressId ?? current.draft?.progressId;
     if (!progressId) return;
     stopRequested = true;
     void bridge.cancelRigScore?.(progressId);
@@ -348,6 +403,7 @@ export function createRigSession(
     checkContext,
     checkPal,
     checkCoding,
+    checkDraft,
     stop,
     setSharedMemory: (shared) => { sharedMemory = shared; },
     markShared: (id) => {
@@ -364,6 +420,8 @@ export function createRigSession(
       palMessages: {},
       codingResults: (options.loadCoding ?? readCodingResults)(),
       codingMessages: {},
+      draftResults: (options.loadDraft ?? readDraftResults)(),
+      draftMessages: {},
     }),
   };
 }

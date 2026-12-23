@@ -1,0 +1,8 @@
+/* The draft decoding check: the context check's layout (ContextEndurance.css), with an on / off / difference table. */
+.draft-now { margin: 0 var(--s5) var(--s2); color: var(--muted); font: 400 var(--fs-ui) / 1.4 var(--ui); }
+.draft-table th:nth-child(1) { width: 22%; }
+.draft-table th, .draft-table td { vertical-align: top; }
+.draft-table td > small { display: block; color: var(--muted); }
+.draft-table tbody th { color: var(--text); font: 400 var(--fs-ui) / 1.4 var(--ui); text-align: left; }
+.draft-table td > strong { color: var(--text-strong); font: 700 var(--fs-ui) / 1.4 var(--ui); }
+.draft-table td > strong.draft-gain { color: var(--green); }
