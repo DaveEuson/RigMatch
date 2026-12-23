@@ -61,8 +61,9 @@ export function topPickToKeep(
   vramGb: number,
   clearedMatches?: Set<string>,
   gpuModel?: string,
+  cardVramGb?: number,
 ): string | undefined {
-  const pick = getRigPick(modelRows.filter((row) => row.installed), modelScores, vramGb, clearedMatches, gpuModel);
+  const pick = getRigPick(modelRows.filter((row) => row.installed), modelScores, vramGb, clearedMatches, gpuModel, cardVramGb);
   return pick?.tone === 'scored' ? pick.row.displayName : undefined;
 }
 

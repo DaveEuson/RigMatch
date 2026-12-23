@@ -109,6 +109,7 @@ async function detectHardware(vramFlag: string | undefined): Promise<FitHardware
     ramGb: toGb(mem.total),
     source: 'detected',
     driverProblem: pool.driverProblem as FitHardware['driverProblem'],
+    ...(pool.cards ? { cards: pool.cards.map(({ model, vramGb }: { model: string; vramGb: number }) => ({ model, vramGb })) } : {}),
   };
 }
 

@@ -104,6 +104,11 @@ const UNIFIED_MEMORY_GPU_PATTERNS = [
   /\borin\b/i,             // Jetson Orin
   /\bxavier\b/i,           // Jetson Xavier
   /\btegra\b/i,
+  // AMD Strix Halo (Ryzen AI Max): "AMD Radeon(TM) 8060S Graphics" on Windows,
+  // "Strix Halo [Radeon Graphics / Radeon 8050S / 8060S Graphics]" from lspci.
+  /\bstrix\s+halo\b/i,
+  /\bradeon(?:\(tm\))?\s+80[56]0s\b/i,
+  /\bryzen\s+ai\s+max\b/i,
 ];
 
 /**

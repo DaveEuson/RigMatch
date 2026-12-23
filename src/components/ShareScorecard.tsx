@@ -6,6 +6,7 @@ import type { SystemProfile, TestedModelScore } from '../types';
 import { getShortModelName } from '../lib/modelCatalog';
 import { getModelAvatarSrc } from '../lib/modelAvatars';
 import { formatThroughputValue } from '../lib/format';
+import { gpuCardsName } from '../lib/modelGrade';
 import { buildShareTexts, strongestSkill, SHARE_URL } from '../lib/shareCopy';
 import { useDialog } from '../lib/useDialog';
 
@@ -134,7 +135,7 @@ function drawMarqueeBulbs(ctx: CanvasRenderingContext2D) {
 
 function rigParts(system: SystemProfile, showHostname: boolean): string[] {
   return [
-    system.gpu.model && system.gpu.model !== 'Unknown GPU' ? system.gpu.model : null,
+    system.gpu.model && system.gpu.model !== 'Unknown GPU' ? gpuCardsName(system.gpu) : null,
     system.gpu.vramGb > 0 ? `${Math.round(system.gpu.vramGb)} GB VRAM` : null,
     system.memory.totalGb > 0 ? `${Math.round(system.memory.totalGb)} GB RAM` : null,
     system.cpu.brand || null,

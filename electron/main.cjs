@@ -2288,7 +2288,7 @@ async function getSystemProfile({ checkForUpdates = false } = {}) {
 
   // The card, its memory pool and any driver problem, resolved the way the
   // command-line fit check resolves them (resolveGpuPool in systemProfile.cjs).
-  const { primaryGpu, vramGb, hasUnifiedMemory, driverProblem } = await resolveGpuPool({
+  const { primaryGpu, vramGb, hasUnifiedMemory, driverProblem, cards } = await resolveGpuPool({
     controllers: graphics.controllers,
     memTotal: mem.total,
     platform: process.platform,
@@ -2328,8 +2328,12 @@ async function getSystemProfile({ checkForUpdates = false } = {}) {
       vendor: primaryGpu.vendor || (isMac ? 'Apple' : 'Unknown'),
       model: primaryGpu.model || (isAppleSilicon ? 'Apple Silicon GPU' : 'Unknown GPU'),
       vramGb,
+      // Two or more cards that split models between them (pooledCards in systemProfile.cjs).
+      ...(cards ? { cards: cards.map(({ model, vramGb: cardGb }) => ({ model, vramGb: cardGb })) } : {}),
       ...(driverProblem ? { driverProblem } : {}),
-      vramUsedGb: primaryGpu.memoryUsed ? mbToGb(primaryGpu.memoryUsed) : null,
+      vramUsedGb: cards
+        ? (cards.every((card) => card.vramUsedGb != null) ? Math.round(cards.reduce((sum, card) => sum + card.vramUsedGb, 0) * 10) / 10 : null)
+        : primaryGpu.memoryUsed ? mbToGb(primaryGpu.memoryUsed) : null,
       gpuLoadPercent: primaryGpu.utilizationGpu ?? null,
       driverVersion,
       bus: primaryGpu.bus || (isMac ? 'Built-in' : 'Unknown'),
@@ -3532,7 +3536,8 @@ async function readRigMachine() {
   const driver = profile?.cuda?.driverVersion || gpu?.driverVersion;
   return {
     gpu: gpu?.model && !/^Unknown/i.test(gpu.model) ? gpu.model : undefined,
-    vramGb: Number.isFinite(gpu?.vramGb) ? gpu.vramGb : 0,
+    // One card's own memory where several split models: a tier runs on one card, and the scoreboard groups by card.
+    vramGb: gpu?.cards?.length > 1 ? Math.max(...gpu.cards.map((card) => card.vramGb)) : Number.isFinite(gpu?.vramGb) ? gpu.vramGb : 0,
     driverVersion: driver && driver !== 'Unknown' ? driver : undefined,
     isUnifiedMemory: Boolean(gpu?.isUnifiedMemory),
     appVersion: app.getVersion(),

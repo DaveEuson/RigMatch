@@ -74,25 +74,46 @@ function cleanDeviceTreeModel(raw) {
  * folder tree: Windows cannot name a folder "0000:03:00.0".
  */
 function readSysfsVram(root = '/') {
+  return readSysfsMemory(root, 'mem_info_vram_total');
+}
+
+/**
+ * Each amdgpu card's GTT in bytes, keyed the same way: the system memory the
+ * driver lets the card use. On an integrated chip Ollama counts it with the
+ * VRAM carve-out (ollama/ollama#13196, Dec 2025), so a Strix Halo with a
+ * 512 MB carve-out and 108 GB of GTT holds models in 108.5 GB.
+ */
+function readSysfsGtt(root = '/') {
+  return readSysfsMemory(root, 'mem_info_gtt_total');
+}
+
+/** One amdgpu memory file per card, in bytes, by PCI address. */
+function readSysfsMemory(root, file) {
   const drm = path.join(root, 'sys', 'class', 'drm');
-  const vram = {};
+  const bytesByAddress = {};
   let cards = [];
   try {
     cards = fs.readdirSync(drm).filter((name) => /^card\d+$/.test(name));
   } catch {
-    return vram;
+    return bytesByAddress;
   }
   for (const card of cards) {
     const device = path.join(drm, card, 'device');
     try {
-      const bytes = Number(fs.readFileSync(path.join(device, 'mem_info_vram_total'), 'utf8'));
+      const bytes = Number(fs.readFileSync(path.join(device, file), 'utf8'));
       const address = fs.readFileSync(path.join(device, 'uevent'), 'utf8').match(/^PCI_SLOT_NAME=(.+)$/m)?.[1];
-      if (bytes > 0 && address) vram[address.trim().toLowerCase()] = bytes;
+      if (bytes > 0 && address) bytesByAddress[address.trim().toLowerCase()] = bytes;
     } catch {
-      // Not an amdgpu card: only that driver writes mem_info_vram_total.
+      // Not an amdgpu card: only that driver writes mem_info_* files.
     }
   }
-  return vram;
+  return bytesByAddress;
+}
+
+/** A card's PCI address as sysfs writes it: systeminformation leaves the domain off ("03:00.0"). */
+function sysfsAddress(gpu) {
+  const address = String(gpu?.busAddress || '').toLowerCase();
+  return address.split(':').length === 2 ? `0000:${address}` : address;
 }
 
 /**
@@ -103,8 +124,7 @@ function readSysfsVram(root = '/') {
  */
 function withSysfsVram(controllers, vramByAddress = {}) {
   return (controllers || []).map((gpu) => {
-    const address = String(gpu?.busAddress || '').toLowerCase();
-    const bytes = vramByAddress[address.split(':').length === 2 ? `0000:${address}` : address];
+    const bytes = vramByAddress[sysfsAddress(gpu)];
     const mb = Math.round((bytes || 0) / 1024 / 1024);
     return mb > (gpu?.vram || 0) ? { ...gpu, vram: mb } : gpu;
   });
@@ -125,6 +145,51 @@ function pickPrimaryGpu(controllers) {
     .filter((gpu) => gpu && gpu.model && !/microsoft basic/i.test(gpu.model))
     .sort((a, b) => (b.vram || 0) - (a.vram || 0));
   return gpus.find((gpu) => /nvidia/i.test(`${gpu.vendor || ''} ${gpu.model}`)) || gpus[0];
+}
+
+/** Below this a card holds no model (USABLE_VRAM_MIN_GB in modelCatalog.ts): an integrated GPU's carve-out or an old card. */
+const POOL_CARD_MIN_MB = 2 * 1024;
+
+/** Which runtime a card needs: NVIDIA's and AMD's cards run on different libraries. */
+function cardMake(gpu) {
+  const name = `${gpu?.vendor || ''} ${gpu?.model || ''}`;
+  if (/nvidia/i.test(name)) return 'nvidia';
+  if (/\bamd\b|advanced micro devices|radeon/i.test(name)) return 'amd';
+  return '';
+}
+
+/**
+ * The cards Ollama can split one model across: the primary card first, then
+ * every other card of the same make with room for a model. A model that does
+ * not fit on one card is "spread across all the available GPUs" (Ollama's
+ * FAQ), so two 24 GB cards hold a 40 GB model. A card of the other make runs
+ * on another library and is left out, and so is an integrated GPU, whose
+ * carve-out holds nothing. A card listed twice (one bus address) counts once.
+ * The primary alone on shared memory, where there is only one pool.
+ */
+function pooledCards(cards, primary, { unified = false } = {}) {
+  if (!primary) return [];
+  const make = cardMake(primary);
+  if (unified || !make || (primary.vram || 0) < POOL_CARD_MIN_MB) return [primary];
+  const seen = new Set([sysfsAddress(primary)].filter(Boolean));
+  const others = (cards || []).filter((gpu) => {
+    if (!gpu || gpu === primary || !gpu.model || cardMake(gpu) !== make || (gpu.vram || 0) < POOL_CARD_MIN_MB) return false;
+    if (isUnifiedMemoryGpu({ model: gpu.model })) return false;
+    const address = sysfsAddress(gpu);
+    if (address && seen.has(address)) return false;
+    if (address) seen.add(address);
+    return true;
+  });
+  return [primary, ...others];
+}
+
+/** One card's memory figures, as the profile lists them. */
+function cardEntry(gpu, vramMb = gpu.vram) {
+  return {
+    model: gpu.model || 'Graphics card',
+    vramGb: mbToGb(vramMb),
+    vramUsedGb: Number.isFinite(gpu.memoryUsed) ? mbToGb(gpu.memoryUsed) : null,
+  };
 }
 
 /**
@@ -200,12 +265,12 @@ async function getNvidiaVram(run) {
     ['--query-gpu=memory.total', '--format=csv,noheader,nounits'],
     3500,
   );
-  if (result.error) return { vramMb: 0, problem: nvidiaDriverProblem(result) };
+  if (result.error) return { vramMb: 0, cardsMb: [], problem: nvidiaDriverProblem(result) };
   const values = result.output
     .split('\n')
     .map((line) => parseInt(line.trim(), 10))
     .filter((n) => Number.isFinite(n) && n > 0);
-  return { vramMb: values.length ? Math.max(...values) : 0, problem: null };
+  return { vramMb: values.length ? Math.max(...values) : 0, cardsMb: values, problem: null };
 }
 
 /**
@@ -254,10 +319,20 @@ async function resolveGpuPool({
   // An NVIDIA card nvidia-smi cannot read has a driver problem, and saying so
   // beats sizing models for whatever else is in the machine.
   let driverProblem = null;
+  // Each card nvidia-smi sized, when the scan sized none of them.
+  let smiCards = null;
   if (vramGb <= 0 && platform !== 'darwin') {
     const nvidia = await getNvidiaVram(run);
     if (nvidia.vramMb > 0) vramGb = mbToGb(nvidia.vramMb);
     else if (/nvidia/i.test(`${primaryGpu.vendor || ''} ${primaryGpu.model || ''}`)) driverProblem = nvidia.problem;
+    if (nvidia.cardsMb.length > 1 && cardMake(primaryGpu) === 'nvidia') {
+      // Named in the scan's order where it listed as many NVIDIA cards, else all by the primary's name.
+      const named = (cards || []).filter((gpu) => gpu?.model && cardMake(gpu) === 'nvidia');
+      smiCards = [...nvidia.cardsMb]
+        .sort((a, b) => b - a)
+        .filter((mb) => mb >= POOL_CARD_MIN_MB)
+        .map((mb, index) => cardEntry({ ...(named.length === nvidia.cardsMb.length ? named[index] : primaryGpu), memoryUsed: undefined }, mb));
+    }
   }
 
   // Unified memory: the pool IS system RAM, by definition. This was gated on
@@ -268,6 +343,26 @@ async function resolveGpuPool({
   // systeminformation reports no vram there, and nvidia-smi does not exist.
   if (vramGb <= 0 && hasUnifiedMemory) {
     vramGb = bytesToGb(memTotal);
+  }
+
+  // An AMD shared-memory chip (Strix Halo) on Linux: Ollama holds models in
+  // the carve-out plus the GTT, which is usually far bigger. On Windows the
+  // carve-out the owner set (Variable Graphics Memory) is what it uses, and
+  // that is the figure the scan already gave.
+  if (platform === 'linux' && hasUnifiedMemory && cardMake(primaryGpu) === 'amd') {
+    const gtt = readSysfsGtt(sysfsRoot)[sysfsAddress(primaryGpu)];
+    if (gtt > 0) vramGb = Math.round((Math.max(vramGb, 0) + gtt / 1024 ** 3) * 10) / 10;
+  }
+
+  // Two or more cards of one make: models are sized for what they hold
+  // together, less what each extra card keeps for itself.
+  const pooled = smiCards ?? pooledCards(cards, primaryGpu, { unified: hasUnifiedMemory }).map((gpu) => cardEntry(gpu));
+  if (pooled.length > 1) {
+    // The plain sum, as nominal as one card's figure: each card's own runtime
+    // and buffers come out of the fit rules' margins, as one card's always have.
+    // Less would put two 24 GB cards under the 48 GB a 70B model is sized for.
+    vramGb = Math.round(pooled.reduce((sum, card) => sum + card.vramGb, 0) * 10) / 10;
+    return { primaryGpu, vramGb, hasUnifiedMemory, driverProblem, cards: pooled };
   }
 
   return { primaryGpu, vramGb, hasUnifiedMemory, driverProblem };
@@ -339,6 +434,8 @@ module.exports = {
   parseNvidiaSmiHeader,
   pickModelsFilesystem,
   pickPrimaryGpu,
+  pooledCards,
+  readSysfsGtt,
   readSysfsVram,
   resolveGpuPool,
   resolveModelsDir,

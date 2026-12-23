@@ -299,7 +299,7 @@ import {
   type LineupOutcome,
   type VideoLineupEntry,
 } from './lib/videoLineup';
-import { footprintFit, mixtureSpillFit, unifiedMemoryFit } from './lib/modelGrade';
+import { cardSplit, footprintFit, largestCardGb, mixtureSpillFit, unifiedMemoryFit } from './lib/modelGrade';
 import { formatVideoEstimate, videoFit } from './lib/videoFit';
 import { readVideoCalibration } from './lib/videoCalibrationStore';
 import { runImageLabChallenge } from './lib/imageGenRunner';
@@ -772,13 +772,16 @@ function App() {
   // The machine a video model is sized against, rebuilt only when the hardware
   // changes: the profile refreshes its live load every few seconds, and every
   // model row would be rebuilt with it.
+  // One card's own memory: the same as vramGb unless several cards split models.
+  const oneCardGb = largestCardGb(system.gpu);
   const videoMachine = useMemo(
     () => videoMachineFrom({
       platform: system.platform,
       memory: { totalGb: system.memory.totalGb },
-      gpu: { vramGb: system.gpu.vramGb, model: system.gpu.model, isUnifiedMemory: system.gpu.isUnifiedMemory },
+      // ComfyUI runs a graph on one card, so it gets one card's memory.
+      gpu: { vramGb: oneCardGb, model: system.gpu.model, isUnifiedMemory: system.gpu.isUnifiedMemory },
     }),
-    [system.platform, system.memory.totalGb, system.gpu.vramGb, system.gpu.model, system.gpu.isUnifiedMemory],
+    [system.platform, system.memory.totalGb, oneCardGb, system.gpu.model, system.gpu.isUnifiedMemory],
   );
 
   // Read from the encrypted store after the first render: a gated video row
@@ -792,6 +795,7 @@ function App() {
       // has no system memory to spill into, so it gets its own (unifiedMemoryFit).
       const spillHardware = {
         vramGb: system.gpu.vramGb, unifiedMemory: Boolean(system.gpu.isUnifiedMemory), ramGb: system.memory.totalGb, gpu: system.gpu.model,
+        ...cardSplit(system.gpu.cards),
       };
       const rows = mergeModelRows(catalog, localModels).map((row) => {
         const spill = mixtureSpillFit(row, spillHardware) ?? unifiedMemoryFit(row, spillHardware);
@@ -836,7 +840,7 @@ function App() {
         });
       return [...generation, ...rows];
     },
-    [catalog, localModels, comfyFolders, videoMachine, system.gpu.vramGb, system.gpu.isUnifiedMemory, system.memory.totalGb, system.gpu.model, huggingFaceToken],
+    [catalog, localModels, comfyFolders, videoMachine, system.gpu.vramGb, system.gpu.isUnifiedMemory, system.memory.totalGb, system.gpu.model, system.gpu.cards, huggingFaceToken],
   );
 
   const selectedRow = modelRows.find(
@@ -1072,8 +1076,8 @@ function App() {
   );
   // The Top Match on screen, when it is on this PC: what "keeping your match" keeps.
   const cleanupKeep = useMemo(
-    () => topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model),
-    [modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model],
+    () => topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb),
+    [modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb],
   );
   const exceptTopPickRowsForCleanup = useMemo(
     () => rowsExceptTopPick(modelRows, cleanupKeep),
@@ -1155,8 +1159,8 @@ function App() {
     [modelRows, queuedRows, system.storage.availableGb],
   );
   const topRigPick = useMemo(
-    () => getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model),
-    [clearedTopMatches, modelRows, modelScores, system.gpu.vramGb, system.gpu.model],
+    () => getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb),
+    [clearedTopMatches, modelRows, modelScores, system.gpu.vramGb, system.gpu.model, oneCardGb],
   );
 
   /**
@@ -5712,6 +5716,7 @@ function App() {
             vramGb={system.gpu.vramGb}
             unifiedMemory={Boolean(system.gpu.isUnifiedMemory)}
             gpuModel={system.gpu.model}
+            gpuCards={system.gpu.cards}
             platform={system.platform}
             arch={system.arch}
             queuedCount={queuedRows.length}

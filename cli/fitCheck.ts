@@ -16,7 +16,7 @@
 import { isIP } from 'node:net';
 import snapshot from '../electron/ollamaCapabilities.json' with { type: 'json' };
 import ollamaCatalog from '../electron/ollamaCatalog.cjs';
-import { gradeModel, mixtureSpillFit, pullCommand, unifiedMemoryFit, type FitGrade, type GradeRow } from '../src/lib/modelGrade.ts';
+import { cardSplit, gradeModel, mixtureSpillFit, pullCommand, unifiedMemoryFit, type FitGrade, type GradeRow } from '../src/lib/modelGrade.ts';
 import { canGenerateText, isEmbeddingModel } from '../src/lib/modelCatalog.ts';
 import { isSpecialistModel } from '../src/lib/chooseLineup.ts';
 import { NON_CHAT_NOTE, NON_CHAT_TAG, nonChatKind, type NonChatKind } from '../src/lib/modelKind.ts';
@@ -36,6 +36,8 @@ export type FitHardware = {
   /** --vram 0: there is no graphics card, as opposed to one nobody could read. */
   noGpu?: boolean;
   driverProblem?: GpuDriverProblem | null;
+  /** Two or more cards that split models (pooledCards in systemProfile.cjs); vramGb is what they hold together. */
+  cards?: Array<{ model: string; vramGb: number }>;
 };
 
 /** What Ollama's /api/tags lists: sizes in GiB, as the app reads them. */
@@ -244,9 +246,10 @@ function isListed(row: GradeRow): boolean {
  */
 export function rankModels(
   catalog: CatalogRow[],
-  hardware: Pick<FitHardware, 'vramGb' | 'unifiedMemory'> & Partial<Pick<FitHardware, 'gpu' | 'ramGb' | 'noGpu'>>,
+  machine: Pick<FitHardware, 'vramGb' | 'unifiedMemory'> & Partial<Pick<FitHardware, 'gpu' | 'ramGb' | 'noGpu' | 'cards'>>,
   { installed = null, provider = 'ollama' }: { installed?: InstalledModel[] | null; provider?: Provider } = {},
 ): RankedModel[] {
+  const hardware = { ...machine, ...cardSplit(machine.cards) };
   // A cloud model runs on Ollama's servers, so this computer has nothing to grade for it.
   const local = (installed ?? []).filter((model) => !isCloudModel(model));
   const byName = new Map(local.map((model) => [model.name, model]));
@@ -358,6 +361,11 @@ const MARQUEE = marquee('fit check', 'Who will your PC go home with?');
  * into "┬╖" there.
  */
 export function describeHardware(hardware: FitHardware): string {
+  if (hardware.cards && hardware.cards.length > 1) {
+    const models = [...new Set(hardware.cards.map((card) => card.model))];
+    const named = models.length === 1 ? `${hardware.cards.length} x ${models[0]}` : hardware.cards.map((card) => card.model).join(' + ');
+    return [named, `${gb(hardware.vramGb)} graphics memory across ${hardware.cards.length} cards`, `${gb(hardware.ramGb)} system memory`].join(', ');
+  }
   const memory = hardware.unifiedMemory
     ? `${gb(hardware.vramGb)} shared memory`
     : hardware.vramGb > 0 ? `${gb(hardware.vramGb)} graphics memory` : hardware.noGpu ? null : 'no graphics memory found';
@@ -465,6 +473,7 @@ export function toJson(
       arch: hardware.arch,
       source: hardware.source,
       ...(hardware.driverProblem ? { driverProblem: hardware.driverProblem } : {}),
+      ...(hardware.cards && hardware.cards.length > 1 ? { cards: hardware.cards } : {}),
     },
     provider,
     ollamaReachable: provider === 'ollama' ? ollamaReachable : null,

@@ -1,6 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { amazonUrl } from '../lib/appConfig';
 import type { SystemProfile } from '../types';
+import { gpuCardsName } from '../lib/modelGrade';
 import { ExternalLink, ShoppingCart, Zap } from 'lucide-react';
 
 /** Moved out of App.tsx with UpgradeRig, its only consumer. */
@@ -173,7 +174,7 @@ export function UpgradeRig({ system }: { system: SystemProfile }) {
   if (cards.length === 0 && !showTurnkey) return null;
 
   const currentSpec = system.gpu.vramGb
-    ? `${system.gpu.vramGb} GB VRAM · ${system.gpu.model}`
+    ? `${system.gpu.vramGb} GB VRAM · ${gpuCardsName(system.gpu)}`
     : `${Math.round(system.memory.totalGb)} GB RAM · No discrete GPU`;
 
   return (

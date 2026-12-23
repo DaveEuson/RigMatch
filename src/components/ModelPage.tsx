@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { matchMeasures } from '../lib/matchCard';
 import type { RigPick } from '../lib/modelCatalog';
 import { formatHistoryTime, getFriendlyModelName, getModelProfile } from '../lib/modelCatalog';
-import { gradeRow, measuredBandwidth, pullCommand } from '../lib/modelGrade';
+import { cardSplit, gradeRow, measuredBandwidth, pullCommand } from '../lib/modelGrade';
 import { OWN_SETTINGS_NOTE, formatMatchScore } from '../lib/scoring';
 import { getResponseEstimate } from '../lib/format';
 import { modelTests, type ModelTest } from '../lib/testHistory';
@@ -94,7 +94,7 @@ export function ModelPage({
   const row = rows.find((entry) => entry.displayName === model || entry.id === model);
   const vramGb = system.gpu.vramGb || 0;
   // The same call the Models list makes for this row, so both show one letter.
-  const hardware = { vramGb, unifiedMemory: Boolean(system.gpu.isUnifiedMemory), gpu: system.gpu.model };
+  const hardware = { vramGb, unifiedMemory: Boolean(system.gpu.isUnifiedMemory), gpu: system.gpu.model, ...cardSplit(system.gpu.cards) };
   const fitGrade = row
     ? gradeRow(row, hardware, { score, benchmark, bandwidthGbps: measuredBandwidth(rows, modelScores, hardware) })
     : null;
