@@ -342,6 +342,11 @@ const MIXTURE_ACTIVE_B: Record<string, number> = {
  * e4b, where this share gives 28 and the whole download 10. e2b is given
  * e4b's share, and the sizes not measured the 12b's.
  *
+ * Much of it is draft decoding, which Ollama runs for Gemma 4 by default: on
+ * the same 4070 on 2026-12-23, the draft check timed gemma4:e4b writing code
+ * at 191 tok/s with its draft model and 98 without, and chat at 145 and 100.
+ * The share stays, since it is the speed people get.
+ *
  * Keyed like MIXTURE_ACTIVE_B. It changes the speed only: the model still has
  * to fit whole. Without it, one tested Gemma 4 also made every other estimate
  * "going by models tested here" up to three times too fast (rigBandwidth).

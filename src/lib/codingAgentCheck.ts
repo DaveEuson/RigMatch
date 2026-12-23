@@ -178,7 +178,11 @@ export function roomForContext({ jobContext, jobSizeBytes, long, cardGb, sharedM
   if (long?.status !== 'ok' || !jobSizeBytes || !long.sizeBytes || !cardGb || cardGb <= 0) return null;
   if (long.sizeBytes <= jobSizeBytes || long.numCtx <= jobContext) return null;
   const perToken = (long.sizeBytes - jobSizeBytes) / (long.numCtx - jobContext);
-  const budget = cardGb * 1024 ** 3 * (sharedMemory ? SHARED_BUDGET : CARD_BUDGET);
+  // Where the model spilled at the long load, Ollama itself said how much it
+  // would put on the card: a real ceiling, lower than the share above on a
+  // Windows desktop (an RTX 4070 took 10.3 of its 12 GB for qwen3:8b at 40K).
+  const placed = long.vramBytes !== null && long.vramBytes < long.sizeBytes ? long.vramBytes : Infinity;
+  const budget = Math.min(cardGb * 1024 ** 3 * (sharedMemory ? SHARED_BUDGET : CARD_BUDGET), placed);
   if (budget < jobSizeBytes) return 0;
   const tokens = Math.min(jobContext + (budget - jobSizeBytes) / perToken, trainedContext ?? Infinity);
   return Math.floor(tokens / 1000) * 1000;

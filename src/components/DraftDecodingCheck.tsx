@@ -47,7 +47,6 @@ function Measured({ result }: { result: DraftResult }) {
               <strong className={prompt.speedup !== null && prompt.speedup >= 1 + SAME_SPEED_MARGIN ? 'draft-gain' : undefined}>
                 {speedupText(prompt.speedup)}
               </strong>
-              {!prompt.same && prompt.speedup !== null && <small>The two answers were not word for word the same.</small>}
             </td>
           </tr>
         ))}
@@ -84,7 +83,7 @@ export function DraftDecodingCheck({ models, ready, busy, sharedMemory = false }
       <h3 className="mypc-heading">Draft decoding</h3>
       <p className="endurance-lede">
         Some models come with a small draft model, or a draft built into their own weights, that guesses the next few words
-        for the model to check all at once. The answer is the same, and it comes faster, more so for code than for chat.
+        for the model to check all at once. The model still picks every word, so the answer hardly changes, and it comes faster, more so for code than for chat.
         RigMatch times the same two answers with drafting on and off, so a speed measured with it is not mistaken for the
         model's own.
       </p>
@@ -135,7 +134,7 @@ export function DraftDecodingCheck({ models, ready, busy, sharedMemory = false }
           <p className="rigscore-footnote">
             {[
               `Checked ${formatDateTime(result.completedAt)} on ${result.stamp.gpu ?? `an unread ${gpu}`}${result.stamp.ollamaVersion ? `, Ollama ${result.stamp.ollamaVersion}` : ''}.`,
-              `Drafting on is the model as Ollama runs it, or ${DRAFT_AHEAD} words ahead where Ollama leaves it off; off is draft_num_predict 0. Each answer is the same prompt at temperature 0, so the words should match and only the speed differ.`,
+              `Drafting on is the model as Ollama runs it, or ${DRAFT_AHEAD} words ahead where Ollama leaves it off; off is draft_num_predict 0. Each answer is the same prompt at temperature 0. Checking drafted words in batches can still change a word here and there, so the speeds are compared, not the texts.`,
               'Ollama does not say how many drafted words it kept, so the speeds are the measure. Not part of the Match Score. The result stays on this computer.',
             ].join(' ')}
           </p>
