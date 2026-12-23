@@ -5,6 +5,7 @@ import type { HardwareFit } from './lib/modelCatalog.ts';
 import type { EnduranceProgress, EnduranceRunReply, EnduranceRunRequest } from './lib/contextEndurance.ts';
 import type { PalProgress, PalRunReply, PalRunRequest } from './lib/palCheck.ts';
 import type { RigProgress, RigRunReply, RigRunRequest } from './lib/rigScoreRun.ts';
+import type { RigShareReply, RigSubmission, ScoreboardInfo } from './lib/rigScoreSubmit.ts';
 
 export type SystemProfile = {
   hostname: string;
@@ -795,6 +796,10 @@ export type AgentArcadeApi = {
   /** RigScore's speed test, one tier at a time (electron/rigScoreRunner.cjs). */
   runRigScore?: (request: RigRunRequest) => Promise<RigRunReply>;
   cancelRigScore?: (progressId: string) => Promise<void>;
+  /** Whether this copy can share to the scoreboard (electron/scoreboard.cjs), and where its public board is. */
+  getScoreboardInfo?: () => Promise<ScoreboardInfo>;
+  /** Sends one result the person chose to share. */
+  shareRigScore?: (submission: RigSubmission) => Promise<RigShareReply>;
   onRigScoreProgress?: (callback: (update: RigProgress) => void) => () => void;
   /** Context endurance, one model at a time; stopped with cancelRigScore, which shares its slot. */
   runEndurance?: (request: EnduranceRunRequest) => Promise<EnduranceRunReply>;

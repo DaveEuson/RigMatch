@@ -19,10 +19,12 @@ import { describeChange, historyRows, latestByTier } from '../lib/rigScoreHistor
 import { describeDisturbance, rigHeadline, tierAvailability, tiersToRun, tooBigText, type RigProgress, type RigResult } from '../lib/rigScoreRun';
 import { RIG_SPEED_BANDS, bandRange, promptWaitSeconds, speedBand } from '../lib/rigScoreScale';
 import { rigScoreBusy, rigScoreSession as session, useRigScoreSession } from '../lib/rigScoreLive';
+import type { ScoreboardInfo } from '../lib/rigScoreSubmit';
 import type { GpuContention, OllamaStatus, PullProgressUpdate, SystemProfile } from '../types';
 import { ContextEndurance } from './ContextEndurance';
 import { GpuContentionNote } from './GpuContentionNote';
 import { PalCheck } from './PalCheck';
+import { RigShareDialog } from './RigShareDialog';
 import './RigScorePanel.css';
 
 const tierById = (id: RigTierId): RigTier => RIG_TIERS.find((tier) => tier.id === id) ?? RIG_TIERS[0];
@@ -82,6 +84,15 @@ export function RigScorePanel({
   const state = useRigScoreSession();
   const [contention, setContention] = useState<GpuContention | null>(null);
   const [downloadNote, setDownloadNote] = useState<string | null>(null);
+  // Share shows only once this copy knows where the scoreboard is (electron/scoreboard.cjs).
+  const [scoreboard, setScoreboard] = useState<ScoreboardInfo | null>(null);
+  const [sharing, setSharing] = useState<RigResult | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    agentArcadeApi.getScoreboardInfo?.().then((info) => { if (live) setScoreboard(info); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -299,6 +310,15 @@ export function RigScorePanel({
                       {result ? 'Run again' : 'Run'}
                     </button>
                   )}
+                  {result && scoreboard?.available && !isRunning && !isQueued && (
+                    result.sharedAt
+                      ? <small className="rigscore-shared" title={`Shared ${formatDateTime(result.sharedAt)}`}>Shared</small>
+                      : (
+                        <button type="button" className="btn btn-line btn-sm" onClick={() => setSharing(result)} aria-label={`Share the ${tier.label} result`}>
+                          Share
+                        </button>
+                      )
+                  )}
                   {message && !isRunning && <small className="rigscore-message">{message}</small>}
                 </td>
               </tr>
@@ -380,8 +400,18 @@ export function RigScorePanel({
         {reference ? `, measured ${formatDay(reference.measuredOn)}` : ''}. Twice as fast at both writing and reading is 2,000.
         Writing is how fast the answer comes out; reading is how fast the model takes in your prompt.
         Two runs are compared only when the model files, the test version and the context size match;
-        a different Ollama or driver is named beside the comparison. Results stay on this PC.
+        a different Ollama or driver is named beside the comparison.
+        {scoreboard?.available ? ' Results stay on this PC unless you press Share on one.' : ' Results stay on this PC.'}
       </p>
+
+      {sharing && scoreboard && (
+        <RigShareDialog
+          result={sharing}
+          boardUrl={scoreboard.boardUrl}
+          onClose={() => setSharing(null)}
+          onShared={(id) => session.markShared(id)}
+        />
+      )}
     </section>
   );
 }

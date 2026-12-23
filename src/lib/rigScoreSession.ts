@@ -22,7 +22,7 @@ import { getErrorMessage } from './format.ts';
 import { assemblePalResult, palRequest, type PalOutcome, type PalProgress, type PalResult, type PalRunReply, type PalRunRequest } from './palCheck.ts';
 import { addPalResult, readPalResults, savePalResults } from './palHistory.ts';
 import type { RigTier, RigTierId } from './rigScore.ts';
-import { addRigResult, readRigHistory, saveRigHistory } from './rigScoreHistory.ts';
+import { addRigResult, markRigResultShared, readRigHistory, saveRigHistory } from './rigScoreHistory.ts';
 import {
   assembleTierResult,
   rigRunRequest,
@@ -83,6 +83,8 @@ export type RigSession = {
   stop: () => void;
   /** This computer shares one pool of memory (a Mac, a Jetson): its messages say GPU, not graphics card. The screen says so once it knows. */
   setSharedMemory: (shared: boolean) => void;
+  /** One result was shared to the scoreboard: say so beside it from now on. */
+  markShared: (id: string) => void;
   /**
    * Read the saved results again, after Clear Data wiped them. The session
    * kept the ones it loaded at launch, so Results still showed them and the
@@ -291,6 +293,10 @@ export function createRigSession(
     checkPal,
     stop,
     setSharedMemory: (shared) => { sharedMemory = shared; },
+    markShared: (id) => {
+      const history = markRigResultShared(getState().history, id, now());
+      set({ history, saveFailed: !save(history) });
+    },
     reloadSaved: () => set({
       history: (options.loadHistory ?? readRigHistory)(),
       messages: {},

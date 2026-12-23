@@ -103,6 +103,8 @@ export type RigResult = {
   measure: TierMeasure;
   stamp: RigStamp;
   gpuShare: number | null;
+  /** When it was shared to the scoreboard, as an ISO time. Kept on this computer only; never sent. */
+  sharedAt?: string;
 } & RigDisturbance;
 
 export type RigOutcome =

@@ -54,6 +54,12 @@ export type RigSubmission = {
   appVersion: string;
 };
 
+/** What electron/scoreboard.cjs answers when a result is sent. */
+export type RigShareReply = { ok: true; duplicate: boolean } | { ok: false; error: string };
+
+/** Whether this copy of the app can share, and where the public board is. */
+export type ScoreboardInfo = { available: boolean; boardUrl: string };
+
 export type SubmissionCheck =
   | { ok: true; submission: RigSubmission }
   | { ok: false; error: string };

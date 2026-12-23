@@ -52,9 +52,20 @@ function withCheckedDisturbance(result: RigResult): RigResult {
   return { ...rest, disturbed: true, disturbedBy: Array.isArray(disturbedBy) ? disturbedBy.filter((reason): reason is string => typeof reason === 'string' && reason !== '') : [] };
 }
 
+/** When it was shared, if it was: only a time that parses is kept. */
+function withCheckedShare(result: RigResult): RigResult {
+  const { sharedAt, ...rest } = result;
+  return typeof sharedAt === 'string' && Number.isFinite(Date.parse(sharedAt)) ? { ...rest, sharedAt } : rest;
+}
+
 export function parseRigHistory(raw: unknown): RigResult[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(isRigResult).map(withCheckedDisturbance).sort(newestFirst);
+  return raw.filter(isRigResult).map(withCheckedDisturbance).map(withCheckedShare).sort(newestFirst);
+}
+
+/** The history with one result marked as shared at `at`. */
+export function markRigResultShared(history: RigResult[], id: string, at: string): RigResult[] {
+  return history.map((entry) => (entry.id === id ? { ...entry, sharedAt: at } : entry));
 }
 
 /** The history with a new result at the top, capped. */

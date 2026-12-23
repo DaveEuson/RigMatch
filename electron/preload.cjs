@@ -104,6 +104,9 @@ const api = {
   // RigScore: one tier of the speed test at a time (electron/rigScoreRunner.cjs).
   runRigScore: (request) => ipcRenderer.invoke('rigscore:run', request),
   cancelRigScore: (progressId) => ipcRenderer.invoke('rigscore:cancel', progressId),
+  // The scoreboard (electron/scoreboard.cjs): whether sharing is set up, and one result sent.
+  getScoreboardInfo: () => ipcRenderer.invoke('rigscore:scoreboardInfo'),
+  shareRigScore: (submission) => ipcRenderer.invoke('rigscore:share', submission),
   onRigScoreProgress: (callback) => {
     const listener = (_event, update) => callback(update);
     ipcRenderer.on('rigscore:progress', listener);
