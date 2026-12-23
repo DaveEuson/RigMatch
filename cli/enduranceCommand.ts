@@ -8,6 +8,7 @@
  */
 import security from '../electron/security.cjs';
 import { isEmbeddingModel } from '../src/lib/modelCatalog.ts';
+import { largestCardGb } from '../src/lib/modelGrade.ts';
 import { catalogFor, rankModels } from './fitCheck.ts';
 import {
   baselineOf, formatEnduranceDone, formatEnduranceIntro, formatEnduranceProgress, formatEnduranceReport, measureEndurance, runEnduranceRequest, toEnduranceJson,
@@ -63,7 +64,7 @@ export async function runEnduranceCommand({ model, json }: { model: string; json
       signal: interrupt.signal,
       readMachine: async () => ({
         gpu: hardware.gpu,
-        vramGb: hardware.vramGb,
+        vramGb: largestCardGb(hardware),
         isUnifiedMemory: hardware.unifiedMemory,
         driverVersion: driver,
         appVersion: `rigmatch-fit ${env.version}`,

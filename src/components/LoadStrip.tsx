@@ -21,7 +21,9 @@ export function LoadStrip({ system, running, hideReadings = false }: {
   /** In a blind show: how much memory a contestant fills says how big it is. */
   hideReadings?: boolean;
 }) {
-  const vramTotal = system.gpu.isUnifiedMemory ? 0 : system.gpu.vramGb;
+  // Every card's memory added up where several split models: the in-use figure is theirs together.
+  const cardsTotal = system.gpu.cards?.reduce((sum, card) => sum + card.vramGb, 0);
+  const vramTotal = system.gpu.isUnifiedMemory ? 0 : cardsTotal ?? system.gpu.vramGb;
   const items: Array<{ key: string; icon: UiIconName; label: string; value: string; percent: number | null; level?: 'ok' | 'busy' | 'full' }> = [];
   items.push({ key: 'cpu', icon: 'cpu', label: 'CPU', value: `${Math.round(system.cpu.loadPercent)}%`, percent: system.cpu.loadPercent });
   if (system.gpu.gpuLoadPercent != null) {

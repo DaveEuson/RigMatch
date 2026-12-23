@@ -16,7 +16,7 @@
 import runner from '../electron/rigScoreRunner.cjs';
 import contention from '../electron/gpuContention.cjs';
 import probe from '../electron/gpuProbe.cjs';
-import { pullCommand, type FitGrade } from '../src/lib/modelGrade.ts';
+import { largestCardGb, pullCommand, type FitGrade } from '../src/lib/modelGrade.ts';
 import {
   RIG_HEADLINE_TIER,
   RIG_REFERENCE_MACHINE,
@@ -306,7 +306,7 @@ export function planTiers(
 ): PlanEntry[] {
   return RIG_TIERS.map((tier): PlanEntry => {
     if (cloud.has(tier.model)) return { tier, kind: 'cloud' };
-    const availability = tierAvailability(tier, { vramGb: hardware.vramGb, isUnifiedMemory: hardware.unifiedMemory }, installed);
+    const availability = tierAvailability(tier, { vramGb: largestCardGb(hardware), isUnifiedMemory: hardware.unifiedMemory }, installed);
     if (availability.kind === 'too-big') return { tier, kind: 'too-big', needGb: availability.needGb, haveGb: availability.haveGb, ...(availability.shared ? { shared: true } : {}) };
     if (availability.kind === 'needs-download') return { tier, kind: 'missing', command: pullCommand(tier.model) };
     return { tier, kind: 'run', estimateTps: estimates.get(tier.model) ?? null };
@@ -481,7 +481,7 @@ export type ModelReport = {
 export function tierFor(model: string, hardware: Pick<FitHardware, 'vramGb' | 'unifiedMemory'>): RigTier | null {
   const tier = RIG_TIERS.find((entry) => entry.model === model);
   if (!tier) return null;
-  return tierAvailability(tier, { vramGb: hardware.vramGb, isUnifiedMemory: hardware.unifiedMemory }, [model]).kind === 'ready' ? tier : null;
+  return tierAvailability(tier, { vramGb: largestCardGb(hardware), isUnifiedMemory: hardware.unifiedMemory }, [model]).kind === 'ready' ? tier : null;
 }
 
 export type TierShort = { tier: RigTier; needGb: number; haveGb: number; shared?: boolean };
@@ -495,7 +495,7 @@ export type TierShort = { tier: RigTier; needGb: number; haveGb: number; shared?
 export function belowTier(model: string, hardware: Pick<FitHardware, 'vramGb' | 'unifiedMemory'>): TierShort | null {
   const tier = RIG_TIERS.find((entry) => entry.model === model);
   if (!tier) return null;
-  const availability = tierAvailability(tier, { vramGb: hardware.vramGb, isUnifiedMemory: hardware.unifiedMemory }, [model]);
+  const availability = tierAvailability(tier, { vramGb: largestCardGb(hardware), isUnifiedMemory: hardware.unifiedMemory }, [model]);
   return availability.kind === 'too-big' ? { tier, needGb: availability.needGb, haveGb: availability.haveGb, ...(availability.shared ? { shared: true } : {}) } : null;
 }
 

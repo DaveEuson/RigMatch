@@ -125,8 +125,8 @@ test('"Everything, including X" is offered only when X is one of the models dele
   assert.ok(dialogs.includes('const topPickDeletable = Boolean(topPickName && installedRows.some((row) => row.displayName === topPickName));'));
   assert.ok(dialogs.includes('{topPickDeletable && topPickName && ('));
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf-8');
-  assert.ok(app.includes('topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model)'));
-  assert.ok(app.includes('getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model)'),
+  assert.ok(app.includes('topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb)'));
+  assert.ok(app.includes('getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb)'),
     'the screen and the sweep pick the Top Match the same way');
 });
 

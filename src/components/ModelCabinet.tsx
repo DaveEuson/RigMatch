@@ -21,7 +21,7 @@ function formatInstalledDate(iso: string): string {
 import type { ListTestResult, ModelQuickFilterId, ModelSortKey, ModelTaskFilterId, SortDirection } from '../lib/modelCatalog';
 import { CAPABILITY_ONLY_FILTERS, GENERATION_FILTERS, TASK_FILTER_CHIPS, downloadBlockedLabel, getBenchmarkForModel, getDiskGuard, getFriendlyModelName, getHardwareFit, getModelGoodForTags, getModelProfile, getModelQuickFilters, getModelScore, getModelSearchText, getModelSortLabel, getModelStatusLabel, getParamSortValue, getPlatformFit, getQueueChipModelName, getSizeRisk, isCloudModel, isEmbeddingModel, isUncensoredModel, isVisiblePullProgress, lacksChatFormat, noChatFormatReason, modelMatchesQuickFilter, modelMatchesTask, sortModelRows } from '../lib/modelCatalog';
 import { downloadCloseAction } from '../lib/downloadStatus';
-import { gradeRow, measuredBandwidth, pullCommand } from '../lib/modelGrade';
+import { cardSplit, gradeRow, measuredBandwidth, pullCommand } from '../lib/modelGrade';
 import { buildQuickFacetGroups, buildSearchSuggestions, splitTaskFilters } from '../lib/modelFacets';
 import type { SearchSuggestion } from '../lib/modelFacets';
 import { familiesToAutoExpand, groupRowsByFamily } from '../lib/modelGroups';
@@ -108,6 +108,7 @@ export function ModelCabinet({
   vramGb,
   unifiedMemory = false,
   gpuModel,
+  gpuCards,
   platform,
   arch,
   queuedCount,
@@ -176,6 +177,8 @@ export function ModelCabinet({
   unifiedMemory?: boolean;
   /** The chip's name, which sets a Mac's memory speed in the Fit grade. */
   gpuModel?: string;
+  /** Two or more cards that split models (SystemProfile gpu.cards): the Fit grade says so. */
+  gpuCards?: ReadonlyArray<{ vramGb: number }>;
   platform: string;
   /** arm64 or x64: an Intel Mac cannot run MLX builds. */
   arch?: string;
@@ -345,8 +348,8 @@ export function ModelCabinet({
   const selectedPulling = Boolean(selectedRow && pullingModel === selectedRow.displayName);
   // One test on this PC turns every row's speed estimate into a calibrated one.
   const rigGbps = useMemo(
-    () => measuredBandwidth(rows, modelScores, { vramGb, unifiedMemory, gpu: gpuModel }),
-    [rows, modelScores, vramGb, unifiedMemory, gpuModel],
+    () => measuredBandwidth(rows, modelScores, { vramGb, unifiedMemory, gpu: gpuModel, ...cardSplit(gpuCards) }),
+    [rows, modelScores, vramGb, unifiedMemory, gpuModel, gpuCards],
   );
   const query = modelQuery.trim().toLowerCase();
   /**
@@ -1113,7 +1116,7 @@ export function ModelCabinet({
               const isNewModel = newModelIds.has(getModelNewsId(row));
               const goodForTags = getModelGoodForTags(row);
               const hardwareFit = getHardwareFit(row, vramGb);
-              const fitGrade = gradeRow(row, { vramGb, unifiedMemory, gpu: gpuModel }, { score, benchmark: rowBenchmark, bandwidthGbps: rigGbps });
+              const fitGrade = gradeRow(row, { vramGb, unifiedMemory, gpu: gpuModel, ...cardSplit(gpuCards) }, { score, benchmark: rowBenchmark, bandwidthGbps: rigGbps });
               const platformFit = getPlatformFit(row.displayName, platform, arch);
               const rowKind = nonChatKind(row);
               const blockedLabel = downloadBlockedLabel(hardwareFit);
@@ -1550,7 +1553,7 @@ export function ModelCabinet({
                 .filter((v) => getPlatformFit(v.displayName, platform, arch).compatible)
                 .map((v) => ({
                   model: v.displayName,
-                  grade: gradeRow(v, { vramGb, unifiedMemory, gpu: gpuModel }, {
+                  grade: gradeRow(v, { vramGb, unifiedMemory, gpu: gpuModel, ...cardSplit(gpuCards) }, {
                     score: getModelScore(v, modelScores),
                     benchmark: getBenchmarkForModel(benchmarkByModel, v.displayName, v),
                     bandwidthGbps: rigGbps,

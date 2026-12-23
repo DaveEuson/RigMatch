@@ -11,6 +11,7 @@
 import type { EventEmitter } from 'node:events';
 import probe from '../electron/gpuProbe.cjs';
 import security from '../electron/security.cjs';
+import { largestCardGb } from '../src/lib/modelGrade.ts';
 import { catalogFor, rankModels, type FitHardware, type InstalledModel } from './fitCheck.ts';
 import {
   CLOUD_TAG, UNLOAD_SETTLE_MS, checkCard, cloudMessage, fitLine, formatIntro, formatModelDone, formatModelIntro, formatModelReport, formatProgress,
@@ -177,7 +178,7 @@ export async function runMeasureCommand({ model, json }: { model: string | undef
       signal: interrupt.signal,
       readMachine: async () => ({
         gpu: hardware.gpu,
-        vramGb: hardware.vramGb,
+        vramGb: largestCardGb(hardware),
         isUnifiedMemory: hardware.unifiedMemory,
         driverVersion: driver,
         appVersion: `rigmatch-fit ${env.version}`,

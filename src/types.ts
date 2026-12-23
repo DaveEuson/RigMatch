@@ -31,7 +31,13 @@ export type SystemProfile = {
   gpu: {
     vendor: string;
     model: string;
+    /** The memory models are sized for: one card's, or what two or more cards hold together (cards). */
     vramGb: number;
+    /**
+     * Two or more cards of one make that Ollama splits a model across, the
+     * biggest first, each with its own memory. Absent for one card.
+     */
+    cards?: Array<{ model: string; vramGb: number }>;
     vramUsedGb: number | null;
     gpuLoadPercent: number | null;
     driverVersion: string;

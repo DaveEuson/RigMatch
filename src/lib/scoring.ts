@@ -208,7 +208,7 @@ export type ScoreDrift = 'model-changed' | 'hardware-changed' | 'measured-elsewh
 
 export function scoreDrift(
   score: TestedModelScore,
-  current: { gpuModel?: string; vramGb?: number; modelDigest?: string },
+  current: ScoreDriftMachine,
 ): ScoreDrift {
   // Said after any change of machine or model, which explains more. A run whose
   // judges marked none of the answers only they can mark has an answer quality
@@ -216,9 +216,16 @@ export function scoreDrift(
   return rigDrift(score, current) ?? (score.judgeMissed ? 'judge-missed' : null);
 }
 
+/**
+ * The computer a saved score is checked against. cardVramGb is one card's own
+ * memory where several split models (vramGb is then all of them): a score
+ * saved before RigMatch counted both cards carries one card's figure.
+ */
+export type ScoreDriftMachine = { gpuModel?: string; vramGb?: number; cardVramGb?: number; modelDigest?: string };
+
 function rigDrift(
   score: TestedModelScore,
-  current: { gpuModel?: string; vramGb?: number; modelDigest?: string },
+  current: ScoreDriftMachine,
 ): ScoreDrift {
   const stamp = score.rig;
   if (!stamp) return null;
@@ -234,9 +241,11 @@ function rigDrift(
   }
   // VRAM shifts of a whole gigabyte mean a different card or a different
   // sharing arrangement, not measurement jitter in the profiler.
+  const stampGb = stamp.vramGb;
+  const matches = (gb: number | undefined) => typeof gb === 'number' && typeof stampGb === 'number' && Math.abs(gb - stampGb) < 1;
   if (typeof current.vramGb === 'number' && current.vramGb > 0
-    && typeof stamp.vramGb === 'number'
-    && Math.abs(current.vramGb - stamp.vramGb) >= 1) {
+    && typeof stampGb === 'number'
+    && !matches(current.vramGb) && !matches(current.cardVramGb)) {
     return 'hardware-changed';
   }
   return null;

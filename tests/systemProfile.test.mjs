@@ -125,7 +125,7 @@ test('a driver problem shows in the strip and is explained once', async () => {
   assert.equal(gpuDriverReading('driver-missing'), 'Driver not working');
   const { readFileSync } = await import('node:fs');
   const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf-8');
-  assert.match(main, /const \{ primaryGpu, vramGb, hasUnifiedMemory, driverProblem \} = await resolveGpuPool\(\{/);
+  assert.match(main, /const \{ primaryGpu, vramGb, hasUnifiedMemory, driverProblem, cards \} = await resolveGpuPool\(\{/);
   assert.match(main, /\.\.\.\(driverProblem \? \{ driverProblem \} : \{\}\),/);
   const strip = readFileSync(new URL('../src/components/LoadStrip.tsx', import.meta.url), 'utf-8');
   assert.match(strip, /if \(system\.gpu\.driverProblem\) \{/);

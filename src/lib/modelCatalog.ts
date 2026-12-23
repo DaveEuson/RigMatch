@@ -749,6 +749,8 @@ export function getRigPick(
   vramGb: number,
   clearedMatches = new Set<string>(),
   gpuModel?: string,
+  /** One card's memory where several split models (ScoreDriftMachine). */
+  cardVramGb?: number,
 ): RigPick | null {
   const fittingRows = rows.filter((row) => modelFitsVram(row, vramGb) && !isClearedTopMatch(row, clearedMatches));
   if (fittingRows.length === 0) return null;
@@ -757,7 +759,7 @@ export function getRigPick(
   // from a networked Ollama, or from before a card swap, carries the other
   // machine's speed and fit; the grades and crowns already leave those out.
   const measuredHere = (score: TestedModelScore) => {
-    const drift = scoreDrift(score, { gpuModel, vramGb });
+    const drift = scoreDrift(score, { gpuModel, vramGb, cardVramGb });
     return drift !== 'measured-elsewhere' && drift !== 'hardware-changed';
   };
   const scoredPick = fittingRows

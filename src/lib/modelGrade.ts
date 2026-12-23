@@ -58,7 +58,44 @@ export type GradeHardware = {
   ramGb?: number;
   /** There is no graphics card (--vram 0), rather than none found: only the wording differs. */
   noGpu?: boolean;
+  /**
+   * Two or more cards that split a model between them (pooledCards in
+   * electron/systemProfile.cjs): vramGb is what they hold together, and these
+   * are how many there are and the biggest one's own memory.
+   */
+  cardCount?: number;
+  cardVramGb?: number;
 };
+
+/** The card figures a grade needs from a profile's list of cards; nothing for one card. */
+export function cardSplit(cards: ReadonlyArray<{ vramGb: number }> | undefined): Pick<GradeHardware, 'cardCount' | 'cardVramGb'> {
+  return cards && cards.length > 1
+    ? { cardCount: cards.length, cardVramGb: Math.max(...cards.map((card) => card.vramGb)) }
+    : {};
+}
+
+/**
+ * The biggest single card's memory: what one card holds, for what runs on one
+ * card (ComfyUI, the Speed score) and for stamps that name a card. On one card
+ * or shared memory it is vramGb.
+ */
+export function largestCardGb(gpu: { vramGb: number; cards?: ReadonlyArray<{ vramGb: number }> }): number {
+  return gpu.cards && gpu.cards.length > 1 ? Math.max(...gpu.cards.map((card) => card.vramGb)) : gpu.vramGb;
+}
+
+/** The card's name, or the cards' where several split models: "2 × RTX 3090", "RTX 5080 + RTX 5070". */
+export function gpuCardsName(gpu: { model: string; cards?: ReadonlyArray<{ model: string }> }): string {
+  const cards = gpu.cards ?? [];
+  if (cards.length < 2) return gpu.model;
+  const models = [...new Set(cards.map((card) => card.model))];
+  return models.length === 1 ? `${cards.length} × ${models[0]}` : cards.map((card) => card.model).join(' + ');
+}
+
+/** A model bigger than any one card, held by several: Ollama splits it across them. */
+function splitAcrossCards(row: Pick<GradeRow, 'sizeGb'>, hardware: GradeHardware): boolean {
+  return Boolean(hardware.cardCount && hardware.cardCount > 1 && hardware.cardVramGb
+    && (row.sizeGb ?? 0) > hardware.cardVramGb && (row.sizeGb ?? 0) <= hardware.vramGb);
+}
 
 export type GradeEvidence = {
   /** This model's own saved score on this computer. */
@@ -95,12 +132,20 @@ const GPU_BANDWIDTH_GBPS: Array<{ minVramGb: number; gbps: number }> = [
   { minVramGb: 0, gbps: 120 },
 ];
 /**
+ * AMD Strix Halo (Ryzen AI Max, Radeon 8050S / 8060S), named as Windows and
+ * lspci name it. The same chips gpuContention.cjs counts as shared memory.
+ */
+const AMD_SHARED_CHIP = /strix\s+halo|\bradeon(?:\(tm\))?\s+80[56]0s\b|ryzen\s+ai\s+max/i;
+
+/**
  * The same for shared memory, by chip: about 70% of each one's rated memory
  * speed. A base M-series chip is rated 100–120 GB/s, a Pro 150–275, a Max
  * 300–550 and an Ultra 800, so one figure for every Mac made a Max look four
  * times slower than it is. Jetsons and DGX Spark are named the same way.
  */
 const UNIFIED_BANDWIDTH_GBPS: Array<{ chip: RegExp; gbps: number }> = [
+  // First, so "Ryzen AI Max" is not read as an Apple Max. 256 GB/s rated.
+  { chip: AMD_SHARED_CHIP, gbps: 180 },
   { chip: /\bultra\b/i, gbps: 650 },
   { chip: /\bmax\b/i, gbps: 330 },
   { chip: /\bpro\b/i, gbps: 180 },
@@ -114,11 +159,29 @@ const SYSTEM_RAM_GBPS = 35;
 /** The share of a Mac's memory a model can use, as videoFit.ts sizes it. */
 const UNIFIED_USABLE_SHARE = 0.7;
 /**
+ * A split costs a little speed: each word passes from one card to the next.
+ * A judgment: layer splits run near one card's speed, not the sum of both.
+ */
+const SPLIT_SPEED_SHARE = 0.9;
+/**
  * Past this share, a model leaves the system too little to run beside it and
  * macOS has to swap: a D at best, and not a recommendation. A judgment, not a
  * measurement. Before it, a 15.8 GB model on a 16 GB Mac was a recommended C.
  */
 const UNIFIED_CROWDED_SHARE = 0.85;
+
+/**
+ * How much of a shared pool a model can have, and past what share it
+ * crowds the system. A Mac's or Jetson's figure is all of its memory, so a
+ * model gets about 70% of it. An AMD Strix Halo's is a limit the owner set
+ * (the carve-out on Windows, carve-out plus GTT on Linux) and the rest of
+ * the memory stays the system's, so a model can have all of it.
+ */
+export function sharedPoolShares(hardware: Pick<GradeHardware, 'gpu'>): { usable: number; crowded: number } {
+  return AMD_SHARED_CHIP.test(hardware.gpu ?? '')
+    ? { usable: 1, crowded: 1 }
+    : { usable: UNIFIED_USABLE_SHARE, crowded: UNIFIED_CROWDED_SHARE };
+}
 const TOKENS_PER_WORD = 4 / 3;
 /**
  * Past this, a small model is held back by the work per word rather than by
@@ -379,11 +442,11 @@ function estimateTokensPerSecond(
   const gpu = bandwidthGbps
     ?? (hardware.unifiedMemory
       ? UNIFIED_BANDWIDTH_GBPS.find((band) => band.chip.test(hardware.gpu ?? ''))?.gbps ?? UNIFIED_BASE_GBPS
-      : GPU_BANDWIDTH_GBPS.find((band) => hardware.vramGb >= band.minVramGb)?.gbps ?? SYSTEM_RAM_GBPS);
+      : GPU_BANDWIDTH_GBPS.find((band) => (hardware.cardVramGb ?? hardware.vramGb) >= band.minVramGb)?.gbps ?? SYSTEM_RAM_GBPS);
   // What a model can be held in before it spills: all of a card, or the
   // share of a Mac's memory macOS leaves it.
-  const holds = hardware.unifiedMemory ? hardware.vramGb * UNIFIED_USABLE_SHARE : hardware.vramGb;
-  if (row.sizeGb <= holds) return Math.min(gpu / readGb, MAX_ESTIMATED_TOKENS_PER_SECOND);
+  const holds = hardware.unifiedMemory ? hardware.vramGb * sharedPoolShares(hardware).usable : hardware.vramGb;
+  if (row.sizeGb <= holds) return Math.min((gpu / readGb) * (splitAcrossCards(row, hardware) ? SPLIT_SPEED_SHARE : 1), MAX_ESTIMATED_TOKENS_PER_SECOND);
   // Part of it spills into system memory (or, on a Mac, gets squeezed and
   // swapped), and that part sets the pace.
   const onGpu = Math.min(1, (holds * 0.9) / row.sizeGb);
@@ -446,7 +509,7 @@ export function mixtureSpillFit(row: GradeRow, hardware: GradeHardware): Hardwar
  */
 export function unifiedMemoryFit(row: GradeRow, hardware: GradeHardware): HardwareFit | null {
   if (row.fitOverride || !row.sizeGb || !hardware.unifiedMemory || hardware.vramGb <= 0) return null;
-  if (row.sizeGb <= hardware.vramGb * UNIFIED_USABLE_SHARE) return null;
+  if (row.sizeGb <= hardware.vramGb * sharedPoolShares(hardware).usable) return null;
   // A 32B on an 18 GB Mac is "Too big" under getHardwareFit's size-class
   // rules. As an override, "Tight fit" would skip those rules and turn it into
   // a recommended C, while a smaller 32B under the share stayed an F.
@@ -461,7 +524,7 @@ export function unifiedMemoryFit(row: GradeRow, hardware: GradeHardware): Hardwa
       recommend: false,
     };
   }
-  return row.sizeGb > hardware.vramGb * UNIFIED_CROWDED_SHARE
+  return row.sizeGb > hardware.vramGb * sharedPoolShares(hardware).crowded
     ? {
       tone: 'tight',
       label: `Barely fits · ${formatGb(row.sizeGb)}`,
@@ -565,7 +628,8 @@ function fitReason(row: GradeRow, fit: HardwareFit, hardware: GradeHardware, spa
   if (fit.tone === 'unknown') {
     return 'Download size unknown, so RigMatch cannot grade it yet';
   }
-  const memory = `${round1(hardware.vramGb)} GB of ${hardware.unifiedMemory ? 'shared' : 'graphics'} memory`;
+  const cards = !hardware.unifiedMemory && hardware.cardCount && hardware.cardCount > 1 ? ` across ${hardware.cardCount} cards` : '';
+  const memory = `${round1(hardware.vramGb)} GB of ${hardware.unifiedMemory ? 'shared' : 'graphics'} memory${cards}`;
   const carveOut = usableVram(hardware) <= 0 && hardware.vramGb > 0;
   if (fit.tone === 'out-of-league') {
     return carveOut ? `Too big for the processor alone, and your ${memory} is too little to help`
@@ -581,10 +645,10 @@ function fitReason(row: GradeRow, fit: HardwareFit, hardware: GradeHardware, spa
     const size = row.sizeGb ?? 0;
     if (size > hardware.vramGb) return `Bigger than your ${memory}, so it will be slow`;
     // The same words as unifiedMemoryFit's, here and below, for a row graded without it.
-    if (size > hardware.vramGb * UNIFIED_CROWDED_SHARE) {
+    if (size > hardware.vramGb * sharedPoolShares(hardware).crowded) {
       return `Takes nearly all of your ${memory}, leaving the system too little to run beside it`;
     }
-    if (size > hardware.vramGb * UNIFIED_USABLE_SHARE) {
+    if (size > hardware.vramGb * sharedPoolShares(hardware).usable) {
       return `Needs more of your ${memory} than a model can have beside the system, which slows it down`;
     }
     return fit.tone === 'tight' || (spareGb ?? 0) < 1
@@ -595,6 +659,9 @@ function fitReason(row: GradeRow, fit: HardwareFit, hardware: GradeHardware, spa
     return (row.sizeGb ?? 0) > hardware.vramGb
       ? 'Spills past your graphics memory into system memory, which is slower'
       : `Only just fits your ${memory}`;
+  }
+  if (splitAcrossCards(row, hardware)) {
+    return `Split across your ${hardware.cardCount} graphics cards with ${round1(spareGb ?? 0)} GB spare, a little slower than on one card`;
   }
   return `Fits in your graphics memory with ${round1(spareGb ?? 0)} GB spare`;
 }
@@ -617,7 +684,7 @@ export function gradeModel(row: GradeRow, hardware: GradeHardware, evidence: Gra
   const vramGb = usableVram(hardware);
   const fit = getHardwareFit(row, hardware.vramGb);
   const usable = { ...hardware, vramGb };
-  const pool = hardware.unifiedMemory ? vramGb * UNIFIED_USABLE_SHARE : vramGb;
+  const pool = hardware.unifiedMemory ? vramGb * sharedPoolShares(hardware).usable : vramGb;
   const spareGb = row.sizeGb && pool > 0 ? round1(Math.max(0, pool - row.sizeGb)) : null;
   const pastSharedLimit = Boolean(hardware.unifiedMemory && row.sizeGb && row.sizeGb > pool);
   const verdict: FitGrade['verdict'] = fit.tone === 'unknown' ? 'unknown'
@@ -635,7 +702,7 @@ export function gradeModel(row: GradeRow, hardware: GradeHardware, evidence: Gra
     return { ...base, letter: 'F', points: 0, reasons: [firstReason], summary: firstReason };
   }
   const squeezed = fit.tone === 'tight' || pastSharedLimit;
-  const crowded = Boolean(hardware.unifiedMemory && row.sizeGb && row.sizeGb > vramGb * UNIFIED_CROWDED_SHARE);
+  const crowded = Boolean(hardware.unifiedMemory && row.sizeGb && row.sizeGb > vramGb * sharedPoolShares(hardware).crowded);
   const fitPts = squeezed ? 35 : fit.tone === 'sweet-spot' ? 100 : 75;
   const textModel = canGenerateText({ ...row, displayName: fullName(row) }) && !isEmbeddingModel(fullName(row));
   if (!textModel) {
@@ -687,7 +754,7 @@ export function gradeModel(row: GradeRow, hardware: GradeHardware, evidence: Gra
  */
 function measuredHere(score: TestedModelScore | undefined, hardware: GradeHardware): TestedModelScore | undefined {
   if (!score) return undefined;
-  const drift = scoreDrift(score, { gpuModel: hardware.gpu, vramGb: hardware.vramGb });
+  const drift = scoreDrift(score, { gpuModel: hardware.gpu, vramGb: hardware.vramGb, cardVramGb: hardware.cardVramGb });
   return drift === 'measured-elsewhere' || drift === 'hardware-changed' ? undefined : score;
 }
 

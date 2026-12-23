@@ -8,6 +8,7 @@ import { copyText, type CopyState } from '../lib/clipboard';
 import { Explain, ExplainText, InfoViewProvider } from './InfoView';
 import { useExplaining } from '../lib/infoContext';
 import { formatBytes, formatBytesPerSecond } from '../lib/format';
+import { gpuCardsName } from '../lib/modelGrade';
 import { roundLabel } from '../lib/roundLabels';
 import { getModelAvatarSrc, HOST_AVATAR_SRC } from '../lib/modelAvatars';
 import { getFriendlyModelName, getLineupModelName, type DreamTag } from '../lib/modelCatalog';
@@ -855,7 +856,7 @@ function SetupScreen({
   onContinue,
 }: SimpleWizardProps & { attempted: boolean; onAttempt: () => void; onContinue: () => void }) {
   const checked = ollamaReady; // a successful check makes Ollama ready
-  const gpu = system.gpu.model || 'Graphics card not identified';
+  const gpu = (system.gpu.model && gpuCardsName(system.gpu)) || 'Graphics card not identified';
   const vram = system.gpu.isUnifiedMemory ? 0 : Math.round(system.gpu.vramGb || 0);
   const freeGb = Math.round(system.storage.availableGb || 0);
   const memoryGb = Math.round(system.memory.totalGb || 0);

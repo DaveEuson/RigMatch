@@ -19,6 +19,7 @@ import { describeChange, historyRows, latestByTier } from '../lib/rigScoreHistor
 import { describeDisturbance, rigHeadline, tierAvailability, tiersToRun, tooBigText, type RigProgress, type RigResult } from '../lib/rigScoreRun';
 import { RIG_SPEED_BANDS, bandRange, promptWaitSeconds, speedBand } from '../lib/rigScoreScale';
 import { rigScoreBusy, rigScoreSession as session, useRigScoreSession } from '../lib/rigScoreLive';
+import { largestCardGb } from '../lib/modelGrade';
 import type { ScoreboardInfo } from '../lib/rigScoreSubmit';
 import type { GpuContention, OllamaStatus, PullProgressUpdate, SystemProfile } from '../types';
 import { ContextEndurance } from './ContextEndurance';
@@ -104,7 +105,8 @@ export function RigScorePanel({
   const shared = Boolean(system.gpu.isUnifiedMemory);
   // The session words its own failures (busy, shared) and needs to know which computer this is.
   useEffect(() => { session.setSharedMemory(shared); }, [shared]);
-  const machine = { vramGb: system.gpu.vramGb, isUnifiedMemory: system.gpu.isUnifiedMemory };
+  // One card's memory: a tier runs on one card, which is what its result names (readRigMachine).
+  const machine = { vramGb: largestCardGb(system.gpu), isUnifiedMemory: system.gpu.isUnifiedMemory };
   const latest = useMemo(() => latestByTier(state.history), [state.history]);
   const rows = useMemo(() => historyRows(state.history), [state.history]);
   const runnable = tiersToRun(machine, installed);
