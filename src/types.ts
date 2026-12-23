@@ -5,6 +5,7 @@ import type { HardwareFit } from './lib/modelCatalog.ts';
 import type { KvCacheType } from './lib/modelGrade.ts';
 import type { EnduranceProgress, EnduranceRunReply, EnduranceRunRequest } from './lib/contextEndurance.ts';
 import type { CodingProgress, CodingRunReply, CodingRunRequest } from './lib/codingAgentCheck.ts';
+import type { DraftProgress, DraftRunReply, DraftRunRequest, Drafting } from './lib/draftCheck.ts';
 import type { PalProgress, PalRunReply, PalRunRequest } from './lib/palCheck.ts';
 import type { RigProgress, RigRunReply, RigRunRequest } from './lib/rigScoreRun.ts';
 import type { RigShareReply, RigSubmission, ScoreboardInfo } from './lib/rigScoreSubmit.ts';
@@ -115,6 +116,12 @@ export type OllamaModel = {
    * conversation. Undefined when Ollama said nothing to judge by.
    */
   chatFormat?: boolean;
+  /**
+   * How it writes with draft decoding as Ollama runs it (electron/draftDecoding.cjs):
+   * with a separate draft model, with its own built-in one, or able to but
+   * off. Absent when nothing says it can draft.
+   */
+  drafting?: Drafting;
 };
 
 export type LocalModelProvider = 'ollama' | 'lm-studio';
@@ -823,6 +830,9 @@ export type AgentArcadeApi = {
   /** The coding-agent check, one model at a time; stopped with cancelRigScore too. */
   runCodingCheck?: (request: CodingRunRequest) => Promise<CodingRunReply>;
   onCodingProgress?: (callback: (update: CodingProgress) => void) => () => void;
+  /** The draft decoding check, one model at a time; stopped with cancelRigScore too. */
+  runDraftCheck?: (request: DraftRunRequest) => Promise<DraftRunReply>;
+  onDraftProgress?: (callback: (update: DraftProgress) => void) => () => void;
   onPullProgress?: (callback: (update: PullProgressUpdate) => void) => () => void;
   sendChat: (request: { model: string; message: string; baseUrl?: string; provider?: LocalModelProvider; images?: string[]; history?: ChatTurn[] }) => Promise<ChatResponse>;
   getLogs: (limit?: number) => Promise<AppLogResponse>;

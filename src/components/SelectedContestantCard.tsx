@@ -3,6 +3,7 @@ import { formatGb, formatThroughput } from '../lib/format';
 import type { ModelProfile } from '../lib/modelCatalog';
 import { describeAbilities, describeFitPlainly, downloadBlockedLabel, getFriendlyModelName, getHardwareFit, getSelectedContestantBlurb, isVisiblePullProgress } from '../lib/modelCatalog';
 import { downloadCloseAction } from '../lib/downloadStatus';
+import { draftsNow } from '../lib/draftCheck';
 import { getModelOrigin } from '../lib/modelOrigins';
 import type { RunDelta } from '../lib/runHistory';
 import type { ModelRow, PullProgressUpdate, TestedModelScore } from '../types';
@@ -160,9 +161,15 @@ export function SelectedContestantCard({
             <div title="0–100 speed sub-score (not tokens/sec)"><span>Speed</span><strong>{score.speed}</strong></div>
             {/* The sub-score above tops out at 100 tok/s, so most models on capable
                 hardware tie at 100. Show the measured rate too, which keeps ranking. */}
+            {/* A model Ollama runs with draft decoding writes faster than it would
+                alone, more so for code: say so beside its speed (lib/draftCheck.ts). */}
             {score.tokensPerSecond != null && (
-              <div title="Generation speed actually measured during the run">
+              <div title={draftsNow(row?.installedModel?.drafting)
+                ? 'Generation speed actually measured during the run. Ollama runs this model with draft decoding, which speeds it up; the Draft decoding check on My PC > Speed score measures by how much.'
+                : 'Generation speed actually measured during the run'}
+              >
                 <span>Measured</span><strong>{formatThroughput(score)}</strong>
+                {draftsNow(row?.installedModel?.drafting) && <small className="contestant-drafted">with draft decoding</small>}
               </div>
             )}
             <div title="0–100 answer-quality sub-score"><span>Accuracy</span><strong>{score.sobriety}</strong></div>

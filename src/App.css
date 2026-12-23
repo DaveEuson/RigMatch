@@ -10680,6 +10680,11 @@ td {
   font-weight: 800;
 }
 
+.contestant-radar-scores .contestant-drafted {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
 /* Sparkline */
 .contestant-sparkline-cell {
   grid-column: 1 / -1;

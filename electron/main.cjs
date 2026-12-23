@@ -39,6 +39,8 @@ const { runEndurance } = require('./enduranceRunner.cjs');
 const { scoreboardInfo, shareRigResult } = require('./scoreboard.cjs');
 const { runPalCheck } = require('./palCheckRunner.cjs');
 const { runCodingCheck } = require('./codingAgentRunner.cjs');
+const { runDraftCheck } = require('./draftCheckRunner.cjs');
+const { draftingFromShow } = require('./draftDecoding.cjs');
 const { fitFromPc, loadedFootprint } = require('./matchFit.cjs');
 const { localRequest, localStream } = require('./localHttp.cjs');
 const { thinksRegardless, withThinkingRoom } = require('./ollamaRequest.cjs');
@@ -1245,6 +1247,7 @@ function registerHandlers() {
   handleLogged('endurance:run', 'rigscore', (event, request) => runContextEndurance(request, event.sender));
   handleLogged('pal:run', 'rigscore', (event, request) => runPalConversation(request, event.sender));
   handleLogged('coding:run', 'rigscore', (event, request) => runCodingAgentCheck(request, event.sender));
+  handleLogged('draft:run', 'rigscore', (event, request) => runDraftDecodingCheck(request, event.sender));
   ipcMain.handle('rigscore:cancel', (event, progressId) => {
     assertTrustedIpcSender(event);
     if (typeof progressId === 'string' && progressId && activeRigScore?.progressId === progressId) {
@@ -2784,8 +2787,10 @@ async function attachModelCapabilities(baseUrl, models) {
         : undefined;
       // Whether it can hold a conversation at all: see chatFormat.cjs.
       const chatFormat = hasChatFormat(shown);
-      if (capabilities || chatFormat !== undefined) {
-        const known = { ...(capabilities ? { capabilities } : {}), ...(chatFormat !== undefined ? { chatFormat } : {}) };
+      // Whether it writes with draft decoding: see draftDecoding.cjs.
+      const drafting = draftingFromShow(shown);
+      if (capabilities || chatFormat !== undefined || drafting) {
+        const known = { ...(capabilities ? { capabilities } : {}), ...(chatFormat !== undefined ? { chatFormat } : {}), ...(drafting ? { drafting } : {}) };
         modelCapabilityCache.set(key, known);
         Object.assign(model, known);
       }
@@ -3695,6 +3700,42 @@ async function runCodingAgentCheck(request = {}, sender) {
       signal: activeRigScore.abort.signal,
       onProgress: (update) => {
         if (!sender.isDestroyed()) sender.send('coding:progress', { id: progressId, ...update });
+      },
+    });
+  } finally {
+    activeRigScore = null;
+    finished();
+  }
+}
+
+/**
+ * The draft decoding check on the local Ollama (draftCheckRunner.cjs): the
+ * same two answers with drafting on and off. Two loads, so it holds the speed
+ * test's slot like the other checks, and Stop is rigscore:cancel.
+ */
+async function runDraftDecodingCheck(request = {}, sender) {
+  if (benchmarkRunning) throw new Error('A test is running. The draft decoding check waits until it has finished.');
+  if (activeRigScore) throw new Error('A speed test or check is already running.');
+  const progressId = typeof request?.progressId === 'string' && request.progressId
+    ? request.progressId
+    : `draft-${Date.now().toString(36)}`;
+  let finished;
+  activeRigScore = { progressId, abort: new AbortController(), finished: new Promise((resolve) => { finished = resolve; }) };
+  try {
+    return await runDraftCheck({
+      request,
+      baseUrl: OLLAMA_LOCAL_URL,
+      fetchJson,
+      readMachine: readRigMachine,
+      unloadModel: unloadBenchmarkModel,
+      beforeRun: async () => {
+        await releaseOllamaLabModels();
+        await releaseOllamaChatModels();
+      },
+      isUnsupportedThinkError,
+      signal: activeRigScore.abort.signal,
+      onProgress: (update) => {
+        if (!sender.isDestroyed()) sender.send('draft:progress', { id: progressId, ...update });
       },
     });
   } finally {
