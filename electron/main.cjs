@@ -38,6 +38,7 @@ const { noteStillReleasing, runRigTier, unloadOllamaModel } = require('./rigScor
 const { runEndurance } = require('./enduranceRunner.cjs');
 const { scoreboardInfo, shareRigResult } = require('./scoreboard.cjs');
 const { runPalCheck } = require('./palCheckRunner.cjs');
+const { runCodingCheck } = require('./codingAgentRunner.cjs');
 const { fitFromPc, loadedFootprint } = require('./matchFit.cjs');
 const { localRequest, localStream } = require('./localHttp.cjs');
 const { thinksRegardless, withThinkingRoom } = require('./ollamaRequest.cjs');
@@ -1243,6 +1244,7 @@ function registerHandlers() {
   handleLogged('rigscore:share', 'rigscore', (_event, submission) => shareRigResult(submission));
   handleLogged('endurance:run', 'rigscore', (event, request) => runContextEndurance(request, event.sender));
   handleLogged('pal:run', 'rigscore', (event, request) => runPalConversation(request, event.sender));
+  handleLogged('coding:run', 'rigscore', (event, request) => runCodingAgentCheck(request, event.sender));
   ipcMain.handle('rigscore:cancel', (event, progressId) => {
     assertTrustedIpcSender(event);
     if (typeof progressId === 'string' && progressId && activeRigScore?.progressId === progressId) {
@@ -3657,6 +3659,42 @@ async function runPalConversation(request = {}, sender) {
       signal: activeRigScore.abort.signal,
       onProgress: (update) => {
         if (!sender.isDestroyed()) sender.send('pal:progress', { id: progressId, ...update });
+      },
+    });
+  } finally {
+    activeRigScore = null;
+    finished();
+  }
+}
+
+/**
+ * The coding-agent check on the local Ollama (codingAgentRunner.cjs): tool
+ * jobs at 8K, then a 20,000-token prompt at 64K. It loads a model, so it holds
+ * the speed test's slot like the other checks, and Stop is rigscore:cancel.
+ */
+async function runCodingAgentCheck(request = {}, sender) {
+  if (benchmarkRunning) throw new Error('A test is running. The coding-agent check waits until it has finished.');
+  if (activeRigScore) throw new Error('A speed test or check is already running.');
+  const progressId = typeof request?.progressId === 'string' && request.progressId
+    ? request.progressId
+    : `coding-${Date.now().toString(36)}`;
+  let finished;
+  activeRigScore = { progressId, abort: new AbortController(), finished: new Promise((resolve) => { finished = resolve; }) };
+  try {
+    return await runCodingCheck({
+      request,
+      baseUrl: OLLAMA_LOCAL_URL,
+      fetchJson,
+      readMachine: readRigMachine,
+      unloadModel: unloadBenchmarkModel,
+      beforeRun: async () => {
+        await releaseOllamaLabModels();
+        await releaseOllamaChatModels();
+      },
+      isUnsupportedThinkError,
+      signal: activeRigScore.abort.signal,
+      onProgress: (update) => {
+        if (!sender.isDestroyed()) sender.send('coding:progress', { id: progressId, ...update });
       },
     });
   } finally {

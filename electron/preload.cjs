@@ -128,6 +128,14 @@ const api = {
     ipcRenderer.on('pal:progress', listener);
     return () => ipcRenderer.removeListener('pal:progress', listener);
   },
+  // The coding-agent check: tool jobs and a long prompt on one model (electron/codingAgentRunner.cjs).
+  // Stop is cancelRigScore too.
+  runCodingCheck: (request) => ipcRenderer.invoke('coding:run', request),
+  onCodingProgress: (callback) => {
+    const listener = (_event, update) => callback(update);
+    ipcRenderer.on('coding:progress', listener);
+    return () => ipcRenderer.removeListener('coding:progress', listener);
+  },
   onPullProgress: (callback) => {
     const listener = (_event, update) => callback(update);
     ipcRenderer.on('ollama:pullProgress', listener);

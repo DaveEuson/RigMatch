@@ -1,0 +1,20 @@
+/* The coding-agent check: the context check's layout (ContextEndurance.css), with a what / measured / detail table. */
+.coding-table th:nth-child(1) { width: 18%; }
+.coding-table th:nth-child(2) { width: 24%; }
+.coding-table th, .coding-table td { vertical-align: top; }
+.coding-table td > small { display: block; }
+.coding-table tbody th { color: var(--text); font: 400 var(--fs-ui) / 1.4 var(--ui); text-align: left; }
+.coding-table td > strong { color: var(--text-strong); font: 700 var(--fs-ui) / 1.4 var(--ui); }
+.coding-jobs { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
+.coding-jobs li { color: var(--text); }
+.coding-jobs li.is-flagged .coding-job-name { color: var(--red); }
+.coding-jobs li.is-slip .coding-job-name { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.coding-job-name { color: var(--text-strong); }
+.coding-jobs details { margin-top: 2px; }
+.coding-jobs summary { color: var(--muted); cursor: pointer; }
+.coding-jobs pre { margin: var(--s1) 0 0; white-space: pre-wrap; color: var(--muted); font: 400 var(--fs-small) / 1.5 var(--mono); }
+
+/* Narrow: the table's rows turn into two-column grids (RigScorePanel.css); the jobs need the whole width. */
+@media (max-width: 760px) {
+  .coding-table td:last-child { grid-column: 1 / -1; }
+}

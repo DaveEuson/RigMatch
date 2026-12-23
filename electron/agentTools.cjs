@@ -293,13 +293,14 @@ function findAgentTask(prompt) {
 /**
  * Thinking is off, as for every other question, so a thinking model is timed
  * on its answer. An Ollama too old to accept `think` is asked again without it
- * (disableThinking: false), the same retry the text questions make.
+ * (disableThinking: false), the same retry the text questions make. `tools`
+ * is this file's kit unless a check brings its own (codingAgentRunner.cjs).
  */
-function buildToolChatBody({ model, prompt, messages, keepAlive, options, disableThinking = true }) {
+function buildToolChatBody({ model, prompt, messages, keepAlive, options, disableThinking = true, tools = AGENT_TOOLS }) {
   const body = {
     model,
     messages: messages || [{ role: 'user', content: prompt }],
-    tools: AGENT_TOOLS,
+    tools,
     stream: false,
     keep_alive: keepAlive,
     options,
@@ -453,7 +454,8 @@ function scoreToolAnswer(task, answer) {
  * of the way scores about two-thirds.
  */
 async function runAgentTask(task, ask) {
-  const messages = [{ role: 'user', content: task.prompt }];
+  // A task may set the scene first, as a coding agent's instructions do.
+  const messages = [...(task.system ? [{ role: 'system', content: task.system }] : []), { role: 'user', content: task.prompt }];
   const turns = [];
   // Every call the model made, retries included, for the task's final state.
   const allCalls = [];
@@ -505,6 +507,8 @@ async function runAgentTask(task, ask) {
 }
 
 module.exports = {
+  has,
+  is,
   AGENT_TOOLS,
   AGENT_TASKS,
   findAgentTask,
