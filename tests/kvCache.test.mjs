@@ -39,11 +39,15 @@ test('the log is found where Ollama writes it, and a big one is read at both end
 
   const dir = mkdtempSync(join(tmpdir(), 'rigmatch-kv-'));
   try {
-    const log = join(dir, 'Ollama', 'server.log');
-    require('node:fs').mkdirSync(join(dir, 'Ollama'));
+    // A real file, so the folders follow this machine's own layout: Windows
+    // paths on a Windows runner, the Mac one elsewhere.
+    const windows = process.platform === 'win32';
+    const folder = windows ? join(dir, 'Ollama') : join(dir, '.ollama', 'logs');
+    require('node:fs').mkdirSync(folder, { recursive: true });
     // 2 MB of chatter between the settings line and the newest load.
-    writeFileSync(log, [config(''), 'x'.repeat(2 * 1024 * 1024), load('q8_0'), ''].join('\n'));
-    assert.deepEqual(await readOllamaKvCache({ platform: 'win32', env: { LOCALAPPDATA: dir } }), { type: 'q8_0', source: 'loaded' });
+    writeFileSync(join(folder, 'server.log'), [config(''), 'x'.repeat(2 * 1024 * 1024), load('q8_0'), ''].join('\n'));
+    const where = windows ? { platform: 'win32', env: { LOCALAPPDATA: dir } } : { platform: 'darwin', homedir: dir };
+    assert.deepEqual(await readOllamaKvCache(where), { type: 'q8_0', source: 'loaded' });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
