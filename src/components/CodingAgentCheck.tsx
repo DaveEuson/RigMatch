@@ -71,7 +71,9 @@ function Measured({ result, sharedMemory }: { result: CodingResult; sharedMemory
     room = <strong>About {tokensText(result.roomTokens)}</strong>;
     roomNote = all
       ? 'All it reads, with room to spare.'
-      : `With ${sharedMemory ? 'three tenths of the memory' : `a tenth of the ${cardGb ? formatGb(cardGb) : ''} card`} left free.`;
+      : result.gpuShare !== null && result.gpuShare < 1
+        ? 'Past that, Ollama puts part of it on the processor.'
+        : `With ${sharedMemory ? 'three tenths of the memory' : `a tenth of the ${cardGb ? formatGb(cardGb) : ''} card`} left free.`;
   }
 
   return (

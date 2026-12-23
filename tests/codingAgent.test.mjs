@@ -135,7 +135,9 @@ test('spilling off the card at 64K, a slow first reply and slow writing are each
     assert.match(result.verdict.reasons[2], /^It writes 6 tokens a second/);
     // Worked by hand: 12 GiB less a tenth is 11.60 GB; less the 7.07 GB at 8K
     // leaves 4.52 GB, which at 128 KB a token is 34,505 tokens past 8,192.
-    assert.equal(result.roomTokens, 42000);
+    // Ollama put 11.5e9 bytes on the card at 64K, below 90% of 12 GiB, so that is the ceiling:
+    // 8192 + (11.5e9 - 7,073,741,824) / 131,072 = 41,961.7, rounded down to 41,000.
+    assert.equal(result.roomTokens, 41000);
   } finally {
     await fake.close();
   }
@@ -303,6 +305,11 @@ test('the room figure, the first-reply figure and the reasons read right at thei
   assert.equal(roomForContext({ ...base, long: long(6e9 + 57344 * 65536) }) % 1000, 0);
   assert.equal(roomForContext({ ...base, jobSizeBytes: 12 * GiB, long: long(13 * GiB) }), 0, 'the weights alone are more than the card leaves');
   assert.equal(roomForContext({ ...base, long: null }), null);
+  // qwen3:8b on Dave's RTX 4070, 2026-12-23: 6,295,440,588 bytes at 8K; at 40,960, 11,637,327,133
+  // bytes of which Ollama put 10,341,905,858 on the card. A token costs 5,341,886,545 / 32,768 =
+  // 163,021 bytes, so 8192 + 4,046,465,270 / 163,021 = 33,013, not the 40,000 that 90% of the card gave.
+  const real = { status: 'ok', numCtx: 40960, promptTokens: 20121, readSeconds: 8.2, writeTps: 24.6, sizeBytes: 11637327133, vramBytes: 10341905858, contextReported: 40960 };
+  assert.equal(roomForContext({ ...base, jobSizeBytes: 6295440588, long: real, trainedContext: 40960 }), 33000);
   assert.equal(roomForContext({ ...base, long: long(5e9) }), null, 'a smaller figure at 64K than at 8K tells nothing');
   const card = roomForContext({ ...base, long: long(6e9 + 57344 * 65536) });
   const mac = roomForContext({ ...base, sharedMemory: true, long: long(6e9 + 57344 * 65536) });

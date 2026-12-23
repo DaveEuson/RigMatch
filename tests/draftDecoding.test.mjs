@@ -135,7 +135,7 @@ test('a built-in draft Ollama leaves off is switched on for the check, and the r
   }
 });
 
-test('answers that differ between the two runs are flagged; a model with nothing to draft is not loaded', async () => {
+test('answers that differ between the two runs are recorded; a model with nothing to draft is not loaded', async () => {
   const fake = await fakeOllama({ installed: [MODEL], onChat: drafter({ differ: true }), showExtra: withDraftModel });
   try {
     const result = measured(await run({ fake }));
