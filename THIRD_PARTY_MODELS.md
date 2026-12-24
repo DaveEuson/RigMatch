@@ -1,11 +1,11 @@
 # Third-Party Model Notice
 
 RigMatch benchmarks local models through the user's Ollama installation, and image and video models through the user's own ComfyUI.
-RigMatch does not bundle third-party model weights, sell model access, or claim endorsement from model providers. Every model below is an option the user downloads on request, after a consent dialog that links its license. None ships inside RigMatch.
+RigMatch doesn't bundle third-party model weights, sell model access, or claim endorsement from model providers. Every model below is an option the user downloads on request, after a consent dialog that links its license. None ships inside RigMatch.
 
-Model downloads, model weights, model outputs, and model names may be governed by separate provider licenses, terms, acceptable-use policies, or prohibited-use policies. Users should review the applicable terms before downloading, using, sharing, or redistributing any model.
+Model downloads, weights, outputs and names may come under each provider's own licenses, terms, acceptable-use policies or prohibited-use policies. Read the terms that apply before you download, use, share or redistribute a model.
 
-Benchmark prompts and generated outputs are test artifacts. They may be inaccurate, incomplete, or unsafe, and they are not legal, medical, financial, safety, or professional advice.
+Benchmark prompts and generated outputs are test artifacts. They may be inaccurate, incomplete, or unsafe, and they're not legal, medical, financial, safety, or professional advice.
 
 Useful provider links:
 
@@ -18,9 +18,9 @@ Useful provider links:
 
 ## Image and video models
 
-These download from Hugging Face into the user's ComfyUI models folder. Each license below is the one the file's Hugging Face repository declares, read from its model card and, where the card names one, from the license file itself, in September 2026. The model's own page is the authority, and licenses change.
+These download from Hugging Face into the user's ComfyUI models folder. Each license below is the one the file's Hugging Face repository declared in September 2026, read from its model card and, where the card names one, from the license file itself. The model's own page is the authority, and licenses change.
 
-A model and the encoder or VAE it needs are often published separately, under different licenses, so both are listed. RigMatch does not know where anyone is and does not guess: where a license limits who may use a model, by country or by the size of the business using it, the download dialog quotes the condition and leaves the decision to the person it applies to.
+A model and the encoder or VAE it needs are often published separately, under different licenses, so both are listed. RigMatch doesn't know where anyone is and doesn't guess. Where a license limits who may use a model, by country or by the size of the business using it, the download dialog quotes the condition and leaves the decision to the person it applies to.
 
 ### Models
 
@@ -60,7 +60,7 @@ A model and the encoder or VAE it needs are often published separately, under di
 
 Release checklist:
 
-- Do not ship third-party model weights inside the RigMatch installer unless the required license, notice, attribution, and use-restriction files are included.
+- Don't ship third-party model weights inside the RigMatch installer unless the required license, notice, attribution, and use-restriction files are included.
 - If a release adds bundled model weights, review that model's current license before publishing.
 - Keep third-party model notices visible in the app and in public project/release materials.
 - When a model joins the image or video catalog, add it here with the license of every file it downloads, and add any condition that limits who may use it to `REPOSITORY_CONDITIONS` in `src/lib/modelLicenses.ts`, so the download dialog says it too.

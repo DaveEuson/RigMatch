@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/hero-banner.png" alt="RigMatch — the dating game show that finds the best local AI model your computer can actually run" width="100%">
+  <img src="docs/images/hero-banner.png" alt="RigMatch: the dating game show that finds the best local AI model your computer can actually run" width="100%">
 </p>
 
 <h1 align="center">RigMatch</h1>
@@ -22,30 +22,30 @@
 
 ## What is RigMatch?
 
-Picking a local LLM is confusing: parameter counts, quantization, VRAM, context windows… RigMatch skips all of that. It **benchmarks models on your actual hardware** through [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), scores each one on **speed, answer quality, and hardware fit**, and crowns a **Top Match** with a 0–100 Match Score.
+Picking a local LLM is confusing: parameter counts, quantization, VRAM, context windows… RigMatch skips all of that. It benchmarks models on your actual hardware through [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), scores each one on speed, answer quality and hardware fit, and crowns a Top Match with a 0–100 Match Score.
 
 Everything runs on your machine. No account, no telemetry, and no cloud unless you turn on the OpenRouter judge or test one of Ollama's cloud models (see [Privacy](#privacy)).
 
-**RigMatch is donationware.** Every feature is free, and nothing is locked if you don't donate. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/daveeuson).
+RigMatch is donationware. Every feature is free, and nothing is locked if you don't donate. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/daveeuson).
 
-**RigMatch is open source**, under the [MIT License](#license). Read the code to check what the app does, change it, and build on it.
+RigMatch is open source, under the [MIT License](#license). Read the code to check what the app does, change it, and build on it.
 
 - 🖥️ **Reads your real rig**. GPU, VRAM, RAM and disk decide which contestants even qualify, and the Models list in Advanced Mode gives each model an estimated Fit grade from A to F before you download it
 - 💛 **Speed Dating benchmarks**. Every model answers the same questions, live on stage
-- 🏆 **Match Score (0–100)** — speed, quality and fit, scored on your PC
+- 🏆 **Match Score (0–100)**. Speed, quality and fit, scored on your PC
 - 💬 **Chat with the winner** in RigMatch Chat, or skip the show and start chatting
 - 🖼️ **Pictures, video and sound** through ComfyUI, if you have it
 - 🎨 **5 color themes** and illustrated contestant avatars for every model family
 
-## Simple Mode — local AI for everyone
+## Simple Mode: local AI for everyone
 
 A five-step guided wizard for people who have never heard of VRAM and just want "the best AI for my PC." A game-show host walks you through the whole thing.
 
-### 1 · Setup — check your computer
+### 1 · Setup: check your computer
 
-RigMatch finds Ollama or LM Studio and reads your graphics card, memory and free disk space. No jargon, just "Your computer is ready."
+RigMatch finds Ollama or LM Studio and reads your graphics card, memory and free disk space. It skips the jargon and just says "Your computer is ready."
 
-<p align="center"><img src="docs/images/01-setup.png" alt="Setup step — the full RigMatch window, with the hardware strip under the top bar and the Just want to chat? card" width="100%"></p>
+<p align="center"><img src="docs/images/01-setup.png" alt="Setup step: the full RigMatch window, with the hardware strip under the top bar and the Just want to chat? card" width="100%"></p>
 
 **Just want to chat?** The card under **Choose your models** skips the show. It offers a good all-round model for your PC: if you already have it, the chat opens straight away; if not, it tells you how big the download is and asks before getting it. Pick has the same way out, a **Skip the show** link.
 
@@ -53,29 +53,29 @@ RigMatch finds Ollama or LM Studio and reads your graphics card, memory and free
      step, and a walkthrough that re-shows it makes the reader hunt for what
      changed (first outside review). -->
 
-### 2 · Pick — meet the contestants
+### 2 · Pick: meet the contestants
 
 Choose what you want a model for (Chat, Writing, Code, Reads pictures, Listens, Makes pictures, Makes video, Makes sound) and pick up to five contestants that fit your PC. Each card says whether the model is already on your PC or how big its download is. One card per model; RigMatch picks the right size for your hardware. **Not sure? Choose for me** picks a lineup for you.
 
-<p align="center"><img src="docs/images/02-pick.png" alt="Pick step — contestant cards under the goal filters, with a lineup of three in the footer" width="100%"></p>
+<p align="center"><img src="docs/images/02-pick.png" alt="Pick step: contestant cards under the goal filters, with a lineup of three in the footer" width="100%"></p>
 
-### 3 · Download — the contestants arrive
+### 3 · Download: the contestants arrive
 
-RigMatch asks before it downloads anything, then shows live progress while your lineup installs. Stop anytime; downloads resume if you close the app. If every model in your lineup is already on your PC, this step is skipped.
+RigMatch asks before it downloads anything, then shows live progress while your lineup installs. Stop anytime; downloads resume if you close the app. If every model in your lineup is already on your PC, RigMatch skips this step.
 
-<p align="center"><img src="docs/images/03-download.png" alt="Download step — three models already on the PC and one waiting to start" width="100%"></p>
+<p align="center"><img src="docs/images/03-download.png" alt="Download step: three models already on the PC and one waiting to start" width="100%"></p>
 
-### 4 · Show — Speed Dating, live on stage
+### 4 · Show: Speed Dating, live on stage
 
 One sheet before the start says which questions run, who marks them and how hard your computer will work. Then every contestant answers the same questions on the game-show stage, one at a time, with live scores. One of the questions asks each model to draw a pelican riding a bicycle, as a drawing written in code (SVG), an idea from [Simon Willison's pelican benchmark](https://simonwillison.net/tags/pelican-riding-a-bicycle/). Stop ends the whole show.
 
-<p align="center"><img src="docs/images/04-compare.png" alt="Show step — the Speed Dating stage" width="100%"></p>
+<p align="center"><img src="docs/images/04-compare.png" alt="Show step: the Speed Dating stage" width="100%"></p>
 
-### 5 · Winner — your Top Match
+### 5 · Winner: your Top Match
 
-The reveal: your Top Match under the lights with its grade, Match Score and the four measurements behind it. **Rank by** moves the crown between Accuracy first, Balanced and Speed first. Then two doors out (start chatting right away, or open the control room, which is Advanced Mode) and how the whole lineup finished.
+Your Top Match comes out under the lights with its grade, Match Score and the four measurements behind it. **Rank by** moves the crown between Accuracy first, Balanced and Speed first. Then two doors out (start chatting right away, or open the control room, which is Advanced Mode) and how the whole lineup finished.
 
-<p align="center"><img src="docs/images/05-winner.png" alt="Winner step — Top Match reveal" width="100%"></p>
+<p align="center"><img src="docs/images/05-winner.png" alt="Winner step: Top Match reveal" width="100%"></p>
 
 ## Chatting with your models
 
@@ -97,15 +97,15 @@ The full control room, with its tabs in the top bar. Your Top Match carries over
 - **My PC**: your hardware, Setup Doctor and logs, and **Speed score** (RigScore): the same test on any computer, giving one number you can compare. Higher is faster. An RTX 4070 scores about 1,000 in the app; the same PC can read 15 to 20 percent higher or lower from run to run, and the command-line test usually reads a little higher. A heavy tier drops a lot when another program is holding the graphics card. **Share** adds your result to the [public scoreboard](https://daveeuson.github.io/RigMatch/scoreboard.html), and only when you press it ([what is sent](scoreboard/PRIVACY.md)). Below the scores are checks for one model at a time, such as whether it works with coding tools like Claude Code
 - **Settings** (the gear): one section at a time, picked from a list
 
-<p align="center"><img src="docs/images/advanced-models.png" alt="Advanced Mode — the Models tab, with Fit grades on four Gemma 3 sizes and the reasons for gemma3:27b's F open" width="100%"></p>
+<p align="center"><img src="docs/images/advanced-models.png" alt="Advanced Mode: the Models tab, with Fit grades on four Gemma 3 sizes and the reasons for gemma3:27b's F open" width="100%"></p>
 
-<p align="center"><img src="docs/images/blind-show.webp" alt="A blind show on the Comparison stage — Contestant 1, 2 and 3 with their names hidden, and Contestant 2's pelican drawing" width="100%"></p>
+<p align="center"><img src="docs/images/blind-show.webp" alt="A blind show on the Comparison stage: Contestant 1, 2 and 3 with their names hidden, and Contestant 2's pelican drawing" width="100%"></p>
 
-<p align="center"><img src="docs/images/speed-score.png" alt="My PC › Speed score — 1,031 points on the Standard tier on an RTX 4070, with each tier's speed" width="100%"></p>
+<p align="center"><img src="docs/images/speed-score.png" alt="My PC › Speed score: 1,031 points on the Standard tier on an RTX 4070, with each tier's speed" width="100%"></p>
 
 ## Getting started
 
-1. **Install [Ollama](https://ollama.com/download)** and make sure it's running. Already use [LM Studio](https://lmstudio.ai)? RigMatch tests the models you have there too, while LM Studio's local server is running. Downloads go through Ollama.
+1. **Install [Ollama](https://ollama.com/download)** and make sure it's running. If you already use [LM Studio](https://lmstudio.ai), RigMatch tests the models you have there too, while LM Studio's local server is running. Downloads go through Ollama.
 2. **Download RigMatch** for your platform:
 
 | Platform | Installer |
@@ -116,12 +116,12 @@ The full control room, with its tabs in the top bar. Your Top Match carries over
 | Linux x64 | `.AppImage` or `.deb` for x64 Debian/Ubuntu · [Releases](../../releases/latest) |
 | Linux ARM64 / Jetson | `.AppImage` or `.deb` for ARM64/aarch64 · [Releases](../../releases/latest) |
 
-3. Launch it — Simple Mode will check your computer and take it from there
+3. Launch it. Simple Mode checks your computer and takes it from there
 
 <details>
 <summary><strong>Windows first-launch note</strong> (unsigned builds)</summary>
 
-RigMatch's Windows builds are not code-signed, because a signing certificate costs money every year and RigMatch is free. So the first time you run the installer (or `RigMatch.exe` from the `.zip`), Windows SmartScreen may say **"Windows protected your PC"**.
+I don't code-sign the Windows builds, because a signing certificate costs money every year and RigMatch is free. So the first time you run the installer (or `RigMatch.exe` from the `.zip`), Windows SmartScreen may say **"Windows protected your PC"**.
 
 1. Click **More info**. It shows the file name and **Publisher: Unknown publisher**.
 2. Click **Run anyway**.
@@ -156,12 +156,12 @@ in Privacy & Security to let you open it anyway, run this once:
 xattr -dr com.apple.quarantine "/Applications/RigMatch.app" && codesign --force --deep --sign - "/Applications/RigMatch.app"
 ```
 
-Both halves matter on Apple Silicon. Clearing the quarantine flag alone is not
-enough: an arm64 app will not launch unless its code signature validates, and
-that is the part that was broken. The second command re-signs it locally.
+Both halves matter on Apple Silicon. Clearing the quarantine flag alone isn't
+enough: an arm64 app won't launch unless its code signature validates, and
+that's the part that was broken. The second command re-signs it locally.
 
 This affects builds up to and including 0.4.2. Later releases sign themselves
-during the build, so "damaged" should not appear at all. You may still see the
+during the build, so "damaged" shouldn't appear at all. You may still see the
 ordinary unidentified-developer prompt covered in the steps above.
 </details>
 
@@ -188,13 +188,13 @@ chmod +x RigMatch-*.AppImage
 ./RigMatch-*.AppImage
 ```
 
-An AppImage installs nothing, so RigMatch Chat uses your system's WebKitGTK 4.1. If it is missing, RigMatch says so when you open Chat; on Debian and Ubuntu:
+An AppImage installs nothing, so RigMatch Chat uses your system's WebKitGTK 4.1. If it's missing, RigMatch says so when you open Chat; on Debian and Ubuntu:
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-0
 ```
 
-AppImages up to 0.9.1 also need libfuse2 to open, which Ubuntu 22.04 and newer do not install: `sudo apt install libfuse2` on 22.04, `libfuse2t64` on 24.04. Later AppImages do not need it.
+AppImages up to 0.9.1 also need libfuse2 to open, which Ubuntu 22.04 and newer don't install: `sudo apt install libfuse2` on 22.04, `libfuse2t64` on 24.04. Later AppImages don't need it.
 </details>
 
 ### Build from source
@@ -243,7 +243,7 @@ Models marked `*` are already in your Ollama, so their command is `ollama run`.
 | `--measure <model>` | Measure one installed model's real speed, beside its estimate |
 | `--endurance <model>` | Find where one installed model slows down or loses its place as the context grows, at 2K, 8K and 16K (a few minutes) |
 
-`--measure` is the speed test from My PC › Speed score, run from a terminal through your own Ollama: Light (`llama3.2:3b`), Standard (`qwen3:8b`), Heavy (`qwen3:14b`) and, on a 24 GB card, Extreme (`qwen3:30b-a3b`). It prints each tier's writing and reading speed, points against the reference PC (1,000 is an RTX 4070 12 GB) and what the speed feels like, with the Standard tier as the headline. It never downloads a model (a missing one gets its `ollama pull` command), refuses to start rather than share the card with another program's model, warns when the graphics card is already busy (NVIDIA, any card on Windows, AMD on Linux, Apple Silicon; a card it cannot read is reported as not checked), and unloads what it loaded. `--json` with it prints the measures and each one's stamp.
+`--measure` is the speed test from My PC › Speed score, run from a terminal through your own Ollama: Light (`llama3.2:3b`), Standard (`qwen3:8b`), Heavy (`qwen3:14b`) and, on a 24 GB card, Extreme (`qwen3:30b-a3b`). It prints each tier's writing and reading speed, points against the reference PC (1,000 is an RTX 4070 12 GB) and what the speed feels like, with the Standard tier as the headline. It never downloads a model (a missing one gets its `ollama pull` command), refuses to start rather than share the card with another program's model, warns when the graphics card is already busy (NVIDIA, any card on Windows, AMD on Linux, Apple Silicon; a card it can't read is reported as not checked), and unloads what it loaded. `--json` with it prints the measures and each one's stamp.
 
 ```text
 Tier      Model          Writing    Reading       Points  Feels
@@ -253,9 +253,9 @@ Heavy     qwen3:14b      46 tok/s   2,393 tok/s   1,180   Fast
 Extreme   qwen3:30b-a3b  Not run: needs 24 GB of graphics memory, and this PC has 12 GB.
 ```
 
-`--endurance <model>` does the same for the context. The speed test runs at a short context, so this fills 2K, 8K and 16K with a prompt that hides a passkey and says where that model slows down, moves part of itself to system memory, or loses the passkey, on your card. It takes the same care as `--measure`, and it is also in the app, under My PC › Speed score.
+`--endurance <model>` does the same for the context. The speed test runs at a short context, so this fills 2K, 8K and 16K with a prompt that hides a passkey and says where that model slows down, moves part of itself to system memory, or loses the passkey, on your card. It takes the same care as `--measure`, and it's also in the app, under My PC › Speed score.
 
-A is the best pick for this computer and F will not fit. The grade weighs answer quality (by size and model family, and less for a copy squeezed below 4 bits), estimated speed, and the room left in graphics memory. It is a different scale from the Match Score, which RigMatch measures by actually running the model. The bundled file runs on Node 20 or later on Windows, macOS and Linux; its only dependency is [systeminformation](https://www.npmjs.com/package/systeminformation).
+A is the best pick for this computer and F won't fit. The grade weighs answer quality (by size and model family, and less for a copy squeezed below 4 bits), estimated speed, and the room left in graphics memory. It's a different scale from the Match Score, which RigMatch measures by actually running the model. The bundled file runs on Node 20 or later on Windows, macOS and Linux; its only dependency is [systeminformation](https://www.npmjs.com/package/systeminformation).
 
 ## How the Match Score works
 
