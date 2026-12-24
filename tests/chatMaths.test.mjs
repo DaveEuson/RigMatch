@@ -1,0 +1,82 @@
+// RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { Marked } from '../rigmatch-chat/node_modules/marked/lib/marked.esm.js';
+import { mathsExtension } from '../rigmatch-chat/src/lib/maths.ts';
+
+const render = (text) => new Marked({ breaks: true, gfm: true }, mathsExtension).parse(text);
+const count = (html, tag) => html.split(`<${tag}`).length - 1;
+
+test('the four ways models write a formula are all drawn', () => {
+  for (const [text, display] of [
+    ['The area is $\\pi r^2$.', false],
+    ['The area is \\(\\pi r^2\\).', false],
+    ['$$\\pi r^2$$', true],
+    ['\\[\\pi r^2\\]', true],
+    ['The area is $$\\pi r^2$$ here.', true],
+  ]) {
+    const html = render(text);
+    assert.equal(count(html, 'math'), 1, text);
+    assert.match(html, /<mi>π<\/mi>/, text);
+    assert.equal(html.includes('rm-maths'), display, text);
+    assert.doesNotMatch(html, /\$|\\/, text);
+  }
+});
+
+test('a formula over several lines is one formula, not a heading or a list', () => {
+  const html = render('So:\n\\[\n\\begin{aligned}\nx &= 2\n- 1 \\\\\n&= 1\n\\end{aligned}\n\\]\nDone.');
+  assert.equal(count(html, 'math'), 1);
+  assert.equal(count(html, 'mtr'), 2);
+  assert.doesNotMatch(html, /<h[12]|<li/);
+  assert.match(html, /<p>So:<\/p>/);
+  assert.match(html, /<p>Done\.<\/p>/);
+  // = under a line of text makes a heading in Markdown.
+  assert.doesNotMatch(render('$$\na\n=\nb\n$$'), /<h1/);
+});
+
+test('money, shell variables and code are left alone', () => {
+  for (const text of [
+    'It costs $5 and $10.',
+    'Between $5-$10, or US$20.',
+    'Set $HOME/$USER and $PATH:$HOME.',
+    'I paid $ 5 $ for it.',
+    'Just one $ here.',
+    'Escaped \\$5 and \\$6.',
+  ]) {
+    const html = render(text);
+    assert.equal(count(html, 'math'), 0, text);
+    assert.equal(html, `<p>${text.replaceAll('\\$', '$')}</p>\n`, text);
+  }
+  assert.match(render('Run `echo $a$` now.'), /<code>echo \$a\$<\/code>/);
+  assert.match(render('```sh\n$$ x $$\n```'), /<code class="language-sh">\$\$ x \$\$\n<\/code>/);
+});
+
+test('TeX it cannot read is shown as written, and cannot carry HTML', () => {
+  assert.equal(render('Look: $\\notacommand{x}$.'), '<p>Look: $\\notacommand{x}$.</p>\n');
+  const html = render('$\\notacommand{<img src=x onerror=alert(1)>}$');
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /&lt;img/);
+  // Links and pictures are commands in TeX too; they are not followed.
+  assert.doesNotMatch(render('$\\href{javascript:alert(1)}{x}$'), /href=/);
+});
+
+test('a formula still being written shows as text until it closes', () => {
+  assert.equal(count(render('So $$\\frac{a}{'), 'math'), 0);
+  assert.equal(count(render('So \\(\\frac{a}{'), 'math'), 0);
+});
+
+test('formulas sit in lists, tables and bold text', () => {
+  assert.equal(count(render('1. First $a+b$\n2. Then \\(c\\)'), 'math'), 2);
+  assert.equal(count(render('| Name | Formula |\n|---|---|\n| Area | $\\pi r^2$ |'), 'math'), 1);
+  assert.match(render('**Area $a$**'), /<strong>Area <math/);
+});
+
+test('the window lets MathML through its cleaner, and loads the styles it needs', () => {
+  const app = readFileSync(new URL('../rigmatch-chat/src/App.tsx', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../rigmatch-chat/src/main.tsx', import.meta.url), 'utf8');
+  assert.match(app, /marked\.use\(\{ breaks: true, gfm: true \}, mathsExtension\)/);
+  assert.match(app, /USE_PROFILES: \{ html: true, mathMl: true \}/);
+  assert.match(main, /temml\/dist\/Temml-Local\.css/);
+});

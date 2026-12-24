@@ -43,7 +43,7 @@ test('the stage colors match RigMatch\'s themes, and light mode is its own switc
     assert.ok(mine && theirs && mine === theirs, `${id}: chat ${mine} vs app ${theirs}`);
   }
   assert.match(css, /\[data-chat-light\] \{/);
-  assert.match(chat, /onClick=\{\(\) => updateLook\(\{ theme: settings\.theme === "light" \? "dark" : "light" \}\)\}/);
+  assert.match(chat, /onClick=\{\(\) => updateNow\(\{ theme: settings\.theme === "light" \? "dark" : "light" \}\)\}/);
 });
 
 test('Send is the gold button, and the header still moves and closes the frameless window', () => {

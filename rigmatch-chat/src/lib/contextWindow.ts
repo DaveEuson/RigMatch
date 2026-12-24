@@ -1,4 +1,6 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
+import type { ThinkingInfo } from "./thinking.ts";
+
 /**
  * How much of a model's memory RigMatch Chat actually asks for.
  *
@@ -29,6 +31,8 @@ export type ModelContextInfo = {
   keyLength: number;
   /** Per-head value width (`*.attention.value_length`). */
   valueLength: number;
+  /** Absent or null for a model that answers straight away. */
+  thinking?: ThinkingInfo | null;
 };
 
 /** Ollama's default when no num_ctx is given, and our floor. */

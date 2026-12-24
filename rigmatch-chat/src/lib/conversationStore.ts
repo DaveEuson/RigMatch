@@ -39,6 +39,8 @@ export type StoredMessage = {
   attachmentName?: string;
   /** RigMatch speaking rather than the model. Never sent back as context. */
   fromRigMatch?: boolean;
+  /** How fast this reply was written, as Ollama timed it. */
+  tokensPerSecond?: number;
 };
 
 export type Conversation = {

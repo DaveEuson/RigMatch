@@ -115,6 +115,37 @@ pub struct ModelContextInfo {
     pub head_count_kv: u64,
     pub key_length: u64,
     pub value_length: u64,
+    /// None for a model that answers straight away.
+    pub thinking: Option<ThinkingInfo>,
+}
+
+/// How a model that thinks before it answers can be told to.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ThinkingInfo {
+    /// What Ollama does when `think` is not sent.
+    pub on_by_default: bool,
+    /// False for models like gpt-oss: asked not to think, they think less.
+    pub can_stop: bool,
+}
+
+/// Read an `/api/show` body for whether the model thinks.
+///
+/// Newer versions of Ollama list the values `think` can take. Older ones only
+/// name the capability, and there it is on until it is turned off.
+fn parse_thinking(json: &serde_json::Value) -> Option<ThinkingInfo> {
+    let Some(values) = json["thinking"]["values"].as_array() else {
+        let named = json["capabilities"].as_array()?.iter().any(|c| c == "thinking");
+        return named.then_some(ThinkingInfo { on_by_default: true, can_stop: true });
+    };
+    // `[false]` is a model that cannot think.
+    if values.iter().all(|value| value == false) {
+        return None;
+    }
+    Some(ThinkingInfo {
+        on_by_default: json["thinking"]["default"] != false,
+        can_stop: values.iter().any(|value| value == false),
+    })
 }
 
 /// Look up `<arch>.<field>` without knowing the architecture name.
@@ -171,6 +202,7 @@ fn parse_context_info(json: &serde_json::Value) -> Option<ModelContextInfo> {
         head_count_kv,
         key_length,
         value_length,
+        thinking: parse_thinking(json),
     })
 }
 
@@ -210,7 +242,11 @@ async fn get_model_context_info(
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum StreamEvent {
     Token { value: String },
-    Done { prompt_tokens: u64, eval_tokens: u64 },
+    /// The model is thinking: working in words the answer does not include.
+    Thinking,
+    /// `eval_nanos` is the time spent writing `eval_tokens`, thinking included
+    /// and reading the prompt not, which is what makes it the reply's speed.
+    Done { prompt_tokens: u64, eval_tokens: u64, eval_nanos: u64 },
 }
 
 /// Generations that can still be stopped, by the id the caller gave them.
@@ -240,15 +276,17 @@ async fn stream_chat(
     model: String,
     messages: Vec<ChatMessage>,
     num_ctx: Option<u64>,
+    think: Option<bool>,
     stream_id: String,
     state: tauri::State<'_, ActiveStreams>,
     on_token: Channel<StreamEvent>,
 ) -> Result<(), String> {
+    validate_model_name(&model)?;
     let cancel = std::sync::Arc::new(tokio::sync::Notify::new());
     if let Ok(mut streams) = state.0.lock() {
         streams.insert(stream_id.clone(), cancel.clone());
     }
-    let result = run_stream(base_url, model, messages, num_ctx, on_token, &cancel).await;
+    let result = run_stream(base_url, chat_body(&model, &messages, num_ctx, think), on_token, &cancel).await;
     // Deregister on every path, including the error ones, so the map does not
     // grow for the life of the process.
     if let Ok(mut streams) = state.0.lock() {
@@ -257,17 +295,8 @@ async fn stream_chat(
     result
 }
 
-async fn run_stream(
-    base_url: String,
-    model: String,
-    messages: Vec<ChatMessage>,
-    num_ctx: Option<u64>,
-    on_token: Channel<StreamEvent>,
-    cancel: &tokio::sync::Notify,
-) -> Result<(), String> {
-    validate_localhost(&base_url)?;
-    validate_model_name(&model)?;
-    let url = format!("{}/api/chat", base_url.trim_end_matches('/'));
+/// The `/api/chat` request for one reply.
+fn chat_body(model: &str, messages: &[ChatMessage], num_ctx: Option<u64>, think: Option<bool>) -> serde_json::Value {
     let mut body = serde_json::json!({
         "model": model,
         "messages": messages,
@@ -278,13 +307,28 @@ async fn run_stream(
     if let Some(ctx) = num_ctx {
         body["options"] = serde_json::json!({ "num_ctx": ctx });
     }
-    // Thinking off when a recording is attached. Writing down what was said
-    // needs no reasoning, and Gemma 4 otherwise spends its whole budget on
-    // hidden thought and answers with nothing at all — measured at 1802
-    // characters of reasoning and an empty reply.
+    // Left out unless it was chosen, so a model keeps Ollama's default for it.
+    if let Some(think) = think {
+        body["think"] = serde_json::json!(think);
+    }
+    // Thinking off when a recording is attached, whatever was chosen. Writing
+    // down what was said needs no reasoning, and Gemma 4 otherwise spends its
+    // whole budget on hidden thought and answers with nothing at all — measured
+    // at 1802 characters of reasoning and an empty reply.
     if messages.iter().any(|m| !m.images.is_empty()) {
         body["think"] = serde_json::json!(false);
     }
+    body
+}
+
+async fn run_stream(
+    base_url: String,
+    body: serde_json::Value,
+    on_token: Channel<StreamEvent>,
+    cancel: &tokio::sync::Notify,
+) -> Result<(), String> {
+    validate_localhost(&base_url)?;
+    let url = format!("{}/api/chat", base_url.trim_end_matches('/'));
     let client = reqwest::Client::new();
     // Selected against cancellation as well: loading a large model into VRAM
     // can take many seconds, and Stop has to work during that too.
@@ -360,6 +404,9 @@ fn stream_line_events(line: &str) -> Result<Vec<StreamEvent>, String> {
         return Ok(Vec::new());
     };
     let mut events = Vec::new();
+    if parsed["message"]["thinking"].as_str().is_some_and(|thought| !thought.is_empty()) {
+        events.push(StreamEvent::Thinking);
+    }
     if let Some(content) = parsed["message"]["content"].as_str() {
         if !content.is_empty() {
             events.push(StreamEvent::Token { value: content.to_string() });
@@ -369,6 +416,7 @@ fn stream_line_events(line: &str) -> Result<Vec<StreamEvent>, String> {
         events.push(StreamEvent::Done {
             prompt_tokens: parsed["prompt_eval_count"].as_u64().unwrap_or(0),
             eval_tokens: parsed["eval_count"].as_u64().unwrap_or(0),
+            eval_nanos: parsed["eval_duration"].as_u64().unwrap_or(0),
         });
     }
     Ok(events)
@@ -1136,8 +1184,9 @@ mod tests {
     fn the_end_of_reply_counts_reach_the_window_under_the_names_it_reads() {
         // ollamaApi.ts reads event.promptTokens and event.evalTokens. Sent as
         // prompt_tokens they arrived as undefined and the meter read NaN.
-        let done = serde_json::to_value(StreamEvent::Done { prompt_tokens: 812, eval_tokens: 64 }).unwrap();
-        assert_eq!(done, serde_json::json!({ "type": "done", "promptTokens": 812, "evalTokens": 64 }));
+        let done = serde_json::to_value(StreamEvent::Done { prompt_tokens: 812, eval_tokens: 64, eval_nanos: 1_600_000_000 }).unwrap();
+        assert_eq!(done, serde_json::json!({ "type": "done", "promptTokens": 812, "evalTokens": 64, "evalNanos": 1_600_000_000u64 }));
+        assert_eq!(serde_json::to_value(StreamEvent::Thinking).unwrap(), serde_json::json!({ "type": "thinking" }));
         let token = serde_json::to_value(StreamEvent::Token { value: "Hi".into() }).unwrap();
         assert_eq!(token, serde_json::json!({ "type": "token", "value": "Hi" }));
     }
@@ -1162,11 +1211,46 @@ mod tests {
         let token = stream_line_events(r#"{"message":{"role":"assistant","content":"Hi"},"done":false}"#).unwrap();
         assert!(matches!(token.as_slice(), [StreamEvent::Token { value }] if value == "Hi"));
         let done = stream_line_events(
-            r#"{"message":{"role":"assistant","content":""},"done":true,"prompt_eval_count":812,"eval_count":64}"#,
+            r#"{"message":{"role":"assistant","content":""},"done":true,"prompt_eval_count":812,"eval_count":64,"eval_duration":1600000000}"#,
         ).unwrap();
-        assert!(matches!(done.as_slice(), [StreamEvent::Done { prompt_tokens: 812, eval_tokens: 64 }]));
+        assert!(matches!(done.as_slice(), [StreamEvent::Done { prompt_tokens: 812, eval_tokens: 64, eval_nanos: 1_600_000_000 }]));
+        let thought = stream_line_events(r#"{"message":{"role":"assistant","content":"","thinking":"Let me see"},"done":false}"#).unwrap();
+        assert!(matches!(thought.as_slice(), [StreamEvent::Thinking]));
         assert!(stream_line_events("   ").unwrap().is_empty());
         assert!(stream_line_events("not json").unwrap().is_empty());
+    }
+
+    #[test]
+    fn thinking_is_read_from_the_values_ollama_lists_or_the_capability() {
+        let read = |json: serde_json::Value| parse_thinking(&json);
+        let on_off = Some(ThinkingInfo { on_by_default: true, can_stop: true });
+        // Older Ollama: the capability alone.
+        assert_eq!(read(serde_json::json!({ "capabilities": ["completion", "thinking"] })), on_off);
+        assert_eq!(read(serde_json::json!({ "capabilities": ["completion", "tools"] })), None);
+        assert_eq!(read(serde_json::json!({})), None);
+        // Newer: the values `think` can take, and the one used when it is not sent.
+        assert_eq!(read(serde_json::json!({ "thinking": { "values": [true, false], "default": true } })), on_off);
+        assert_eq!(
+            read(serde_json::json!({ "thinking": { "values": [true, false], "default": false } })),
+            Some(ThinkingInfo { on_by_default: false, can_stop: true }),
+        );
+        assert_eq!(
+            read(serde_json::json!({ "thinking": { "values": ["low", "medium", "high"], "default": "medium" } })),
+            Some(ThinkingInfo { on_by_default: true, can_stop: false }),
+        );
+        assert_eq!(read(serde_json::json!({ "capabilities": ["thinking"], "thinking": { "values": [false] } })), None);
+    }
+
+    #[test]
+    fn think_is_sent_only_when_chosen_and_never_on_with_an_attachment() {
+        let message = |images: Vec<String>| ChatMessage { role: "user".into(), content: "Hi".into(), images };
+        let text = [message(Vec::new())];
+        assert_eq!(chat_body("qwen3:8b", &text, Some(8192), None).get("think"), None);
+        assert_eq!(chat_body("qwen3:8b", &text, None, Some(false))["think"], false);
+        assert_eq!(chat_body("qwen3:8b", &text, None, Some(true))["think"], true);
+        assert_eq!(chat_body("gemma4:e4b", &[message(vec!["UklGRg==".into()])], None, Some(true))["think"], false);
+        assert_eq!(chat_body("qwen3:8b", &text, Some(8192), None)["options"]["num_ctx"], 8192);
+        assert_eq!(chat_body("qwen3:8b", &text, None, None).get("options"), None);
     }
 
     #[test]

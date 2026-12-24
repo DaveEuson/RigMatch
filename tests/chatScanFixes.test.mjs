@@ -170,10 +170,12 @@ test('every answer and every code block has a Copy button', () => {
 test('a model being loaded is named while the first answer waits', () => {
   // Per side, so the second model of a chat asking two says it is loading too.
   const send = callback('answerInColumn');
-  assert.match(send, /isModelLoaded\(settings\.ollamaUrl, model\)\.then\(\(loaded\) => \{\s*if \(loaded === false && !answered && current\(\)\) setLoading\(\(prev\) => \(\{ \.\.\.prev, \[key\]: model \}\)\);/);
+  assert.match(send, /isModelLoaded\(settings\.ollamaUrl, model\)\.then\(\(loaded\) => \{\s*if \(loaded === false && !answered && !thinking && current\(\)\) setWaiting\(\(prev\) => \(\{ \.\.\.prev, \[key\]: "loading" \}\)\);/);
   // Cleared on the first word, and whatever happens to the reply.
-  assert.match(send, /if \(!answered\) \{\s*answered = true;\s*doneLoading\(\);/);
-  assert.match(send, /finally \{\s*answered = true;\s*if \(current\(\)\) \{[\s\S]*?doneLoading\(\);\s*\}/);
+  assert.match(send, /if \(!answered\) \{\s*answered = true;\s*doneWaiting\(\);/);
+  assert.match(send, /finally \{\s*answered = true;\s*if \(current\(\)\) \{[\s\S]*?doneWaiting\(\);\s*\}/);
+  // Thinking comes after loading, so it takes the note's place until a word does.
+  assert.match(send, /onThinking: \(\) => \{\s*if \(thinking \|\| answered \|\| !current\(\)\) return;\s*thinking = true;\s*setWaiting\(\(prev\) => \(\{ \.\.\.prev, \[key\]: "thinking" \}\)\);/);
   assert.match(app, /Loading \{secondModel \? face\.name : activeBuddyObj\?\.displayName\}… the first answer takes longer\./);
 });
 
