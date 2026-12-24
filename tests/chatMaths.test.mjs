@@ -42,6 +42,9 @@ test('money, shell variables and code are left alone', () => {
     'Between $5-$10, or US$20.',
     'Set $HOME/$USER and $PATH:$HOME.',
     'I paid $ 5 $ for it.',
+    'It costs $ 5 and $ 10.',
+    'Pay $ 5 or $ 6, not $ 5 - $ 6.',
+    'That is $5 + tax, or $ 6 + tax.',
     'Just one $ here.',
     'Escaped \\$5 and \\$6.',
   ]) {
@@ -62,6 +65,23 @@ test('TeX it cannot read is shown as written, and cannot carry HTML', () => {
   assert.doesNotMatch(render('$\\href{javascript:alert(1)}{x}$'), /href=/);
 });
 
+test('formulas with spaces inside the dollar signs are drawn, as qwen3 writes them', () => {
+  // Its own words, 2026-12-23. All of these were left as text.
+  for (const [text, formulas] of [
+    ['Evaluating the Gaussian integral of $ e^{-x^2} $ over the whole real line is a classic problem.', 1],
+    ["This integral is known to be equal to $ \\sqrt{\\pi} $, but let's go through the steps.", 1],
+    ['Let $ u = r^2 $, then $ du = 2r \\, dr $, or $ r \\, dr = \\frac{1}{2} du $', 3],
+    ['When $ r = 0 $, $ u = 0 $, and as $ r \\to \\infty $, $ u \\to \\infty $', 4],
+    ['- Top-left: $ 1 \\cdot 5 + 2 \\cdot 7 = 5 + 14 = 19 $', 1],
+    ['- **Matrix multiplication**: $ AB = \\begin{bmatrix} 19 & 22 \\\\ 43 & 50 \\end{bmatrix} $', 1],
+    ['Take a matrix $ A $ and a number $ x > 0 $.', 2],
+  ]) {
+    const html = render(text);
+    assert.equal(count(html, 'math'), formulas, text);
+    assert.doesNotMatch(html, /\$/, text);
+  }
+});
+
 test('a formula still being written shows as text until it closes', () => {
   assert.equal(count(render('So $$\\frac{a}{'), 'math'), 0);
   assert.equal(count(render('So \\(\\frac{a}{'), 'math'), 0);
@@ -78,5 +98,14 @@ test('the window lets MathML through its cleaner, and loads the styles it needs'
   const main = readFileSync(new URL('../rigmatch-chat/src/main.tsx', import.meta.url), 'utf8');
   assert.match(app, /marked\.use\(\{ breaks: true, gfm: true \}, mathsExtension\)/);
   assert.match(app, /USE_PROFILES: \{ html: true, mathMl: true \}/);
+  // The one attribute it would drop, seen by running it on Temml's output:
+  // it tells the minus in (−1) from the one in 2 − 1.
+  assert.match(app, /ADD_ATTR: \(attribute, tag\) => attribute === "form" && tag === "mo"/);
+  assert.match(render('$(-1)$'), /<mo form="prefix"[^>]*>−<\/mo>/);
   assert.match(main, /temml\/dist\/Temml-Local\.css/);
+  // The reset zeroes every element's padding, which squashed matrix rows together.
+  const css = readFileSync(new URL('../rigmatch-chat/src/styles.css', import.meta.url), 'utf8');
+  const reset = css.search(/^\*, \*::before, \*::after \{[^}]*padding: 0/m);
+  assert.ok(reset >= 0);
+  assert.ok(css.indexOf(':where(math, math *) { box-sizing: revert; margin: revert; padding: revert; }') > reset);
 });

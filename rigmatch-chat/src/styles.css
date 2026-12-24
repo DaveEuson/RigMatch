@@ -387,6 +387,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 /* A wide table or picture scrolls or shrinks inside its bubble, like code does. */
 .rm-message-md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 6px 0; }
 .rm-message-md img { max-width: 100%; height: auto; }
+/* The browser's own spacing for formulas, which the reset at the top takes away:
+   without it the rows of a matrix are drawn over each other. No specificity,
+   so Temml's rules still win. */
+:where(math, math *) { box-sizing: revert; margin: revert; padding: revert; }
 .rm-maths { display: block; max-width: 100%; margin: 8px 0; padding: 2px 0; overflow-x: auto; }
 /* Words stay whole in a cell; a table too wide for them scrolls instead. */
 .rm-message-md th, .rm-message-md td { padding: 4px 8px; border: 1px solid var(--line); overflow-wrap: normal; }
