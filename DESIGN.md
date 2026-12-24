@@ -128,9 +128,9 @@ components:
 
 **Creative North Star: "The 1974 Broadcast", Call sheet edition**
 
-RigMatch looks like a daytime television studio built in 1974 and running ever since: lit, warm and slightly worn. The 2026-10 redesign, "Call sheet", kept that world and took the costume off everything that is not the show. The stage, the host, the marquee bulbs and the reveal are allowed to be theatrical. Everything you read, pick or compare is set like a production's call sheet: plain rows, sentence case, one obvious next step.
+RigMatch looks like a daytime television studio built in 1974 and running ever since: lit, warm and slightly worn. The 2026-10 redesign, "Call sheet", kept that world and took the costume off everything that isn't the show. The stage, the host, the marquee bulbs and the reveal are allowed to be theatrical. Everything you read, pick or compare is set like a production's call sheet: plain rows, sentence case, one obvious next step.
 
-The system holds one tension: **theatre frames, data leads.** The show is the container. The moment a number appears, it is plain, mono and exact, because the product is a claim that these measurements can be trusted. When the show and the data disagree about a pixel, the data wins. When the show and getting the job done disagree, the job wins: the audience is mostly newcomers, and a screen they can follow beats a screen that performs.
+The system holds one tension: theatre frames, data leads. The show is the container. The moment a number appears, it's plain, mono and exact, because the product is a claim that these measurements can be trusted. When the show and the data disagree about a pixel, the data wins. When the show and getting the job done disagree, the job wins. The audience is mostly newcomers, and a screen they can follow beats a screen that performs.
 
 **Key characteristics:**
 - Warm dark rooms only. Five themes change the surfaces, the divider line and the accent; gold, green and red are the same in every one.
@@ -170,7 +170,7 @@ The system holds one tension: **theatre frames, data leads.** The show is the co
 Stage Plum (default), Avocado Green (accent #e67553), Mustard Yellow (#df708c), Retro Teal (#68a8b8), Velvet Chocolate (#e07a6a). Each redefines only `--bg`, `--panel`, `--panel-2`, `--stage`, `--line` and `--accent`. Every theme's text tokens pass WCAG AA on every surface, measured at the worst point of each gradient.
 
 ### Named rules
-**The One Gold Rule.** At most one gold button on a screen. If two things want to be gold, one of them is not the next step.
+**The One Gold Rule.** At most one gold button on a screen. If two things want to be gold, one of them isn't the next step.
 
 **The Plain Figure Rule.** No colour, glow or badge behind a figure. Figures are mono, `--text-strong`, on a plain surface.
 
@@ -211,7 +211,7 @@ During a run, Advanced shows Simple's show over the screen (not the window), so 
 Flat by default. Depth comes from the three surface steps, not shadows. A shadow is for floating things only (toasts, menus, the minimized run bar): `0 16px 40px rgba(7, 5, 12, 0.5)`. Portraits carry a thin gold frame (`0 0 0 1px rgba(239, 188, 90, 0.45)`); the winner's is `0 0 0 3px #efbc5a, 0 0 40px rgba(239, 188, 90, 0.45)`, the one glow in the product.
 
 ### Named rules
-**The Floating-Only Shadow Rule.** If it does not float above the page, it casts no shadow.
+**The Floating-Only Shadow Rule.** If it doesn't float above the page, it casts no shadow.
 
 ## Shapes
 
@@ -229,13 +229,13 @@ Four kinds, all `inline-flex`, centred, sentence case, 8px radius, `white-space:
 40px tall, 32px compact (`.btn-sm`).
 
 ### Chips and toggles
-`.chip` is one choice among a few; the chosen one gets a 2px accent border and a 16% accent wash. `.check-toggle` is a box with a title and a line under it. A setting nobody can change is plain muted text separated by dots, never a chip: drawn as a pill it reads as something to press.
+`.chip` is one choice among a few; the chosen one gets a 2px accent border and a 16% accent wash. `.check-toggle` is a box with a title and a line under it. A setting nobody can change is plain muted text separated by dots, never a chip; drawn as a pill it reads as something to press.
 
 ### Rows and panels
 Lists are 44px rows with hairlines. A panel lifts one thing off the page and never holds another panel.
 
 ### Dialogs
-Every modal closes with Escape and returns focus to what opened it. Every action that runs the GPU goes through one sheet, "Before the show" or "Before the test": the questions, the judge, quick or full, and what leaves the computer.
+Every modal closes with Escape and returns focus to what opened it. Every action that runs the GPU goes through one sheet, "Before the show" or "Before the test", with the questions, the judge, quick or full, and what leaves the computer.
 
 ### The stage (signature)
 A lit stage: the show's photograph under a marquee of bulbs, the round's topic in Young Serif, and each contestant's portrait with its state (Answering…, Done · scored 66, Up next). Below it, a plain scoreboard: progress with time left, the current model's answer scores, and Stop. The bulbs dance to the theme music when it plays and hold still under reduced motion. The Trojan stage, earned with an achievement, redresses it as a Greek vase.
