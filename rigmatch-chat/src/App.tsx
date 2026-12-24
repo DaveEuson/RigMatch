@@ -9,6 +9,9 @@ import { cutAtTurnMarker } from "./lib/turnMarkers";
 import { createWriteScheduler } from "./lib/writeScheduler";
 import { deduplicateModels } from "./lib/modelList";
 import { externalLinkTarget } from "./lib/links";
+import { mathsExtension } from "./lib/maths";
+import { speedText } from "./lib/replyStats";
+import { thinksNow, thinkToSend } from "./lib/thinking";
 import { UI_ICON_ART, type UiIconName } from "./lib/uiIconArt";
 import { classifyChatRequest, companionBeyondNote } from "./lib/chatCapabilityGuard";
 import {
@@ -75,7 +78,7 @@ import {
   type VramInfo,
 } from "./lib/contextWindow";
 
-marked.use({ breaks: true, gfm: true });
+marked.use({ breaks: true, gfm: true }, mathsExtension);
 
 const AVATAR_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 
@@ -231,7 +234,7 @@ function renderMarkdown(content: string): string {
   const html = (marked.parse(content) as string)
     .replace(/<pre>/g, '<div class="rm-code"><button type="button" class="rm-code-copy">Copy</button><pre>')
     .replace(/<\/pre>/g, "</pre></div>");
-  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true, mathMl: true } });
 }
 
 /** Copy a code block's text when its Copy button, inside a rendered answer, is clicked. */
@@ -353,7 +356,12 @@ type AppMessage = {
    * commentary fed into the conversation would have the model answer it.
    */
   fromRigMatch?: boolean;
+  /** How fast this reply was written, as Ollama timed it. */
+  tokensPerSecond?: number;
 };
+
+/** What a side of a chat is waiting on before the first word of its answer. */
+type Waiting = "loading" | "thinking";
 
 type ConnectionStatus = "connected" | "disconnected" | "checking";
 type ModelScore = { speed: number; sobriety: number; stability: number; fit: number; total: number; grade: string };
@@ -716,7 +724,7 @@ export default function App() {
   /** Anything answering in any chat, for the ding when the last one lands. */
   const busy = Object.keys(streaming).length > 0;
   /** A side whose model Ollama is loading for the reply being waited on, until its first word arrives. */
-  const [loading, setLoading] = useState<Record<string, string>>({});
+  const [waiting, setWaiting] = useState<Record<string, Waiting>>({});
   /** Choosing the second model for a chat that asks two, and the one chosen so far. */
   const [pickingSecond, setPickingSecond] = useState(false);
   const [secondChoice, setSecondChoice] = useState("");
@@ -812,8 +820,8 @@ export default function App() {
   /** The model answering on one side of the open chat right now, or null. Never another chat's. */
   const answeringHere = (column: SplitColumn): string | null =>
     (activeConversation ? streaming[streamKey(activeConversation.id, column)] : undefined) ?? null;
-  const loadingHere = (column: SplitColumn): boolean =>
-    Boolean(activeConversation && loading[streamKey(activeConversation.id, column)]);
+  const waitingHere = (column: SplitColumn): Waiting | null =>
+    (activeConversation ? waiting[streamKey(activeConversation.id, column)] : undefined) ?? null;
   const typingModel = answeringHere("main");
   /** Something is answering in the open chat. Another chat's answer does not hold this one up. */
   const busyHere = typingModel !== null || answeringHere("split") !== null;
@@ -1086,6 +1094,18 @@ export default function App() {
   // the same way for either side of a chat asking two, so moving a model
   // between one and two columns never changes its size and forces a reload.
   const activeContextInfo = activeBuddy ? contextInfo[activeBuddy] ?? null : null;
+  /** The models of the open chat that think before they answer. One switch covers both. */
+  const thinkers = [activeBuddy, secondModel].flatMap((model) => {
+    const info = model ? contextInfo[model]?.thinking : null;
+    return model && info ? [{ model, info }] : [];
+  });
+  const thinkingOn = thinkers.some(({ model, info }) => thinksNow(info, settings.thinkingByModel[model]));
+  const thinkingTitle = [
+    thinkers.some(({ info }) => !info.canStop)
+      ? "This model always thinks before it answers. Less makes that shorter."
+      : "Thinking first can make answers better, and it makes them take longer.",
+    "Always off for a chat with a picture or recording.",
+  ].join(" ");
   const contextLimitFor = useCallback((model: string) => {
     const info = contextInfo[model] ?? null;
     if (settings.contextSize === "auto") {
@@ -1722,14 +1742,15 @@ export default function App() {
     // Still this side's own stream: a Stop and then Regenerate starts another,
     // which nothing from this one may end.
     const current = () => abortRefs.current[key] === ctrl;
-    const doneLoading = () => setLoading(({ [key]: _done, ...rest }) => rest);
+    const doneWaiting = () => setWaiting(({ [key]: _done, ...rest }) => rest);
 
     // Said while Ollama loads the model, which off a slow drive takes minutes
     // and otherwise looks like a hang behind "typing…". Asked alongside the
     // send rather than before it, so a loaded model is not held up by the check.
     let answered = false;
+    let thinking = false;
     void isModelLoaded(settings.ollamaUrl, model).then((loaded) => {
-      if (loaded === false && !answered && current()) setLoading((prev) => ({ ...prev, [key]: model }));
+      if (loaded === false && !answered && !thinking && current()) setWaiting((prev) => ({ ...prev, [key]: "loading" }));
     });
 
     try {
@@ -1740,7 +1761,7 @@ export default function App() {
         (token) => {
           if (!answered) {
             answered = true;
-            doneLoading();
+            doneWaiting();
           }
           accumulated += token;
           // Not withMessages: the title is already settled by the user's
@@ -1755,7 +1776,17 @@ export default function App() {
         ctrl.signal,
         {
           numCtx: contextLimitFor(model),
-          onDone: ({ promptTokens, evalTokens }) => {
+          think: thinkToSend(contextInfo[model]?.thinking, settings.thinkingByModel[model]),
+          onThinking: () => {
+            if (thinking || answered || !current()) return;
+            thinking = true;
+            setWaiting((prev) => ({ ...prev, [key]: "thinking" }));
+          },
+          onDone: ({ promptTokens, evalTokens, tokensPerSecond }) => {
+            if (tokensPerSecond !== null) {
+              setConversations((prev) => prev.map((c) => (c.id !== conversationId ? c : updateColumn(c, column, (messages) =>
+                messages.map((m) => (m.id === assistantId ? { ...m, tokensPerSecond } : m))))));
+            }
             // The gauge is for a chat with one model. One asking two has
             // none, and these counts would describe only one of its sides.
             if (promptTokens <= 0 || target.split) return;
@@ -1797,7 +1828,7 @@ export default function App() {
       if (current()) {
         delete abortRefs.current[key];
         setStreaming(({ [key]: _done, ...rest }) => rest);
-        doneLoading();
+        doneWaiting();
       }
       // A finished reply is the natural point to be durable. The coalescing
       // window is only there to survive the stream itself, and Tauri's own
@@ -1806,6 +1837,8 @@ export default function App() {
     }
   }, [
     contextLimitFor,
+    contextInfo,
+    settings.thinkingByModel,
     activePersonality,
     // The guard reads all three. Stale capabilities would warn about a model
     // that can hear, or point at a maker that is no longer ready.
@@ -1885,13 +1918,13 @@ export default function App() {
       abortRefs.current[key]?.abort();
       delete abortRefs.current[key];
     }
-    const without = (prev: Record<string, string>) => {
+    const without = <T,>(prev: Record<string, T>) => {
       const next = { ...prev };
       for (const key of keys) delete next[key];
       return next;
     };
     setStreaming(without);
-    setLoading(without);
+    setWaiting(without);
     void writerRef.current?.flush();
   }, []);
   const stopGenerating = useCallback(() => {
@@ -2024,6 +2057,8 @@ export default function App() {
       hiddenModels,
       showSystemMonitor: draftSettings.showSystemMonitor,
       contextSize: draftSettings.contextSize,
+      // Chosen beside the message box, not here.
+      thinkingByModel: settings.thinkingByModel,
     };
     saveSettings(next);
     setSettings(next);
@@ -2055,7 +2090,7 @@ export default function App() {
     for (const controller of Object.values(abortRefs.current)) controller.abort();
     abortRefs.current = {};
     setStreaming({});
-    setLoading({});
+    setWaiting({});
     setConversations([]);
     setActiveConversationId(null);
     setTokenMarkByKey({});
@@ -2171,7 +2206,10 @@ export default function App() {
         undefined,
         // Summarizing is the one call that must not be truncated: it is reading
         // the history that no longer fits, so the window is sized to hold it.
-        { numCtx: summaryContextSize(request, activeContextLimit, contextInfo[summarizer.model]?.maxContext) },
+        {
+          numCtx: summaryContextSize(request, activeContextLimit, contextInfo[summarizer.model]?.maxContext),
+          think: thinkToSend(contextInfo[summarizer.model]?.thinking, settings.thinkingByModel[summarizer.model]),
+        },
       );
       const summary = text.trim();
       if (!summary) throw new Error("The model returned an empty summary.");
@@ -2181,7 +2219,7 @@ export default function App() {
     } finally {
       setCompacting(false);
     }
-  }, [activeConversation, activeBuddy, buddies, rigScores, settings.ollamaUrl, activeContextLimit, contextInfo, compacting]);
+  }, [activeConversation, activeBuddy, buddies, rigScores, settings.ollamaUrl, settings.thinkingByModel, activeContextLimit, contextInfo, compacting]);
 
   /** Fold the summary into the open thread and carry on in it. */
   const applyCompaction = useCallback(() => {
@@ -2253,8 +2291,8 @@ export default function App() {
     setProfileModal(null);
   };
 
-  /** The header's look controls: applied and saved at once, no Save button. */
-  const updateLook = (patch: Partial<Pick<AppSettings, "theme" | "stage">>) => {
+  /** The controls outside Settings: applied and saved at once, no Save button. */
+  const updateNow = (patch: Partial<Pick<AppSettings, "theme" | "stage" | "thinkingByModel">>) => {
     const next = { ...settings, ...patch };
     saveSettings(next);
     setSettings(next);
@@ -2431,6 +2469,11 @@ export default function App() {
         )}
         <div className="rm-message-time">
           {new Date(msg.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          {msg.role === "assistant" && speedText(msg.tokensPerSecond) && (
+            <span title="How fast this reply was written, as timed by Ollama. Loading the model and reading your message are not counted.">
+              {speedText(msg.tokensPerSecond)}
+            </span>
+          )}
           {/* Always shown, not on hover: drag-selecting an answer
               picked up the names and times around it. */}
           {msg.role === "assistant" && !msg.fromRigMatch && (
@@ -2453,16 +2496,18 @@ export default function App() {
     </div>
   );
 
-  /** An answer on its way. While Ollama is still loading the model, it says so. */
-  const renderTyping = (face: ReturnType<typeof faceFor>, modelLoading: boolean) => (
+  /** An answer on its way. While the model is still loading or thinking, it says so. */
+  const renderTyping = (face: ReturnType<typeof faceFor>, waitingOn: Waiting | null) => (
     <div className="rm-message rm-message-assistant">
       <div className="rm-message-avatar">
         <BuddyAvatar family={face.family} customSrc={face.src} alt={face.name} isTyping size="sm" />
       </div>
       <div className="rm-message-bubble">
-        {modelLoading && (
+        {waitingOn && (
           <p className="rm-loading-note" role="status">
-            Loading {secondModel ? face.name : activeBuddyObj?.displayName}… the first answer takes longer.
+            {waitingOn === "loading"
+              ? <>Loading {secondModel ? face.name : activeBuddyObj?.displayName}… the first answer takes longer.</>
+              : <>{secondModel ? face.name : activeBuddyObj?.displayName} is thinking. The answer comes after.</>}
           </p>
         )}
         <div className="rm-typing-dots">
@@ -2493,7 +2538,7 @@ export default function App() {
         <span className="rm-header-spacer" data-tauri-drag-region />
         <label className="rm-header-stage">
           <span className="rm-sr-only">Stage colors</span>
-          <select value={settings.stage} onChange={(event) => updateLook({ stage: event.target.value as StageId })}>
+          <select value={settings.stage} onChange={(event) => updateNow({ stage: event.target.value as StageId })}>
             {STAGES.map((stage) => <option key={stage.id} value={stage.id}>{stage.label}</option>)}
           </select>
         </label>
@@ -2501,7 +2546,7 @@ export default function App() {
           type="button"
           className="rm-btn rm-btn-line rm-btn-sm"
           aria-pressed={settings.theme === "light"}
-          onClick={() => updateLook({ theme: settings.theme === "light" ? "dark" : "light" })}
+          onClick={() => updateNow({ theme: settings.theme === "light" ? "dark" : "light" })}
         >
           {settings.theme === "light" ? "Dark mode" : "Light mode"}
         </button>
@@ -3015,7 +3060,7 @@ export default function App() {
                     {secondModel
                       ? `${activeBuddyObj.displayName} and ${getDisplayName(secondModel)}${connectionStatus !== "connected" ? " · offline" : ""}`
                       : typingModel === activeBuddy
-                        ? loadingHere("main") ? `Loading ${activeBuddyObj.displayName}…` : `${activeBuddyObj.displayName} is typing…`
+                        ? waitingHere("main") === "loading" ? `Loading ${activeBuddyObj.displayName}…` : `${activeBuddyObj.displayName} is ${waitingHere("main") ?? "typing"}…`
                         : connectionStatus !== "connected" ? `${activeBuddyObj.displayName} · offline` : activeBuddyObj.displayName}
                   </span>
                   {" · "}
@@ -3220,7 +3265,7 @@ export default function App() {
                   {renderMessage(msg, faceFor(activeBuddyObj.modelName), Boolean(activeConversation?.summary) && index < (activeConversation?.summarizedCount ?? 0))}
                 </Fragment>
               ))}
-              {!splitView && typingModel === activeBuddy && renderTyping(faceFor(activeBuddyObj.modelName), loadingHere("main"))}
+              {!splitView && typingModel === activeBuddy && renderTyping(faceFor(activeBuddyObj.modelName), waitingHere("main"))}
 
               {/* A chat asking two: each question once, then both answers
                   side by side, or one above the other in a narrow window.
@@ -3268,7 +3313,7 @@ export default function App() {
                               <section key={column} className="rm-split-cell" aria-label={`${getDisplayName(model)}'s answer`}>
                                 {replies.map((msg) => renderMessage(msg, faceFor(model)))}
                                 {answering && !replies.some((m) => m.role === "assistant" && !m.fromRigMatch)
-                                  && renderTyping(faceFor(model), loadingHere(column))}
+                                  && renderTyping(faceFor(model), waitingHere(column))}
                                 {newest && (
                                   <div className="rm-split-actions">
                                     {/* One button that is Stop while answering and
@@ -3323,34 +3368,58 @@ export default function App() {
               for a model that can genuinely use an attachment, and offers only
               the kinds it can read.
             */}
-            {attachCapability && (
+            {(attachCapability || thinkers.length > 0) && (
               <div className="rm-attach-row">
-                <input
-                  ref={attachFileRef}
-                  type="file"
-                  accept={attachCapability.accept}
-                  hidden
-                  onChange={(event) => { void takeAttachment(event.target.files?.[0]); event.target.value = ""; }}
-                />
-                {attachment && !usableAttachment && (
-                  <span className="rm-attach-dropped">
-                    {attachment.name} is set aside — {secondModel ? "one of the two models" : activeBuddy} cannot read it. Pick a model that can, or choose another file.
-                  </span>
+                {attachCapability && (
+                  <>
+                    <input
+                      ref={attachFileRef}
+                      type="file"
+                      accept={attachCapability.accept}
+                      hidden
+                      onChange={(event) => { void takeAttachment(event.target.files?.[0]); event.target.value = ""; }}
+                    />
+                    {attachment && !usableAttachment && (
+                      <span className="rm-attach-dropped">
+                        {attachment.name} is set aside — {secondModel ? "one of the two models" : activeBuddy} cannot read it. Pick a model that can, or choose another file.
+                      </span>
+                    )}
+                    {usableAttachment ? (
+                      <span className="rm-attach-chip">
+                        {usableAttachment.kind === "audio" ? "Recording" : "Picture"}: {usableAttachment.name}
+                        <button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment">×</button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="rm-attach-btn"
+                        onClick={() => attachFileRef.current?.click()}
+                        title={attachCapability.title}
+                      >
+                        {attachCapability.label}
+                      </button>
+                    )}
+                  </>
                 )}
-                {usableAttachment ? (
-                  <span className="rm-attach-chip">
-                    {usableAttachment.kind === "audio" ? "Recording" : "Picture"}: {usableAttachment.name}
-                    <button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment">×</button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="rm-attach-btn"
-                    onClick={() => attachFileRef.current?.click()}
-                    title={attachCapability.title}
-                  >
-                    {attachCapability.label}
-                  </button>
+                {/* Here and not in the header, where the longer line shown
+                    while a model thinks pushed it onto a row of its own. */}
+                {thinkers.length > 0 && (
+                  <label className="rm-thinking-switch" title={thinkingTitle}>
+                    Thinking
+                    <select
+                      className="rm-personality-select"
+                      value={thinkingOn ? "on" : "off"}
+                      onChange={(event) => updateNow({
+                        thinkingByModel: {
+                          ...settings.thinkingByModel,
+                          ...Object.fromEntries(thinkers.map(({ model }) => [model, event.target.value === "on"])),
+                        },
+                      })}
+                    >
+                      <option value="on">On</option>
+                      <option value="off">{thinkers.every(({ info }) => !info.canStop) ? "Less" : "Off"}</option>
+                    </select>
+                  </label>
                 )}
               </div>
             )}

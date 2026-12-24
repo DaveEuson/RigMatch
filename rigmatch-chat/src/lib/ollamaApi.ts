@@ -1,6 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { readTokenCounts, type ModelContextInfo, type VramInfo } from "./contextWindow";
+import { readReplySpeed } from "./replyStats";
 import { cutAtTurnMarker, safeToShow } from "./turnMarkers";
 
 export type OllamaModel = {
@@ -130,7 +131,8 @@ export async function getModelContextInfo(
 /** Emitted by the Rust side: content as it arrives, then one final tally. */
 type StreamEvent =
   | { type: "token"; value: string }
-  | { type: "done"; promptTokens: number; evalTokens: number };
+  | { type: "thinking" }
+  | { type: "done"; promptTokens: number; evalTokens: number; evalNanos: number };
 
 export async function streamChat(
   baseUrl: string,
@@ -140,12 +142,16 @@ export async function streamChat(
   signal?: AbortSignal,
   options?: {
     numCtx?: number;
+    /** Whether the model thinks first. Left out, Ollama decides. */
+    think?: boolean;
+    /** The model is thinking, in words the answer does not include. Called for each piece. */
+    onThinking?: () => void;
     /**
      * Ollama's own count of the prompt tokens it evaluated. The only exact
      * measure of how much of the conversation the model actually saw — if it
      * comes back far below what was sent, the middle was silently dropped.
      */
-    onDone?: (stats: { promptTokens: number; evalTokens: number }) => void;
+    onDone?: (stats: { promptTokens: number; evalTokens: number; tokensPerSecond: number | null }) => void;
   },
 ): Promise<void> {
   assertLocalhostUrl(baseUrl);
@@ -188,9 +194,13 @@ export async function streamChat(
       show(safeToShow(received));
       return;
     }
+    if (event.type === "thinking") {
+      options?.onThinking?.();
+      return;
+    }
     show(received.length);
     const counts = readTokenCounts(event);
-    if (counts) options?.onDone?.(counts);
+    if (counts) options?.onDone?.({ ...counts, tokensPerSecond: readReplySpeed(event) });
   };
 
   const invokePromise = invoke<void>("stream_chat", {
@@ -198,6 +208,7 @@ export async function streamChat(
     model,
     messages,
     numCtx: options?.numCtx ?? null,
+    think: options?.think ?? null,
     streamId,
     onToken: channel,
   });

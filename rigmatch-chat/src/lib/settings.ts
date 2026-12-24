@@ -35,6 +35,8 @@ export type AppSettings = {
    * choice rather than something to max out.
    */
   contextSize: "auto" | number;
+  /** Thinking turned on or off, by model. One that is not here follows Ollama's default for it. */
+  thinkingByModel: Record<string, boolean>;
 };
 
 export type PersonalityProfile = {
@@ -89,6 +91,7 @@ const DEFAULTS: AppSettings = {
   hiddenModels: [],
   showSystemMonitor: true,
   contextSize: "auto",
+  thinkingByModel: {},
 };
 
 export function loadSettings(): AppSettings {
@@ -137,8 +140,13 @@ function normalizeSettings(settings: AppSettings): AppSettings {
 
   const stage = STAGES.some((entry) => entry.id === settings.stage) ? settings.stage : "plum";
 
+  const thinkingByModel = Object.fromEntries(
+    Object.entries(settings.thinkingByModel ?? {}).filter(([, on]) => typeof on === "boolean"),
+  );
+
   return {
     ...settings,
+    thinkingByModel,
     activePersonalityId,
     personalityProfiles,
     contextSize,
