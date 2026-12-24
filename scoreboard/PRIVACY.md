@@ -12,7 +12,7 @@ Only when you press Share on one Speed score result in RigMatch (My PC › Speed
 - The test version and context size
 - The speeds: reading and writing in tokens a second, the load time, and how much of the model sat on the graphics card
 - The graphics card's name and memory, and the driver, Ollama and RigMatch versions
-- A random id made when you press Share, so a result sent twice is counted once. It's made fresh each time and links to nothing.
+- A random id made when the Share dialog opens, so a result sent twice is counted once. It's made fresh each time and links to nothing.
 - The day it arrived (not the time)
 
 ## What is not sent or kept
