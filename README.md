@@ -94,7 +94,7 @@ The full control room, with its tabs in the top bar. Your Top Match carries over
 - **Comparison**: run a show with the models, questions and judge you choose, and add skill tests such as Build an app or the Code challenge. Turn on **Blind show** and the contestants become Contestant 1, 2 and 3, with names, sizes and scores hidden; at the end you pick your favorite from their answers side by side, then RigMatch shows who each one was and which was the Match winner
 - **Labs**: picture, video and sound makers given the same prompt, and listening tests
 - **Results**: your Top Match and its measurements, the ranking, and every test you've run, with a fader between accuracy and speed. **Your taste** ranks models by your blind picks alone, kept apart from the judge's scores
-- **My PC**: your hardware, Setup Doctor and logs, and **Speed score** (RigScore): the same test on any computer, giving one number you can compare. Higher is faster. An RTX 4070 scores about 1,000 in the app; the same PC can read 15 to 20 percent higher or lower from run to run, and the command-line test usually reads a little higher. A heavy tier drops a lot when another program is holding the graphics card
+- **My PC**: your hardware, Setup Doctor and logs, and **Speed score** (RigScore): the same test on any computer, giving one number you can compare. Higher is faster. An RTX 4070 scores about 1,000 in the app; the same PC can read 15 to 20 percent higher or lower from run to run, and the command-line test usually reads a little higher. A heavy tier drops a lot when another program is holding the graphics card. **Share** adds your result to the [public scoreboard](https://daveeuson.github.io/RigMatch/scoreboard.html), and only when you press it ([what is sent](scoreboard/PRIVACY.md)). Below the scores are checks for one model at a time, such as whether it works with coding tools like Claude Code
 - **Settings** (the gear): one section at a time, picked from a list
 
 <p align="center"><img src="docs/images/advanced-models.png" alt="Advanced Mode — the Models tab, with Fit grades on four Gemma 3 sizes and the reasons for gemma3:27b's F open" width="100%"></p>
@@ -209,7 +209,7 @@ npm run build      # production build
 
 ## Command-line fit check
 
-The Fit grade from the Models list, in a terminal: which models will run well on this computer, best first, with the command that gets each one. It grades the chat models in a snapshot of Ollama's library bundled with each release (this one from November 2026), reads your graphics card the way the app does, and asks a local Ollama, if one is running, which models you already have. Nothing is downloaded and nothing leaves your computer.
+The Fit grade from the Models list, in a terminal: which models will run well on this computer, best first, with the command that gets each one. It grades the chat models in a snapshot of Ollama's library bundled with each release (this one from December 2026), reads your graphics card the way the app does, and asks a local Ollama, if one is running, which models you already have. Nothing is downloaded and nothing leaves your computer.
 
 ```bash
 npx rigmatch-fit
