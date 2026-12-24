@@ -10,14 +10,24 @@ import type { MarkedExtension, Tokens } from "marked";
  * `\[x\]` on their own. A single `$` is also money and shell variables, so it
  * opens a formula only when a character follows it straight away, and closes
  * one only after a character and not before a letter or digit. "$5 and $10" and
- * "$HOME/$USER" stay as they are.
+ * "$HOME/$USER" stay as they are. Some models put spaces inside the signs
+ * (qwen3 writes `$ u = 0 $`), and then what is between them has to look like a
+ * formula: "$ 5 and $ 10" does not.
  */
-const INLINE: { rule: RegExp; display: boolean }[] = [
+const INLINE: { rule: RegExp; display: boolean; only?: (tex: string) => boolean }[] = [
   { rule: /^\$\$((?:\\[\s\S]|[^\\$])+?)\$\$/, display: true },
   { rule: /^\\\[([\s\S]+?)\\\]/, display: true },
   { rule: /^\\\(([\s\S]+?)\\\)/, display: false },
   { rule: /^\$(?![\s$])((?:\\[^\n]|[^\\$\n])*?(?:\\[^\n]|[^\\$\s]))\$(?![\p{L}\p{N}$])/u, display: false },
+  { rule: /^\$((?:\\[^\n]|[^\\$\n])+?)\$(?![\p{L}\p{N}$])/u, display: false, only: looksLikeMaths },
 ];
+
+/** A TeX command, a power or an index; or else no word in it, and a letter on its own or with a sign. */
+function looksLikeMaths(tex: string): boolean {
+  if (/[\\^_]/.test(tex)) return true;
+  if (/\p{L}{3}/u.test(tex)) return false;
+  return /^\s*\p{L}\s*$/u.test(tex) || (/\p{L}/u.test(tex) && /[=<>+]/.test(tex));
+}
 const BLOCK = /^ {0,3}(?:\$\$((?:\\[\s\S]|[^\\$])+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n+|$)/;
 
 const escapeHtml = (text: string): string =>
@@ -70,9 +80,9 @@ export const mathsExtension: MarkedExtension = {
       level: "inline",
       start: (src) => src.match(/\$|\\[[(]/)?.index,
       tokenizer(src) {
-        for (const { rule, display } of INLINE) {
+        for (const { rule, display, only } of INLINE) {
           const match = rule.exec(src);
-          if (match) return { type: "mathsInline", raw: match[0], tex: match[1], display };
+          if (match && (!only || only(match[1]))) return { type: "mathsInline", raw: match[0], tex: match[1], display };
         }
         return undefined;
       },

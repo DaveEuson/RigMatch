@@ -234,7 +234,12 @@ function renderMarkdown(content: string): string {
   const html = (marked.parse(content) as string)
     .replace(/<pre>/g, '<div class="rm-code"><button type="button" class="rm-code-copy">Copy</button><pre>')
     .replace(/<\/pre>/g, "</pre></div>");
-  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true, mathMl: true } });
+  return DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true, mathMl: true },
+    // Not on its MathML list. Without it a minus sign in front of a number is
+    // spaced like a subtraction: "( − 1)".
+    ADD_ATTR: (attribute, tag) => attribute === "form" && tag === "mo",
+  });
 }
 
 /** Copy a code block's text when its Copy button, inside a rendered answer, is clicked. */
