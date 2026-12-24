@@ -104,16 +104,12 @@ test('the scoreboard\'s own reason comes back when it turns a result down', asyn
   }
 });
 
-test('nothing is sent while this copy has no scoreboard address', async () => {
+test('results go to the built-in address, or to a scoreboard on this computer, and nowhere else', async () => {
   let called = false;
   const fetchImpl = async () => { called = true; return new Response('{}', { status: 201 }); };
-  // The built-in address is empty until the Worker is deployed (scoreboard/README.md).
-  if (scoreboard.SCOREBOARD_URL === '') {
-    assert.deepEqual(scoreboard.scoreboardInfo({}), { available: false, boardUrl: scoreboard.BOARD_PAGE_URL });
-    const reply = await scoreboard.shareRigResult(submission(), { env: {}, fetchImpl });
-    assert.equal(reply.ok, false);
-    assert.match(reply.error, /isn't set up/);
-  }
+  // Written out here on purpose: released copies keep this address, so a change to it should fail.
+  assert.equal(scoreboard.scoreboardOrigin({}), 'https://rigmatch-scoreboard.rigmatch.workers.dev');
+  assert.deepEqual(scoreboard.scoreboardInfo({}), { available: true, boardUrl: scoreboard.BOARD_PAGE_URL });
   // RIGMATCH_SCOREBOARD_URL is for a scoreboard on this computer only, never another server.
   for (const address of ['https://scores.example', 'http://192.168.1.5:8787', 'file:///etc/passwd', 'not an address']) {
     assert.equal(scoreboard.scoreboardOrigin({ RIGMATCH_SCOREBOARD_URL: address }), null, address);

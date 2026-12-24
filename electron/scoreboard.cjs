@@ -12,12 +12,13 @@
  */
 
 /**
- * The scoreboard Worker's address once it is deployed (scoreboard/README.md,
- * step 5). Empty until then, and Share stays hidden while it is.
+ * The scoreboard Worker's address (scoreboard/README.md, step 5). Copies of
+ * the app already out there keep using it, so it can't be renamed. Empty hides
+ * Share.
  * site/scoreboard.html reads the same address; tests/scoreboardShare.test.mjs
  * checks that the two match.
  */
-const SCOREBOARD_URL = '';
+const SCOREBOARD_URL = 'https://rigmatch-scoreboard.rigmatch.workers.dev';
 
 /** The public board, where "See the board" goes. */
 const BOARD_PAGE_URL = 'https://daveeuson.github.io/RigMatch/scoreboard.html';
