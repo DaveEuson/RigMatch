@@ -10,7 +10,7 @@ workers_dev = true
 binding = "DB"
 database_name = "rigmatch-scoreboard"
 # Printed by `wrangler d1 create rigmatch-scoreboard` (README step 3).
-database_id = "PASTE-THE-DATABASE-ID-HERE"
+database_id = "04c9180e-41c6-4196-b201-ec09c30e3cbc"
 migrations_dir = "migrations"
 
 # 00:05 UTC every day: delete yesterday's send counts (PRIVACY.md).
