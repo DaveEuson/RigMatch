@@ -219,9 +219,11 @@ export function scoreDrift(
 /**
  * The computer a saved score is checked against. cardVramGb is one card's own
  * memory where several split models (vramGb is then all of them): a score
- * saved before RigMatch counted both cards carries one card's figure.
+ * saved before RigMatch counted both cards carries one card's figure. In the
+ * same way gpuModel is the first card and cardsName all of them as one name
+ * ("RTX 4070 + RTX 3070"): a score made on both since 0.13.0 names both.
  */
-export type ScoreDriftMachine = { gpuModel?: string; vramGb?: number; cardVramGb?: number; modelDigest?: string };
+export type ScoreDriftMachine = { gpuModel?: string; cardsName?: string; vramGb?: number; cardVramGb?: number; modelDigest?: string };
 
 function rigDrift(
   score: TestedModelScore,
@@ -236,7 +238,8 @@ function rigDrift(
   if (stamp.modelDigest && current.modelDigest && stamp.modelDigest !== current.modelDigest) {
     return 'model-changed';
   }
-  if (current.gpuModel && stamp.gpu && current.gpuModel !== stamp.gpu) {
+  const names = [current.gpuModel, current.cardsName].filter((name): name is string => Boolean(name));
+  if (names.length > 0 && stamp.gpu && !names.includes(stamp.gpu)) {
     return 'hardware-changed';
   }
   // VRAM shifts of a whole gigabyte mean a different card or a different

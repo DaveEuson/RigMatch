@@ -299,7 +299,7 @@ import {
   type LineupOutcome,
   type VideoLineupEntry,
 } from './lib/videoLineup';
-import { cardSplit, footprintFit, largestCardGb, mixtureSpillFit, unifiedMemoryFit } from './lib/modelGrade';
+import { cardSplit, footprintFit, gpuCardsName, largestCardGb, mixtureSpillFit, unifiedMemoryFit } from './lib/modelGrade';
 import { formatVideoEstimate, videoFit } from './lib/videoFit';
 import { readVideoCalibration } from './lib/videoCalibrationStore';
 import { runImageLabChallenge } from './lib/imageGenRunner';
@@ -774,6 +774,8 @@ function App() {
   // model row would be rebuilt with it.
   // One card's own memory: the same as vramGb unless several cards split models.
   const oneCardGb = largestCardGb(system.gpu);
+  // The card's name, or the cards' as one name where several split models: what a score made here is stamped with.
+  const cardsName = gpuCardsName(system.gpu);
   const videoMachine = useMemo(
     () => videoMachineFrom({
       platform: system.platform,
@@ -1076,8 +1078,8 @@ function App() {
   );
   // The Top Match on screen, when it is on this PC: what "keeping your match" keeps.
   const cleanupKeep = useMemo(
-    () => topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb),
-    [modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb],
+    () => topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb, cardsName),
+    [modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb, cardsName],
   );
   const exceptTopPickRowsForCleanup = useMemo(
     () => rowsExceptTopPick(modelRows, cleanupKeep),
@@ -1159,8 +1161,8 @@ function App() {
     [modelRows, queuedRows, system.storage.availableGb],
   );
   const topRigPick = useMemo(
-    () => getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb),
-    [clearedTopMatches, modelRows, modelScores, system.gpu.vramGb, system.gpu.model, oneCardGb],
+    () => getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb, cardsName),
+    [clearedTopMatches, modelRows, modelScores, system.gpu.vramGb, system.gpu.model, oneCardGb, cardsName],
   );
 
   /**
@@ -2405,12 +2407,14 @@ function App() {
     return {
       ...(remoteHost
         ? { host: remoteHost }
-        : { gpu: system.gpu.model, vramGb: system.gpu.vramGb, driverVersion: system.gpu.driverVersion || undefined }),
+        // Both cards where two split models, with what they hold together: the
+        // first card's name over the pooled memory described a card that does not exist.
+        : { gpu: cardsName, vramGb: system.gpu.vramGb, driverVersion: system.gpu.driverVersion || undefined }),
       appVersion: APP_VERSION,
       modelDigest: installed?.digest,
       quantization: installed?.quantization,
     };
-  }, [localModels, selectedHost, system.gpu.model, system.gpu.vramGb, system.gpu.driverVersion]);
+  }, [localModels, selectedHost, cardsName, system.gpu.vramGb, system.gpu.driverVersion]);
 
 
   const requestBenchmarkForModel = useCallback((model: string, options?: { quick?: boolean }) => {

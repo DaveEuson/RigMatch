@@ -4,14 +4,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const require = createRequire(import.meta.url);
 const { resolveGpuPool, pooledCards, readSysfsGtt } = require('../electron/systemProfile.cjs');
 const { isUnifiedMemoryGpu } = require('../electron/gpuContention.cjs');
-const { cardSplit, gpuCardsName, gradeModel, largestCardGb, sharedPoolShares } = await import('../src/lib/modelGrade.ts');
+const { cardSplit, gpuCardsName, gradeModel, gradeRow, largestCardGb, sharedPoolShares } = await import('../src/lib/modelGrade.ts');
 const { scoreDrift } = await import('../src/lib/scoring.ts');
 const { describeHardware, rankModels, toJson } = await import('../cli/fitCheck.ts');
 
@@ -131,9 +131,10 @@ test('Strix Halo is shared memory, sized as Ollama sizes it: carve-out plus GTT 
 });
 
 test('a model bigger than one card is graded as split across both, at one card\'s speed', () => {
-  const pair = { vramGb: 48, ...cardSplit([{ vramGb: 24 }, { vramGb: 24 }]) };
-  assert.deepEqual(cardSplit([{ vramGb: 24 }, { vramGb: 24 }]), { cardCount: 2, cardVramGb: 24 });
-  assert.deepEqual(cardSplit([{ vramGb: 24 }]), {});
+  const two3090 = [{ model: 'NVIDIA GeForce RTX 3090', vramGb: 24 }, { model: 'NVIDIA GeForce RTX 3090', vramGb: 24 }];
+  const pair = { vramGb: 48, ...cardSplit(two3090) };
+  assert.deepEqual(cardSplit(two3090), { cardCount: 2, cardVramGb: 24, cardsName: '2 × NVIDIA GeForce RTX 3090' });
+  assert.deepEqual(cardSplit([two3090[0]]), {});
   assert.deepEqual(cardSplit(undefined), {});
 
   // The reason people buy two 3090s: a 70B model, which one card cannot hold.
@@ -152,7 +153,7 @@ test('a model bigger than one card is graded as split across both, at one card\'
   assert.equal(small.tokensPerSecond, gradeModel(row('qwen3:14b', '14B', 9.3), { vramGb: 24 }).tokensPerSecond);
 
   // Speed comes from one card's class: two 12 GB cards are not a 24 GB card.
-  const twoSmall = gradeModel(row('qwen3:32b', '32B', 20.2), { vramGb: 24, ...cardSplit([{ vramGb: 12 }, { vramGb: 12 }]) });
+  const twoSmall = gradeModel(row('qwen3:32b', '32B', 20.2), { vramGb: 24, ...cardSplit([{ model: 'RTX 3060', vramGb: 12 }, { model: 'RTX 3060', vramGb: 12 }]) });
   const oneBig = gradeModel(row('qwen3:32b', '32B', 20.2), { vramGb: 24 });
   assert.ok(twoSmall.tokensPerSecond < oneBig.tokensPerSecond / 1.5, `${twoSmall.tokensPerSecond} vs ${oneBig.tokensPerSecond}`);
 });
@@ -183,6 +184,35 @@ test('a score saved before both cards were counted is still from this computer',
   assert.equal(gpuCardsName({ model: 'NVIDIA GeForce RTX 3090', cards: [{ model: 'NVIDIA GeForce RTX 3090' }, { model: 'NVIDIA GeForce RTX 3090' }] }), '2 × NVIDIA GeForce RTX 3090');
   assert.equal(gpuCardsName({ model: 'RTX 5080', cards: [{ model: 'RTX 5080' }, { model: 'RTX 5070' }] }), 'RTX 5080 + RTX 5070');
   assert.equal(gpuCardsName({ model: 'RTX 4070' }), 'RTX 4070');
+});
+
+test('a Match Score on two cards is stamped with both cards and what they hold, and still counts as measured here', () => {
+  // An RTX 4070 + RTX 3070 PC used to stamp "RTX 4070 · 20 GB VRAM": one card's name with both cards' memory.
+  const gpu = {
+    model: 'NVIDIA GeForce RTX 4070', vramGb: 20, driverVersion: '610.88',
+    cards: [{ model: 'NVIDIA GeForce RTX 4070', vramGb: 12 }, { model: 'NVIDIA GeForce RTX 3070', vramGb: 8 }],
+  };
+  const both = 'NVIDIA GeForce RTX 4070 + NVIDIA GeForce RTX 3070';
+  assert.equal(gpuCardsName(gpu), both);
+  // App.tsx stamps the cards' name with what they hold together (rigStampForModel).
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.ok(app.includes('const cardsName = gpuCardsName(system.gpu);'));
+  assert.ok(app.includes('{ gpu: cardsName, vramGb: system.gpu.vramGb, driverVersion: system.gpu.driverVersion || undefined }'));
+
+  // The same PC, as the drift check sees it: the first card and both, each with its memory.
+  const here = { gpuModel: gpu.model, cardsName: both, vramGb: 20, cardVramGb: 12 };
+  const stamped = (rig) => ({ model: 'qwen3:14b', rig });
+  assert.equal(scoreDrift(stamped({ gpu: both, vramGb: 20 }), here), null);
+  assert.equal(scoreDrift(stamped({ gpu: 'NVIDIA GeForce RTX 4070', vramGb: 12 }), here), null, 'a stamp from before 0.13.0 named the first card and its own memory');
+  assert.equal(scoreDrift(stamped({ gpu: 'NVIDIA GeForce RTX 3060', vramGb: 12 }), here), 'hardware-changed');
+  assert.equal(scoreDrift(stamped({ gpu: both, vramGb: 20 }), { gpuModel: 'NVIDIA GeForce RTX 4070', vramGb: 12 }), 'hardware-changed', 'one of the cards on its own is another computer');
+
+  // The grade uses the score's own speed only when it was measured on this computer.
+  const hardware = { vramGb: 20, gpu: gpu.model, ...cardSplit(gpu.cards) };
+  assert.equal(hardware.cardsName, both);
+  const score = { model: 'qwen3:14b', tokensPerSecond: 33, sobriety: 90, rig: { gpu: both, vramGb: 20 } };
+  assert.equal(gradeRow(row('qwen3:14b', '14B', 9.3), hardware, { score }).tokensPerSecond, 33);
+  assert.notEqual(gradeRow(row('qwen3:14b', '14B', 9.3), hardware, { score: { ...score, rig: { gpu: 'NVIDIA GeForce RTX 3060', vramGb: 12 } } }).tokensPerSecond, 33);
 });
 
 test('the command-line fit check names both cards and grades for them together', () => {
