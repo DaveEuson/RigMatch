@@ -56,6 +56,32 @@ test('money, shell variables and code are left alone', () => {
   assert.match(render('```sh\n$$ x $$\n```'), /<code class="language-sh">\$\$ x \$\$\n<\/code>/);
 });
 
+test('escaped brackets, a price after its number and words in \\( \\) are not formulas', () => {
+  // Seen in real answers, 2026-12-24: each was drawn as maths.
+  for (const [text, shown] of [
+    ['Use arr\\[0\\] and arr\\[1\\] here.', 'Use arr[0] and arr[1] here.'],
+    ['Plans: 5$/month and 10$/month.', 'Plans: 5$/month and 10$/month.'],
+    ['Read \\(the docs\\) first.', 'Read (the docs) first.'],
+    ['See \\[Note\\] and \\(a longer aside\\).', 'See [Note] and (a longer aside).'],
+  ]) {
+    const html = render(text);
+    assert.equal(count(html, 'math'), 0, text);
+    assert.equal(html, `<p>${shown}</p>\n`, text);
+  }
+  // Its own line too: a lone escaped bracket is not a display block.
+  assert.equal(count(render('Steps:\n\\[Note\\]\nDone.'), 'math'), 0);
+  // Digits with a sign between them, a letter, a power or a TeX command are still maths in every delimiter.
+  for (const [text, formulas] of [
+    ['So $2 + 2 = 4$ and \\(1+1=2\\) and \\[10 = 5 + 5\\].', 3],
+    ['Let \\(x\\) be \\(2^{10}\\), and $n_i$ with \\(\\alpha\\).', 4],
+    ['Then \\[f(x) = 2x\\] holds.', 1],
+  ]) {
+    const html = render(text);
+    assert.equal(count(html, 'math'), formulas, text);
+    assert.doesNotMatch(html, /\$|\\[[(]/, text);
+  }
+});
+
 test('TeX it cannot read is shown as written, and cannot carry HTML', () => {
   assert.equal(render('Look: $\\notacommand{x}$.'), '<p>Look: $\\notacommand{x}$.</p>\n');
   const html = render('$\\notacommand{<img src=x onerror=alert(1)>}$');
