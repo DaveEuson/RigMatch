@@ -107,6 +107,19 @@ test('a score measured on another computer, or another card, is not the Top Matc
   assert.equal(topPickToKeep(rows, scores, VRAM, undefined, 'RTX 4070'), 'here:7b');
 });
 
+test('on two cards, a score stamped with both cards is this computer\'s, and so is an older one naming the first', () => {
+  const rows = [row('both:7b'), row('first:7b'), row('other:7b')];
+  const scores = {
+    'both:7b': { ...score('both:7b', 85), rig: { gpu: 'RTX 4070 + RTX 3070', vramGb: 20 } },
+    'first:7b': { ...score('first:7b', 80), rig: { gpu: 'RTX 4070', vramGb: 12 } },
+    'other:7b': { ...score('other:7b', 95), rig: { gpu: 'RTX 3060', vramGb: 12 } },
+  };
+  const pick = (candidates) => getRigPick(candidates, scores, 20, undefined, 'RTX 4070', 12, 'RTX 4070 + RTX 3070')?.row.displayName;
+  assert.equal(pick(rows), 'both:7b');
+  assert.equal(pick(rows.filter((candidate) => candidate.displayName !== 'both:7b')), 'first:7b');
+  assert.equal(topPickToKeep(rows, scores, 20, undefined, 'RTX 4070', 12, 'RTX 4070 + RTX 3070'), 'both:7b');
+});
+
 test('a top scorer that was already deleted does not make the sweep delete everything', () => {
   const rows = [row('gone:7b', { installed: false }), row('a:7b'), row('b:7b')];
   const scores = { 'gone:7b': score('gone:7b', 99), 'a:7b': score('a:7b', 75) };
@@ -125,8 +138,8 @@ test('"Everything, including X" is offered only when X is one of the models dele
   assert.ok(dialogs.includes('const topPickDeletable = Boolean(topPickName && installedRows.some((row) => row.displayName === topPickName));'));
   assert.ok(dialogs.includes('{topPickDeletable && topPickName && ('));
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf-8');
-  assert.ok(app.includes('topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb)'));
-  assert.ok(app.includes('getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb)'),
+  assert.ok(app.includes('topPickToKeep(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb, cardsName)'));
+  assert.ok(app.includes('getRigPick(modelRows, modelScores, system.gpu.vramGb, clearedTopMatches, system.gpu.model, oneCardGb, cardsName)'),
     'the screen and the sweep pick the Top Match the same way');
 });
 
