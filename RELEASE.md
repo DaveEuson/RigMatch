@@ -32,19 +32,19 @@ npm run compare:ollama-speed -- --model qwen3:1.7b
 ```
 
 **Use `npm run typecheck`, never `tsc -p tsconfig.json`.** The root config is a
-solution file (`"files": []` with references), so `-p` type-checks *nothing*
+solution file (`"files": []` with references), so `-p` type-checks nothing
 and exits 0. It looks exactly like a clean run. `typecheck` is `tsc -b`, which
 builds the referenced projects; `tsc -b --force` when you want to be sure an
-incremental cache is not answering for you.
+incremental cache isn't answering for you.
 
 `sweep`, `gates`, `smoke:ui` and `audit:screens` are the checks that catch the
-failures the unit tests structurally cannot: a starting state nobody was in,
+failures the unit tests can't: a starting state nobody was in,
 code that exists twice and drifted, a claim in the source that stopped matching
-reality, a window that does not fit the screen. They were added over 0.6 and 0.7
+reality, a window that doesn't fit the screen. They were added over 0.6 and 0.7
 and were missing from this list, which is how the list came to describe a
-smaller release process than the one actually run.
+smaller release process than the one we ran.
 
-If `qwen3:1.7b` is not installed, any small installed thinking model (for
+If `qwen3:1.7b` isn't installed, any small installed thinking model (for
 example `qwen3.5:0.8b`) covers the same thinking-mode check. The smoke must
 show the empty answers from default mode coming back as real answers in
 RigMatch mode.
@@ -144,8 +144,8 @@ git diff "$(git describe --tags --abbrev=0)" -- src/lib/scoring.ts src/lib/rigSc
 - The release body includes the macOS unsigned beta first-launch note. It goes out the moment the tag is pushed, so it has to be right beforehand.
 - `SHA256SUMS.txt` is generated and uploaded with the release.
 - The nested `RigMatch.AI-main/` scratch folder is not committed or included.
-- **Artifacts are NOT drafts.** The workflow publishes on a `v*` tag with `draft: false`, and anything not matching nightly/alpha/canary/preview is marked Latest immediately. Smoke-test before tagging, not after. To build without publishing, run the workflow via `workflow_dispatch`. The release job is gated on `refs/tags/`, so that run produces artifacts and publishes nothing. Then run the install smoke on that build's artifacts, still before tagging: `gh workflow run post-release-install-smoke.yml -f run_id=<that run's id>`. After publishing, run it again with `-f tag=<tag>`: a release made by the workflow does not start it.
-- **After publishing, `rigmatch-fit` goes to npm from the same tag.** Dave does this himself (it needs his npm sign-in and 2FA): follow `docs/publishing-cli.md`.
+- **Artifacts are NOT drafts.** The workflow publishes on a `v*` tag with `draft: false`, and anything not matching nightly/alpha/canary/preview is marked Latest immediately. Smoke-test before tagging, not after. To build without publishing, run the workflow via `workflow_dispatch`. The release job is gated on `refs/tags/`, so that run produces artifacts and publishes nothing. Then run the install smoke on that build's artifacts, still before tagging: `gh workflow run post-release-install-smoke.yml -f run_id=<that run's id>`. After publishing, run it again with `-f tag=<tag>`: a release made by the workflow doesn't start it.
+- **After publishing, `rigmatch-fit` goes to npm from the same tag.** I do this myself (it needs my npm sign-in and 2FA): follow `docs/publishing-cli.md`.
 
 ## Logs for beta reports
 
@@ -159,7 +159,7 @@ Ask testers for:
 - Repro steps
 - Relevant app log lines from **Open logs folder**
 
-Do not ask testers to share private prompts unless they are comfortable doing so.
+Don't ask testers to share private prompts unless they're comfortable with it.
 
 ## Rollback
 
@@ -171,4 +171,4 @@ To roll back:
 4. Keep the app user-data folder intact unless a clean reset is required.
 5. If model state looks wrong, click **Check Local** to refresh from Ollama.
 
-Rollback should not delete Ollama models. Ollama model cleanup should only happen through explicit user action in RigMatch or Ollama.
+Rollback shouldn't delete Ollama models. Cleaning up Ollama models should only happen when the user does it themselves in RigMatch or Ollama.

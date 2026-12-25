@@ -179,7 +179,7 @@ export function ModelCabinet({
   /** The chip's name, which sets a Mac's memory speed in the Fit grade. */
   gpuModel?: string;
   /** Two or more cards that split models (SystemProfile gpu.cards): the Fit grade says so. */
-  gpuCards?: ReadonlyArray<{ vramGb: number }>;
+  gpuCards?: ReadonlyArray<{ model: string; vramGb: number }>;
   /** The KV cache the local Ollama runs, which sets how long a chat fits. */
   kvCache?: KvCacheType;
   platform: string;

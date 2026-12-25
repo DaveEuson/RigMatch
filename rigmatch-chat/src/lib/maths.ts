@@ -12,13 +12,15 @@ import type { MarkedExtension, Tokens } from "marked";
  * one only after a character and not before a letter or digit. "$5 and $10" and
  * "$HOME/$USER" stay as they are. Some models put spaces inside the signs
  * (qwen3 writes `$ u = 0 $`), and then what is between them has to look like a
- * formula: "$ 5 and $ 10" does not.
+ * formula: "$ 5 and $ 10" does not. `\[` and `\(` are also how Markdown
+ * escapes a bracket ("arr\[0\]", "\(the docs\)"), and "5$/month and 10$/month"
+ * closes a `$`, so those three take a word inside them as text too.
  */
-const INLINE: { rule: RegExp; display: boolean; only?: (tex: string) => boolean }[] = [
-  { rule: /^\$\$((?:\\[\s\S]|[^\\$])+?)\$\$/, display: true },
-  { rule: /^\\\[([\s\S]+?)\\\]/, display: true },
-  { rule: /^\\\(([\s\S]+?)\\\)/, display: false },
-  { rule: /^\$(?![\s$])((?:\\[^\n]|[^\\$\n])*?(?:\\[^\n]|[^\\$\s]))\$(?![\p{L}\p{N}$])/u, display: false },
+const INLINE: { rule: RegExp; display: boolean; only: (tex: string) => boolean }[] = [
+  { rule: /^\$\$((?:\\[\s\S]|[^\\$])+?)\$\$/, display: true, only: () => true },
+  { rule: /^\\\[([\s\S]+?)\\\]/, display: true, only: hasNoWord },
+  { rule: /^\\\(([\s\S]+?)\\\)/, display: false, only: hasNoWord },
+  { rule: /^\$(?![\s$])((?:\\[^\n]|[^\\$\n])*?(?:\\[^\n]|[^\\$\s]))\$(?![\p{L}\p{N}$])/u, display: false, only: hasNoWord },
   { rule: /^\$((?:\\[^\n]|[^\\$\n])+?)\$(?![\p{L}\p{N}$])/u, display: false, only: looksLikeMaths },
 ];
 
@@ -27,6 +29,13 @@ function looksLikeMaths(tex: string): boolean {
   if (/[\\^_]/.test(tex)) return true;
   if (/\p{L}{3}/u.test(tex)) return false;
   return /^\s*\p{L}\s*$/u.test(tex) || (/\p{L}/u.test(tex) && /[=<>+]/.test(tex));
+}
+
+/** A TeX command, a power or an index; or else no word in it, and a letter or a sign between digits ("0" on its own is an index into arr\[0\]). */
+function hasNoWord(tex: string): boolean {
+  if (/[\\^_]/.test(tex)) return true;
+  if (/\p{L}{3}/u.test(tex)) return false;
+  return /\p{L}/u.test(tex) || /[=<>+*/×÷-]/.test(tex);
 }
 const BLOCK = /^ {0,3}(?:\$\$((?:\\[\s\S]|[^\\$])+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n+|$)/;
 
@@ -71,6 +80,8 @@ export const mathsExtension: MarkedExtension = {
       tokenizer(src) {
         const match = BLOCK.exec(src);
         if (!match) return undefined;
+        // An escaped bracket on a line of its own ("\[Note\]") is not a formula either.
+        if (match[1] === undefined && !hasNoWord(match[2])) return undefined;
         return { type: "mathsBlock", raw: match[0], tex: match[1] ?? match[2], display: true };
       },
       renderer,
@@ -82,7 +93,7 @@ export const mathsExtension: MarkedExtension = {
       tokenizer(src) {
         for (const { rule, display, only } of INLINE) {
           const match = rule.exec(src);
-          if (match && (!only || only(match[1]))) return { type: "mathsInline", raw: match[0], tex: match[1], display };
+          if (match && only(match[1])) return { type: "mathsInline", raw: match[0], tex: match[1], display };
         }
         return undefined;
       },

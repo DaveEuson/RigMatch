@@ -13,7 +13,7 @@ import { downloadMatchCard } from '../lib/matchCard';
 import type { ListTestResult } from '../lib/modelCatalog';
 import { buildFeedbackUrl } from '../lib/feedback';
 import { buildBugReportUrl, buildDiagnosticsText, buildShareableScorecard, getNavLabel, getRankedModelScores, getRecentModelScores, getTaskTopPicks, getThemeLabel } from '../lib/modelCatalog';
-import { largestCardGb } from '../lib/modelGrade';
+import { gpuCardsName, largestCardGb } from '../lib/modelGrade';
 import { MATCH_GRADE_BAND_ROWS } from '../lib/scoreReference';
 import type { SettingsSectionId } from '../lib/settingsSections';
 import { buildSettingsRail } from '../lib/settingsSections';
@@ -167,6 +167,7 @@ export function UtilityPanel({
     const installed = ollama.models.find((m) => m.name === score.model || m.model === score.model);
     return scoreDrift(score, {
       gpuModel: system.gpu.model,
+      cardsName: gpuCardsName(system.gpu),
       vramGb: system.gpu.vramGb,
       cardVramGb: largestCardGb(system.gpu),
       modelDigest: installed?.digest,
@@ -523,6 +524,7 @@ export function UtilityPanel({
                 const installed = ollama.models.find((m) => m.name === score.model || m.model === score.model);
                 const drift = scoreDrift(score, {
                   gpuModel: system.gpu.model,
+                  cardsName: gpuCardsName(system.gpu),
                   vramGb: system.gpu.vramGb,
                   cardVramGb: largestCardGb(system.gpu),
                   modelDigest: installed?.digest,

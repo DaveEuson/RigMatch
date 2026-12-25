@@ -78,14 +78,16 @@ export type GradeHardware = {
    */
   cardCount?: number;
   cardVramGb?: number;
+  /** The cards' one name, as a score made on them is stamped (gpuCardsName); gpu is then the first card alone. */
+  cardsName?: string;
   /** The KV cache the local Ollama runs (ollamaSettings.cjs); f16, its default, when not given. */
   kvCache?: KvCacheType;
 };
 
 /** The card figures a grade needs from a profile's list of cards; nothing for one card. */
-export function cardSplit(cards: ReadonlyArray<{ vramGb: number }> | undefined): Pick<GradeHardware, 'cardCount' | 'cardVramGb'> {
+export function cardSplit(cards: ReadonlyArray<{ model: string; vramGb: number }> | undefined): Pick<GradeHardware, 'cardCount' | 'cardVramGb' | 'cardsName'> {
   return cards && cards.length > 1
-    ? { cardCount: cards.length, cardVramGb: Math.max(...cards.map((card) => card.vramGb)) }
+    ? { cardCount: cards.length, cardVramGb: Math.max(...cards.map((card) => card.vramGb)), cardsName: gpuCardsName({ model: cards[0].model, cards }) }
     : {};
 }
 
@@ -795,7 +797,7 @@ export function gradeModel(row: GradeRow, hardware: GradeHardware, evidence: Gra
  */
 function measuredHere(score: TestedModelScore | undefined, hardware: GradeHardware): TestedModelScore | undefined {
   if (!score) return undefined;
-  const drift = scoreDrift(score, { gpuModel: hardware.gpu, vramGb: hardware.vramGb, cardVramGb: hardware.cardVramGb });
+  const drift = scoreDrift(score, { gpuModel: hardware.gpu, cardsName: hardware.cardsName, vramGb: hardware.vramGb, cardVramGb: hardware.cardVramGb });
   return drift === 'measured-elsewhere' || drift === 'hardware-changed' ? undefined : score;
 }
 

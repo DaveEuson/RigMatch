@@ -1,6 +1,6 @@
 # Scoreboard
 
-Speed score results from many computers, anonymous, grouped by graphics card. It runs as a Cloudflare Worker on the free plan with a D1 database: nothing runs on your PC, and the Worker only runs when a request comes in.
+Speed score results from many computers, anonymous, grouped by graphics card. It runs as a Cloudflare Worker on the free plan with a D1 database. Nothing runs on your PC, and the Worker only runs when a request comes in.
 
 - `worker.ts`: the Worker's entry
 - `scoreboard.ts`: what it does: take a result, check it, keep it, serve the board
@@ -25,11 +25,11 @@ Past a limit, the Worker returns errors until midnight UTC, and nothing is bille
 
 ## Set it up (once, about 20 minutes)
 
-Done on 2026-12-23: it runs at https://rigmatch-scoreboard.rigmatch.workers.dev. Don't rename the `workers.dev` subdomain in the Cloudflare dashboard: released copies of the app send results to that address. The steps are here in case it has to be set up again.
+Live since 2026-12-23 at https://rigmatch-scoreboard.rigmatch.workers.dev. Don't rename the `workers.dev` subdomain in the Cloudflare dashboard. Released copies of the app send results to that address. The steps are here in case it has to be set up again.
 
 Run these in a terminal, in this `scoreboard` folder. `npx` fetches Wrangler, Cloudflare's own command-line tool, pinned to 4.152.0.
 
-1. Make a free Cloudflare account at https://dash.cloudflare.com/sign-up and turn on two-factor login. The free Workers plan doesn't ask for a card. If any step here does, stop there: all of this is meant to run without one.
+1. Make a free Cloudflare account at https://dash.cloudflare.com/sign-up and turn on two-factor login. The free Workers plan doesn't ask for a card. If any step here does, stop there. All of this is meant to run without one.
 2. Log Wrangler in. A browser page opens; approve it there:
    ```
    npx --yes wrangler@4.152.0 login
@@ -38,7 +38,7 @@ Run these in a terminal, in this `scoreboard` folder. `npx` fetches Wrangler, Cl
    ```
    npx --yes wrangler@4.152.0 d1 create rigmatch-scoreboard
    ```
-   It prints a `database_id`. Put it in `wrangler.toml` as `database_id`. The id isn't secret: only your logged-in account can use it.
+   It prints a `database_id`. Put it in `wrangler.toml` as `database_id`. The id isn't secret. Only your logged-in account can use it.
 4. Make the tables:
    ```
    npx --yes wrangler@4.152.0 d1 migrations apply rigmatch-scoreboard --remote
@@ -54,7 +54,7 @@ Run these in a terminal, in this `scoreboard` folder. `npx` fetches Wrangler, Cl
    - `SCOREBOARD_URL` in `electron/scoreboard.cjs`. The app's Share button stays hidden while it's empty.
    - `SCOREBOARD_URL` in `site/scoreboard.html`, the public board page. It shows "opens soon" while it's empty.
 
-   `tests/scoreboardShare.test.mjs` fails if the two differ. The board page goes live on the next push to main; the Share button reaches people with the next release.
+   `tests/scoreboardShare.test.mjs` fails if the two differ. The board page goes live on the next push to main. The Share button reaches people with the next release.
 
 To try the app against a scoreboard on your own PC, run `npx --yes wrangler@4.152.0 dev` in this folder and start RigMatch with `RIGMATCH_SCOREBOARD_URL=http://127.0.0.1:8787`. The app takes that variable only as a local address.
 

@@ -7,8 +7,8 @@ and Tauri 2.11.3.
 
 ## What the advisory says
 
-`VariantStrIter::impl_get` — used by the `Iterator` and `DoubleEndedIterator`
-impls for that type — passes an immutable `&p` to a C function that writes
+`VariantStrIter::impl_get` (used by the `Iterator` and `DoubleEndedIterator`
+impls for that type) passes an immutable `&p` to a C function that writes
 through it as an out-parameter. Recent Rust compilers discard those writes under
 optimization, so `CStr::from_ptr` then receives NULL and dereferences it.
 
@@ -30,11 +30,11 @@ let p = std::ffi::CStr::from_ptr(p);
 ```
 
 The impact is a crash (NULL dereference), not memory corruption an attacker
-steers. It is a denial of service in the process that hits it.
+steers. It's a denial of service in the process that hits it.
 
 ## Why it does not affect the Windows build
 
-glib enters the graph only through the GTK stack — `atk`, `cairo-rs`, `gdk`,
+glib enters the graph only through the GTK stack: `atk`, `cairo-rs`, `gdk`,
 `gdk-pixbuf`, `gdkx11`, `gio`, `gtk`, `javascriptcore-rs`, `libappindicator`,
 `pango`, `soup3`, `webkit2gtk`. All of those are Linux-only. Windows Tauri
 renders through WebView2.
@@ -58,11 +58,11 @@ code at all.
 ## Why it cannot simply be upgraded
 
 - glib latest: 0.22.8 (0.20.0+ carries the fix)
-- Tauri latest: 2.11.5 — we are on 2.11.3, a patch release apart
+- Tauri latest: 2.11.5 (we are on 2.11.3, a patch release apart)
 - **`gtk` (gtk3-rs) latest: 0.18.2, last published December 2024**
 
 `gtk` 0.18.2 requires glib `^0.18`, and Tauri v2's Linux path runs on
-webkit2gtk, which is GTK3. There is therefore no combination of published
+webkit2gtk, which is GTK3. So there's no combination of published
 versions that reaches glib 0.20 while keeping Tauri v2 on Linux. Dependabot's
 "cannot update to a non-vulnerable version" is accurate, not a limitation of its
 resolver.
@@ -70,19 +70,19 @@ resolver.
 ## Why it is currently unreachable even on Linux
 
 `VariantStrIter` has exactly one public constructor: `Variant::array_iter_str()`
-(`glib-0.18.5/src/variant.rs:843`). Nothing outside glib itself calls it —
-checked across every crate source in the resolved tree. GTK's own C internals
-cannot reach it either; it is Rust-side sugar for iterating a GVariant string
+(`glib-0.18.5/src/variant.rs:843`). Nothing outside glib itself calls it. We
+checked every crate source in the resolved tree. GTK's own C internals
+can't reach it either. It's Rust-side sugar for iterating a GVariant string
 array, and no code in this dependency graph asks for one.
 
 (Two greps that look like hits are substrings, not calls: `to_writer_strict` in
 `bitflags`, `custom_writer_struct` in `tracing-subscriber`.)
 
-So on Linux today the vulnerable function is present but never invoked.
+So on Linux today the vulnerable function is present but never called.
 
 ## Re-checked 2026-08-21, before the first tested Linux build
 
-Option 2 — wait for upstream — is now closed rather than merely unlikely.
+Option 2 (wait for upstream) is now closed, not just unlikely.
 
 ```
 cargo search gtk
@@ -91,36 +91,36 @@ cargo search tauri
   tauri = "2.11.5" # we are on 2.11.3
 ```
 
-`gtk` is not simply frozen at 0.18.2; it is now published carrying an
+`gtk` isn't just frozen at 0.18.2; it's now published carrying an
 UNMAINTAINED notice pointing at gtk4. It requires glib `^0.18`, and Tauri v2's
-Linux backend is webkit2gtk, which is GTK3. There is no dependency bump that
-reaches glib 0.20 while Tauri v2 runs on Linux, and there will not be one — the
-crate that pins it has stopped moving.
+Linux backend is webkit2gtk, which is GTK3. There's no dependency bump that
+reaches glib 0.20 while Tauri v2 runs on Linux, and there won't be one, because
+the crate that pins it has stopped moving.
 
-The reachability analysis above was re-verified against the current lockfile on
+We re-checked the reachability analysis above against the current lockfile on
 the same date: nothing outside glib itself calls `array_iter_str`, the only
 public constructor of `VariantStrIter`. glib is still locked at 0.18.5.
 
-So the choice is narrower than it looked. It is now between patching a fork of
-an unmaintained crate, and accepting a documented, re-verified unreachability —
+So the choice is narrower than it looked. It's now between patching a fork of
+an unmaintained crate and accepting a documented, re-verified unreachability,
 not between fixing it and waiting.
 
 Worth weighing against option 1: a `[patch.crates-io]` fork is itself a
 supply-chain claim. It asks anyone auditing the build to trust a private fork of
 glib in place of the published crate, to fix a function that is never called.
-That is not obviously the safer of the two.
+That isn't obviously the safer of the two.
 
 ## What changed in the build path
 
 The guard was wired into `npm run dist:linux` and `pack:linux`, and the GitHub
-release workflow calls `electron-builder` directly — so it never ran there. The
+release workflow calls `electron-builder` directly, so it never ran there. The
 Linux artifacts on v0.6.0-beta were built without it. The workflow now runs
 `check-linux-advisories.mjs` on Linux jobs, which means a Linux release will
-fail until this decision is recorded here or `--force` is given deliberately.
+fail until this decision is recorded here or `--force` is given on purpose.
 
 ## The decision
 
-**Windows:** accepted, no action. The code is not in the binary.
+**Windows:** accepted, no action. The code isn't in the binary.
 
 **Linux: accepted, 2026-08-21.** Recorded in `docs/accepted-advisories.json`,
 pinned to glib 0.18.5.
@@ -128,23 +128,22 @@ pinned to glib 0.18.5.
 Three things decided it, in order of weight:
 
 1. **The function is never called.** `VariantStrIter` has one public
-   constructor, and nothing outside glib itself calls it — verified when this
+   constructor, and nothing outside glib itself calls it, verified when this
    was written and re-verified against the current lockfile on the date above.
 2. **There is nowhere to move to.** gtk3-rs is published UNMAINTAINED and pins
-   glib `^0.18`; Tauri v2's Linux backend is GTK3. This will not resolve by
-   waiting, so "unreachable for now" is the permanent state of affairs rather
-   than a holding position.
+   glib `^0.18`; Tauri v2's Linux backend is GTK3. This won't resolve by
+   waiting, so "unreachable for now" is permanent, not a holding position.
 3. **The fork would cost more than it buys.** A `[patch.crates-io]` fork asks
    anyone auditing this build to trust a private glib in place of the published
-   crate, in order to fix a function nothing calls, whose worst case is a crash
+   crate, to fix a function nothing calls, whose worst case is a crash
    rather than a compromise. For an app whose case rests on being readable,
-   that is a real cost paid against a theoretical one.
+   that's a real cost paid against a theoretical one.
 
-The acceptance is pinned to the version deliberately. If glib resolves to a
+The acceptance is pinned to the version on purpose. If glib resolves to a
 different affected version, the reachability analysis above no longer describes
-what is being shipped, and the guard refuses again rather than treating the
-question as settled. `--force` still exists and still mutes everything; it is
-not how this was accepted.
+what's being shipped, and the guard refuses again rather than treating the
+question as settled. `--force` still exists and still mutes everything; it isn't
+how this was accepted.
 
 ### The options as they stood
 

@@ -1,18 +1,18 @@
 # Publishing rigmatch-fit to npm
 
-`rigmatch-fit` (the `cli/` folder) is published to npm under Dave's account, once per app release, after the release is out. Its version follows the app's: the release bump sets `"version"` in `cli/package.json` along with the others.
+I publish `rigmatch-fit` (the `cli/` folder) to npm from my account, once per app release, after the release is out. Its version follows the app's: the release bump sets `"version"` in `cli/package.json` along with the others.
 
 ## Before the first publish on a PC
 
 - **Two-factor sign-in has to be on for the npm account.** Without it, `npm publish` stops with `403 Forbidden ... Two-factor authentication or granular access token with bypass 2fa enabled is required to publish packages`. Turn it on at npmjs.com under Account → Two-Factor Authentication, then publish.
-- **Keep two security keys on the account, and the recovery codes somewhere you'll find them.** npm's two-factor sign-in asks for a security key, and a passkey counts: one saved in Windows (it shows under Windows Settings → Accounts → Passkeys) and one on your phone. With only one and it lost, the way back in is a recovery code, and **using a recovery code puts a 72-hour hold on the account**: no publishing, no tokens, no settings changes. That happened on 2026-11-11.
-- `npm login` opens the browser to sign in. It is needed once per PC, and again whenever `npm whoami` says you're signed out or fails with `401 Unauthorized` (the sign-in saved in `C:\Users\davee\.npmrc` has expired).
+- **Keep two security keys on the account, and the recovery codes somewhere you'll find them.** npm's two-factor sign-in asks for a security key, and a passkey counts: one saved in Windows (it shows under Windows Settings → Accounts → Passkeys) and one on your phone. If you have only one and lose it, the way back in is a recovery code, and using a recovery code puts a 72-hour hold on the account: no publishing, no tokens, no settings changes. That happened on 2026-11-11.
+- `npm login` opens the browser to sign in. It's needed once per PC, and again whenever `npm whoami` says you're signed out or fails with `401 Unauthorized` (the sign-in saved in `C:\Users\davee\.npmrc` has expired).
 
 ## Publishing, after the release is out
 
-Publish from the release tag, not from `main`: `main` may already hold work for the next release, and the npm package should be exactly the code the release was built from.
+Publish from the release tag, not from `main`. `main` may already hold work for the next release, and the npm package should be exactly the code the release was built from.
 
-Run these in PowerShell, one at a time, with the tag of the release you just published (`v0.12.0-beta` below).
+Run these in PowerShell, one at a time, with the tag of the release you just published (`v0.13.0-beta` below).
 
 If `C:\Users\davee\rigmatch-publish` is still there from last time, delete it first, or the clone stops with "already exists":
 
@@ -21,7 +21,7 @@ Remove-Item -Recurse -Force C:\Users\davee\rigmatch-publish
 ```
 
 ```bash
-git clone --branch v0.12.0-beta --depth 1 https://github.com/DaveEuson/RigMatch.git C:\Users\davee\rigmatch-publish
+git clone --branch v0.13.0-beta --depth 1 https://github.com/DaveEuson/RigMatch.git C:\Users\davee\rigmatch-publish
 ```
 
 ```bash
@@ -85,7 +85,7 @@ npx --yes rigmatch-fit@latest
 
 It should print "RigMatch fit check", this PC's card, and the table.
 
-Afterwards, delete `C:\Users\davee\rigmatch-publish`. It is only a copy of the release, and the build left a `LICENSE` file in `cli/`.
+Afterwards, delete `C:\Users\davee\rigmatch-publish`. It's only a copy of the release, and the build left a `LICENSE` file in `cli/`.
 
 ## Between releases
 
