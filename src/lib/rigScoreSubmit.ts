@@ -171,7 +171,9 @@ export function submissionFor(result: ShareableResult, id: string): SubmissionCh
     gpuShare: result.gpuShare,
     gpu: result.stamp.gpu,
     vramGb: result.stamp.vramGb ?? null,
-    driverVersion: result.stamp.driverVersion ?? null,
+    // A Mac's stamp says 'Apple Metal' where there is no driver version to
+    // read (main.cjs); the scoreboard takes a version or nothing.
+    driverVersion: result.stamp.driverVersion && VERSION.test(result.stamp.driverVersion) ? result.stamp.driverVersion : null,
     ollamaVersion: result.stamp.ollamaVersion ?? null,
     appVersion: result.stamp.appVersion,
   });

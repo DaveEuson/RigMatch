@@ -22,7 +22,7 @@ const { handleRequest } = await import('../scoreboard/scoreboard.ts');
 const standard = RIG_TIERS.find((tier) => tier.id === 'standard');
 
 /** A real Standard result, made by the app's own code from a runner's answer. */
-function savedResult({ gpu = 'NVIDIA GeForce RTX 3060', digest = RIG_REFERENCES.standard.modelDigest } = {}) {
+function savedResult({ gpu = 'NVIDIA GeForce RTX 3060', digest = RIG_REFERENCES.standard.modelDigest, vramGb = 12, driverVersion = '610.88' } = {}) {
   const outcome = assembleTierResult(standard, {
     status: 'done',
     runs: [0.99, 1, 1.01].map((wobble) => ({
@@ -37,7 +37,7 @@ function savedResult({ gpu = 'NVIDIA GeForce RTX 3060', digest = RIG_REFERENCES.
     ollamaVersion: '0.35.1',
     modelDigest: digest,
     quantization: 'Q4_K_M',
-    machine: { gpu, vramGb: 12, driverVersion: '610.88', appVersion: '0.12.0' },
+    machine: { gpu, vramGb, driverVersion, appVersion: '0.12.0' },
   }, '2026-12-23T10:00:00.000Z');
   assert.equal(outcome.kind, 'measured');
   return outcome.result;
@@ -88,6 +88,28 @@ test('a shared result reaches the real scoreboard and stands on its board', asyn
     assert.equal(cards.cards.length, 1);
     assert.equal(cards.cards[0].gpu, 'NVIDIA GeForce RTX 3060');
     assert.equal(cards.cards[0].results, 1);
+  } finally {
+    await board.close();
+  }
+});
+
+test('a Mac, whose driver is Metal and not a version, shares with no driver named', async () => {
+  // main.cjs stamps 'Apple Metal' where systeminformation reports no driver on
+  // macOS. The scoreboard takes a version or nothing, so the stamp's word for
+  // the driver stays home and the rest of the result goes.
+  const mac = savedResult({ gpu: 'Apple M4', vramGb: 16, driverVersion: 'Apple Metal' });
+  assert.equal(mac.stamp.driverVersion, 'Apple Metal');
+  const checked = submissionFor(mac, randomUUID());
+  assert.equal(checked.ok, true, checked.error);
+  assert.equal(checked.submission.driverVersion, null);
+  assert.equal(checked.submission.gpu, 'Apple M4');
+
+  const board = await localScoreboard();
+  try {
+    const env = { RIGMATCH_SCOREBOARD_URL: board.url };
+    assert.deepEqual(await scoreboard.shareRigResult(checked.submission, { env }), { ok: true, duplicate: false });
+    const cards = await (await fetch(`${board.url}/v1/cards?tier=standard`)).json();
+    assert.equal(cards.cards[0].gpu, 'Apple M4');
   } finally {
     await board.close();
   }
