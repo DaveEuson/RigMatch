@@ -241,3 +241,13 @@ test('the app, the site\'s board page and the link rules agree on the scoreboard
   // The board page builds its rows with textContent: a card's name comes from whoever shared it.
   assert.equal(/innerHTML|insertAdjacentHTML|document\.write/.test(page), false);
 });
+
+test('the site\'s home and press pages link to the board page from the top bar and the footer', () => {
+  for (const file of ['index.html', 'press.html']) {
+    const page = readFileSync(new URL(`../site/${file}`, import.meta.url), 'utf8');
+    const topBar = page.slice(page.indexOf('<nav class="site-nav"'), page.indexOf('</nav>'));
+    assert.ok(topBar.includes('<a class="hide-sm" href="./scoreboard.html">Scoreboard</a>'), `${file}: the top bar links to the board`);
+    const footer = page.slice(page.indexOf('<nav aria-label="Footer">'), page.indexOf('</nav>', page.indexOf('<nav aria-label="Footer">')));
+    assert.ok(footer.includes('<a href="./scoreboard.html">Scoreboard</a>'), `${file}: the footer links to the board`);
+  }
+});
