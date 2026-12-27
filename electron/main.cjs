@@ -36,7 +36,7 @@ const { cloudJudgeError, scoreQualityWithJudge } = require('./judgeScoring.cjs')
 const { DRAWING_ANSWER_TOKENS, DRAWING_TIMEOUT_MS, checkDrawing, drawingTimedOut, drawingJudgeMode, drawingNote } = require('./drawingRound.cjs');
 const { noteStillReleasing, runRigTier, unloadOllamaModel } = require('./rigScoreRunner.cjs');
 const { runEndurance } = require('./enduranceRunner.cjs');
-const { scoreboardInfo, shareRigResult } = require('./scoreboard.cjs');
+const { fetchBoard, scoreboardInfo, shareRigResult } = require('./scoreboard.cjs');
 const { runPalCheck } = require('./palCheckRunner.cjs');
 const { runCodingCheck } = require('./codingAgentRunner.cjs');
 const { runDraftCheck } = require('./draftCheckRunner.cjs');
@@ -1244,6 +1244,7 @@ function registerHandlers() {
   // The scoreboard (scoreboard.cjs): one result, sent only when the person presses Share and agrees.
   handleLogged('rigscore:scoreboardInfo', 'rigscore', () => scoreboardInfo());
   handleLogged('rigscore:share', 'rigscore', (_event, submission) => shareRigResult(submission));
+  handleLogged('rigscore:board', 'rigscore', (_event, tier) => fetchBoard(tier));
   handleLogged('endurance:run', 'rigscore', (event, request) => runContextEndurance(request, event.sender));
   handleLogged('pal:run', 'rigscore', (event, request) => runPalConversation(request, event.sender));
   handleLogged('coding:run', 'rigscore', (event, request) => runCodingAgentCheck(request, event.sender));

@@ -3,11 +3,10 @@
 // and electron/scoreboard.cjs sending a result to the real scoreboard code.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { scoreboardDb } from './support/d1Sqlite.mjs';
+import { localScoreboard } from './support/localScoreboard.mjs';
 
 const require = createRequire(import.meta.url);
 const scoreboard = require('../electron/scoreboard.cjs');
@@ -17,7 +16,6 @@ const { submissionFor } = await import('../src/lib/rigScoreSubmit.ts');
 const { SHARE_FIELD_ORDER, shareRows } = await import('../src/lib/rigScoreShare.ts');
 const { markRigResultShared, parseRigHistory } = await import('../src/lib/rigScoreHistory.ts');
 const { createRigSession } = await import('../src/lib/rigScoreSession.ts');
-const { handleRequest } = await import('../scoreboard/scoreboard.ts');
 
 const standard = RIG_TIERS.find((tier) => tier.id === 'standard');
 
@@ -47,30 +45,6 @@ function submission(options) {
   const checked = submissionFor(savedResult(options), randomUUID());
   assert.equal(checked.ok, true, checked.error);
   return checked.submission;
-}
-
-/** The real scoreboard (scoreboard/scoreboard.ts on Node's SQLite) behind a local address. */
-async function localScoreboard() {
-  const env = { DB: scoreboardDb() };
-  const server = createServer(async (req, res) => {
-    const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const body = Buffer.concat(chunks);
-    const request = new Request(`http://${req.headers.host}${req.url}`, {
-      method: req.method,
-      headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.9' },
-      body: req.method === 'GET' || req.method === 'HEAD' ? undefined : body,
-    });
-    const response = await handleRequest(request, env);
-    res.writeHead(response.status, Object.fromEntries(response.headers));
-    res.end(Buffer.from(await response.arrayBuffer()));
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
-  return {
-    url: `http://127.0.0.1:${port}`,
-    close: () => new Promise((resolve) => server.close(resolve)),
-  };
 }
 
 test('a shared result reaches the real scoreboard and stands on its board', async () => {

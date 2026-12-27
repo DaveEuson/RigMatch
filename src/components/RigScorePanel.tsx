@@ -20,6 +20,7 @@ import { describeDisturbance, rigHeadline, tierAvailability, tiersToRun, tooBigT
 import { RIG_SPEED_BANDS, bandRange, promptWaitSeconds, speedBand } from '../lib/rigScoreScale';
 import { rigScoreBusy, rigScoreSession as session, useRigScoreSession } from '../lib/rigScoreLive';
 import { largestCardGb } from '../lib/modelGrade';
+import { boardRows, type RigBoardReply } from '../lib/rigScoreBoard';
 import type { ScoreboardInfo } from '../lib/rigScoreSubmit';
 import type { GpuContention, OllamaStatus, PullProgressUpdate, SystemProfile } from '../types';
 import { CodingAgentCheck } from './CodingAgentCheck';
@@ -90,6 +91,11 @@ export function RigScorePanel({
   // Share shows only once this copy knows where the scoreboard is (electron/scoreboard.cjs).
   const [scoreboard, setScoreboard] = useState<ScoreboardInfo | null>(null);
   const [sharing, setSharing] = useState<RigResult | null>(null);
+  // The board under the tiers: the tier the person picked, or the hero's until they do.
+  const [pickedBoardTier, setPickedBoardTier] = useState<RigTierId | null>(null);
+  const [board, setBoard] = useState<{ tier: RigTierId; reply: RigBoardReply } | null>(null);
+  // Bumped after a share, so the board shows the new row without a visit elsewhere.
+  const [boardReads, setBoardReads] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -123,6 +129,19 @@ export function RigScorePanel({
   const heroPoints = heroResult ? rigPoints(heroResult.measure, heroResult.stamp) : null;
   const headlineTier = tierById(RIG_HEADLINE_TIER);
   const headlineAvailability = tierAvailability(headlineTier, machine, installed);
+
+  const boardTier = pickedBoardTier ?? heroTier.id;
+  const boardShown = Boolean(scoreboard?.available && agentArcadeApi.getScoreboard);
+  // A board for another tier reads as "Reading the board…" until this one lands;
+  // after a share the old rows stay up until the new reply replaces them.
+  useEffect(() => {
+    if (!boardShown) return undefined;
+    let live = true;
+    agentArcadeApi.getScoreboard?.(boardTier)
+      .then((reply) => { if (live) setBoard({ tier: boardTier, reply }); })
+      .catch(() => { if (live) setBoard({ tier: boardTier, reply: { ok: false, error: 'RigMatch couldn\'t read the scoreboard. Try again later.' } }); });
+    return () => { live = false; };
+  }, [boardShown, boardTier, boardReads]);
 
   const requestDownload = (model: string) => {
     setDownloadNote(onDownloadModel(model)
@@ -396,6 +415,76 @@ export function RigScorePanel({
         </>
       )}
 
+      {boardShown && scoreboard && (
+        <>
+          <h3 className="mypc-heading">Scoreboard</h3>
+          <p className="rigscore-board-intro">
+            Speed scores people shared, by graphics card. Each figure is the middle value of everyone's results for that card.
+            A share shows within five minutes.
+          </p>
+          <div className="rigscore-board-tiers" role="group" aria-label="Scoreboard tier">
+            {RIG_TIERS.map((tier) => (
+              <button
+                key={tier.id}
+                type="button"
+                className="btn btn-line btn-sm"
+                aria-pressed={boardTier === tier.id}
+                onClick={() => setPickedBoardTier(tier.id)}
+              >
+                {tier.label}
+              </button>
+            ))}
+          </div>
+          {(!board || board.tier !== boardTier) && <p className="rigscore-board-note" role="status">Reading the board…</p>}
+          {board && board.tier === boardTier && !board.reply.ok && <p className="rigscore-board-note" role="status">{board.reply.error}</p>}
+          {board && board.tier === boardTier && board.reply.ok && (() => {
+            const shown = board.reply.board;
+            const rows = boardRows(shown, latest[boardTier]?.stamp);
+            return (
+              <>
+                <p className="rigscore-board-note">
+                  {shown.model}.{' '}
+                  {shown.reference
+                    ? `The reference PC (${shown.reference.gpu}, ${formatGb(shown.reference.vramGb)}) is 1,000 points.`
+                    : 'No reference PC has been measured for this tier yet, so there are no points.'}
+                </p>
+                {rows.length === 0 ? (
+                  <p className="rigscore-board-note">No results for this tier yet. Share one and yours is the first.</p>
+                ) : (
+                  <table className="rigscore-table rigscore-board" aria-label={`${shown.tier} tier board`}>
+                    <thead>
+                      <tr>
+                        <th scope="col">Graphics card</th>
+                        <th scope="col">Memory</th>
+                        <th scope="col">Results</th>
+                        <th scope="col">Writing, tok/s</th>
+                        <th scope="col">Reading, tok/s</th>
+                        <th scope="col">Points</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => (
+                        <tr key={`${row.gpu}|${row.vramGb ?? ''}`} className={row.mine ? 'rigscore-board-mine' : undefined}>
+                          <td>{row.gpu}{row.mine && <small>this PC</small>}</td>
+                          <td>{row.vramGb === null ? 'Not named' : formatGb(row.vramGb)}</td>
+                          <td>{row.results.toLocaleString(formatLocale())}</td>
+                          <td>{formatTps(row.decodeTps)}</td>
+                          <td>{formatTps(row.prefillTps)}</td>
+                          <td>{row.points === null ? 'No points' : formatPoints(row.points)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </>
+            );
+          })()}
+          <p className="rigscore-board-note">
+            <a className="mini-button outline" href={scoreboard.boardUrl} target="_blank" rel="noopener noreferrer">See the full board</a>
+          </p>
+        </>
+      )}
+
       <ContextEndurance models={ollama.models} ready={ollama.ready} busy={busy} sharedMemory={shared} />
       <CodingAgentCheck models={ollama.models} ready={ollama.ready} busy={busy} sharedMemory={shared} />
       <DraftDecodingCheck models={ollama.models} ready={ollama.ready} busy={busy} sharedMemory={shared} />
@@ -415,7 +504,7 @@ export function RigScorePanel({
           result={sharing}
           boardUrl={scoreboard.boardUrl}
           onClose={() => setSharing(null)}
-          onShared={(id) => session.markShared(id)}
+          onShared={(id) => { session.markShared(id); setBoardReads((reads) => reads + 1); }}
         />
       )}
     </section>

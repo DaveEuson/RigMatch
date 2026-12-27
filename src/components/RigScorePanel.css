@@ -125,6 +125,19 @@
 
 .rigscore-footnote { max-width: 90ch; margin: var(--s3) var(--s5) 0; color: var(--muted); font: 400 var(--fs-ui) / 1.5 var(--ui); }
 
+/* The scoreboard under the tiers ------------------------------------------ */
+.rigscore-board-intro { max-width: 80ch; margin: 0 var(--s5) var(--s3); color: var(--text); font: 400 var(--fs-ui) / 1.45 var(--ui); }
+.rigscore-board-note { max-width: 80ch; margin: 0 var(--s5) var(--s3); color: var(--muted); font: 400 var(--fs-ui) / 1.45 var(--ui); }
+.rigscore-board-tiers { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 var(--s5) var(--s3); }
+.rigscore-board-tiers button[aria-pressed='true'] { border-color: var(--accent); color: var(--text-strong); }
+.rigscore-board th:nth-child(1) { width: 34%; }
+.rigscore-board th:nth-child(2) { width: 12%; }
+.rigscore-board th:nth-child(3) { width: 11%; }
+.rigscore-board th:nth-child(4) { width: 15%; }
+.rigscore-board th:nth-child(5) { width: 15%; }
+.rigscore-board-mine td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.rigscore-board-mine td small { display: block; color: var(--muted); }
+
 @media (max-width: 920px) {
   .rigscore-hero { grid-template-columns: minmax(0, 1fr); padding: var(--s4); }
   .rigscore-number strong { font-size: 48px; }
