@@ -9,6 +9,8 @@ import type { DraftProgress, DraftRunReply, DraftRunRequest, Drafting } from './
 import type { PalProgress, PalRunReply, PalRunRequest } from './lib/palCheck.ts';
 import type { RigProgress, RigRunReply, RigRunRequest } from './lib/rigScoreRun.ts';
 import type { RigShareReply, RigSubmission, ScoreboardInfo } from './lib/rigScoreSubmit.ts';
+import type { RigBoardReply } from './lib/rigScoreBoard.ts';
+import type { RigTierId } from './lib/rigScore.ts';
 
 export type SystemProfile = {
   hostname: string;
@@ -820,6 +822,8 @@ export type AgentArcadeApi = {
   getScoreboardInfo?: () => Promise<ScoreboardInfo>;
   /** Sends one result the person chose to share. */
   shareRigScore?: (submission: RigSubmission) => Promise<RigShareReply>;
+  /** One tier's board from the scoreboard, for the Speed score screen. */
+  getScoreboard?: (tier: RigTierId) => Promise<RigBoardReply>;
   onRigScoreProgress?: (callback: (update: RigProgress) => void) => () => void;
   /** Context endurance, one model at a time; stopped with cancelRigScore, which shares its slot. */
   runEndurance?: (request: EnduranceRunRequest) => Promise<EnduranceRunReply>;

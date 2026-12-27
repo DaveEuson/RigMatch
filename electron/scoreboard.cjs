@@ -113,6 +113,73 @@ async function shareRigResult(submission, { env = process.env, fetchImpl = fetch
   }
 }
 
+/** The tiers the scoreboard has boards for (RIG_TIERS in src/lib/rigScore.ts). */
+const BOARD_TIERS = ['light', 'standard', 'heavy', 'extreme'];
+/** A board is at most 200 cards (MAX_CARDS in scoreboard/scoreboard.ts), well under this. */
+const MAX_BOARD_CHARS = 65_536;
+
+const isFinite = (value) => typeof value === 'number' && Number.isFinite(value);
+const isGbOrNull = (value) => value === null || isFinite(value);
+
+/** The board as the scoreboard answers it, or null when the reply is not one. */
+function checkBoard(raw, tier) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.tier !== tier || typeof raw.model !== 'string' || !isFinite(raw.workloadVersion)) return null;
+  const reference = raw.reference;
+  if (reference !== null && !(reference && typeof reference === 'object' && typeof reference.gpu === 'string' && isFinite(reference.vramGb) && reference.points === 1000)) return null;
+  if (!Array.isArray(raw.cards)) return null;
+  const cards = [];
+  for (const card of raw.cards) {
+    if (!card || typeof card !== 'object') return null;
+    if (typeof card.gpu !== 'string' || !isGbOrNull(card.vramGb) || !isFinite(card.results)) return null;
+    if (!isFinite(card.decodeTps) || !isFinite(card.prefillTps) || !isGbOrNull(card.points)) return null;
+    cards.push({ gpu: card.gpu, vramGb: card.vramGb, results: card.results, decodeTps: card.decodeTps, prefillTps: card.prefillTps, points: card.points });
+  }
+  return {
+    tier,
+    model: raw.model,
+    workloadVersion: raw.workloadVersion,
+    reference: reference && { gpu: reference.gpu, vramGb: reference.vramGb, points: 1000 },
+    cards,
+  };
+}
+
+/**
+ * Reads a tier's board, for the Speed score screen. Answers { ok: true, board }
+ * or { ok: false, error } with the reason in words; it never throws.
+ */
+async function fetchBoard(tier, { env = process.env, fetchImpl = fetch, timeoutMs = SEND_TIMEOUT_MS } = {}) {
+  if (!BOARD_TIERS.includes(tier)) return { ok: false, error: 'That is not a tier of the speed test.' };
+  const origin = scoreboardOrigin(env);
+  if (!origin) return { ok: false, error: 'The scoreboard isn\'t set up in this copy of RigMatch.' };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(`${origin}/v1/cards?tier=${tier}`, {
+      method: 'GET',
+      headers: { accept: 'application/json' },
+      signal: controller.signal,
+      redirect: 'error',
+    });
+    if (response.status !== 200) return { ok: false, error: `The scoreboard didn't answer properly (error ${response.status}). Try again later.` };
+    const text = (await response.text().catch(() => '')).slice(0, MAX_BOARD_CHARS);
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch { parsed = null; }
+    const board = checkBoard(parsed, tier);
+    return board ? { ok: true, board } : { ok: false, error: 'The scoreboard sent something that is not a board.' };
+  } catch {
+    return {
+      ok: false,
+      error: controller.signal.aborted
+        ? `The scoreboard didn't answer within ${Math.round(timeoutMs / 1000)} seconds. Try again later.`
+        : 'RigMatch couldn\'t reach the scoreboard. Check the internet connection and try again.',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 module.exports = {
   SCOREBOARD_URL,
   BOARD_PAGE_URL,
@@ -120,4 +187,5 @@ module.exports = {
   scoreboardOrigin,
   scoreboardInfo,
   shareRigResult,
+  fetchBoard,
 };

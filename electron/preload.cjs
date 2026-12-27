@@ -107,6 +107,7 @@ const api = {
   // The scoreboard (electron/scoreboard.cjs): whether sharing is set up, and one result sent.
   getScoreboardInfo: () => ipcRenderer.invoke('rigscore:scoreboardInfo'),
   shareRigScore: (submission) => ipcRenderer.invoke('rigscore:share', submission),
+  getScoreboard: (tier) => ipcRenderer.invoke('rigscore:board', tier),
   onRigScoreProgress: (callback) => {
     const listener = (_event, update) => callback(update);
     ipcRenderer.on('rigscore:progress', listener);
