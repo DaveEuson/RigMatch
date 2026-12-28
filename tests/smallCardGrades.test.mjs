@@ -68,14 +68,14 @@ const row = (displayName, sizeGb, extra = {}) => ({
 
 test('"Just let me chat" appears on a PC that runs models on the processor', () => {
   for (const vramGb of [0, 0.5]) {
-    const download = pickJustChatModel([row('phi3:mini', 2.0), row('llama3.2:1b', 1.2)], vramGb);
-    assert.deepEqual([download?.model, download?.installed], ['phi3:mini', false], `${vramGb} GB`);
-    const installed = pickJustChatModel([row('phi3:mini', 2.0), row('llama3.2:3b', 1.9, { installed: true })], vramGb);
-    assert.deepEqual([installed?.model, installed?.installed], ['llama3.2:3b', true], `${vramGb} GB`);
+    const download = pickJustChatModel([row('llama3.2:3b', 2.0), row('llama3.2:1b', 1.2)], vramGb);
+    assert.deepEqual([download?.model, download?.installed], ['llama3.2:3b', false], `${vramGb} GB`);
+    const installed = pickJustChatModel([row('llama3.2:3b', 2.0), row('phi4-mini:3.8b', 2.3, { installed: true })], vramGb);
+    assert.deepEqual([installed?.model, installed?.installed], ['phi4-mini:3.8b', true], `${vramGb} GB`);
   }
   // Not a mixture that leans on system memory, which takes minutes to load there.
   const spill = { tone: 'tight', label: 'RAM assist · 17.7 GB', detail: '', recommend: true };
-  const choice = pickJustChatModel([row('phi3:mini', 2.0), row('qwen3:30b', 17.7, { installed: true, fitOverride: spill })], 0);
-  assert.equal(choice?.model, 'phi3:mini');
+  const choice = pickJustChatModel([row('llama3.2:3b', 2.0), row('qwen3:30b', 17.7, { installed: true, fitOverride: spill })], 0);
+  assert.equal(choice?.model, 'llama3.2:3b');
   assert.equal(pickJustChatModel([row('llama3.1:8b', 4.6, { installed: true })], 0), null, 'nothing the processor runs well');
 });

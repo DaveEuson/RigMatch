@@ -95,13 +95,15 @@ test('among models that fit equally well, the installed one comes first', () => 
   assert.deepEqual(order(lineup), ['qwen3.5:9b', 'ornith:9b', 'falcon2:11b', 'solar:10.7b']);
 });
 
-test('fit tone still comes before installed: a better fit to download beats a tight one on disk', () => {
+test('running well comes before installed: a download that runs well beats a tight one on disk', () => {
   const lineup = [
     entry('tight-and-installed:14b', 'tight', 9.3, true),
     entry('good-and-installed:8b', 'good', 5.2, true),
     entry('great-to-download:7b', 'sweet-spot', 4.4),
   ];
-  assert.deepEqual(order(lineup), ['great-to-download:7b', 'good-and-installed:8b', 'tight-and-installed:14b']);
+  // The installed one that runs well leads: "good" lost to every perfect-fit
+  // download, which put a phi4 already on disk below dozens of cards.
+  assert.deepEqual(order(lineup), ['good-and-installed:8b', 'great-to-download:7b', 'tight-and-installed:14b']);
 });
 
 test('within installed and within not installed, the largest that fits still leads', () => {

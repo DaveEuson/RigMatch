@@ -12,21 +12,21 @@ const row = (displayName, sizeGb, extra = {}) => ({
 });
 
 test('an installed recommended chat model wins, with no download', () => {
-  const choice = pickJustChatModel([row('gemma3:4b', 3.3, { installed: true }), row('llama3.2:3b', 2.0)], 12);
-  assert.equal(choice.model, 'gemma3:4b');
+  const choice = pickJustChatModel([row('gemma4:e4b', 3.3, { installed: true }), row('ministral-3:8b', 2.0)], 12);
+  assert.equal(choice.model, 'gemma4:e4b');
   assert.equal(choice.installed, true);
 });
 
 test('nothing installed: the first recommended model that can be downloaded', () => {
-  const choice = pickJustChatModel([row('llama3.2:3b', 2.0), row('gemma3:4b', 3.3)], 12);
-  assert.equal(choice.model, 'gemma3:4b');
+  const choice = pickJustChatModel([row('ministral-3:8b', 2.0), row('gemma4:e4b', 3.3)], 12);
+  assert.equal(choice.model, 'gemma4:e4b');
   assert.equal(choice.installed, false);
   assert.equal(choice.sizeGb, 3.3);
 });
 
 test('a model already on the PC is preferred over a download, even if it was not on the list', () => {
   const choice = pickJustChatModel([
-    row('gemma3:4b', 3.3),
+    row('gemma4:e4b', 3.3),
     row('qwen3:8b', 5.2, { installed: true }),
   ], 12);
   assert.equal(choice.model, 'qwen3:8b');
@@ -37,15 +37,15 @@ test('picture, video and embedding models are never offered to chat with', () =>
   const choice = pickJustChatModel([
     row('z-image-turbo', 14.58, { installed: true, runtime: 'comfyui', generationKind: 'image' }),
     row('nomic-embed-text:latest', 0.3, { installed: true, capabilities: ['embedding'] }),
-    row('llama3.2:3b', 2.0),
+    row('ministral-3:8b', 2.0),
   ], 12);
-  assert.equal(choice.model, 'llama3.2:3b');
+  assert.equal(choice.model, 'ministral-3:8b');
 });
 
 test('a cloud-only or unsized model is not something to download', () => {
-  assert.equal(pickJustChatModel([row('gemma3:4b', 3.3, { cloudOnly: true })], 12), null);
-  assert.equal(pickJustChatModel([row('gemma3:4b', null)], 12), null);
-  assert.equal(pickJustChatModel([row('gemma3:4b', 3.3, { canDownload: false })], 12), null);
+  assert.equal(pickJustChatModel([row('gemma4:e4b', 3.3, { cloudOnly: true })], 12), null);
+  assert.equal(pickJustChatModel([row('gemma4:e4b', null)], 12), null);
+  assert.equal(pickJustChatModel([row('gemma4:e4b', 3.3, { canDownload: false })], 12), null);
 });
 
 test('a card that holds nothing comfortably is offered nothing, not a model that will not run', () => {

@@ -1205,9 +1205,9 @@ function App() {
       // listening round's own filter keeps out models that cannot hear.
       .map((row) => ({ row, fit: getHardwareFit(row, vramGb) }))
       .filter((entry) => entry.fit.recommend && entry.fit.tone !== 'unknown')
-      // Best fit tone first; among equals the installed ones, then the LARGEST
-      // model that still fits (see compareForWizard).
-      .sort(compareForWizard)
+      // Runs well first, then installed, then recommended for the goal, then the
+      // largest that fits (see compareForWizard).
+      .sort((a, b) => compareForWizard(a, b, wizardDream))
       .map(({ row, fit }): WizardModel => ({
         row,
         // Friendly name for beginners; the raw pull tag shows as subtext.

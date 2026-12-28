@@ -29,92 +29,98 @@ export type FirstModelPick = { id: string; name: string; size: string; why: stri
 export function getFirstModelPicks(useCase: FirstModelUseCase, vramGb: number): FirstModelPick[] {
   const tier = vramGb >= 16 ? 'large' : vramGb >= 10 ? 'medium' : vramGb >= 6 ? 'small' : 'tiny';
 
+  // Current generations only, checked against the catalog by
+  // tests/beginnerPicks.test.mjs. The last list was typed once and aged into
+  // Llama 3.1, Mistral 7B and Phi-3.
   const picks: Record<FirstModelUseCase, Record<string, FirstModelPick[]>> = {
     chat: {
-      large:  [
-        { id: 'llama3.1:8b',   name: 'Llama 3.1 8B',   size: '4.6 GB', why: 'Meta\'s flagship chat model — balanced, articulate, great for everyday conversation', vramNote: 'Runs fully in VRAM' },
-        { id: 'gemma3:4b',     name: 'Gemma 3 4B',     size: '3.2 GB', why: 'Google\'s compact model — fast, friendly, surprisingly capable for its size', vramNote: 'Runs fully in VRAM' },
+      large: [
+        { id: 'gemma4:12b', name: 'Gemma 4 12B', size: '7.5 GB', why: 'Google\'s current open model, in the largest size that leaves room for a long chat', vramNote: 'Runs fully in VRAM' },
+        { id: 'ministral-3:14b', name: 'Ministral 3 14B', size: '8.5 GB', why: 'Mistral\'s current small model, a second opinion from another maker', vramNote: 'Runs fully in VRAM' },
       ],
       medium: [
-        { id: 'gemma3:4b',     name: 'Gemma 3 4B',     size: '3.2 GB', why: 'Google\'s compact model — fast, friendly, great for daily chat', vramNote: 'Runs fully in VRAM' },
-        { id: 'llama3.2:3b',   name: 'Llama 3.2 3B',   size: '1.9 GB', why: 'Meta\'s small but sharp chat model — snappy and reliable', vramNote: 'Runs fully in VRAM' },
+        { id: 'gemma4:e4b', name: 'Gemma 4 E4B', size: '6.1 GB', why: 'Google\'s current open model: everyday questions, summaries and ideas', vramNote: 'Runs fully in VRAM' },
+        { id: 'ministral-3:8b', name: 'Ministral 3 8B', size: '5.6 GB', why: 'Mistral\'s current small model, a second opinion from another maker', vramNote: 'Runs fully in VRAM' },
       ],
-      small:  [
-        { id: 'llama3.2:3b',   name: 'Llama 3.2 3B',   size: '1.9 GB', why: 'Meta\'s small but sharp chat model — snappy and reliable', vramNote: 'Runs fully in VRAM' },
-        { id: 'phi3:mini',     name: 'Phi-3 Mini',     size: '2.0 GB', why: 'Microsoft\'s tiny powerhouse — efficient and surprisingly good at conversation', vramNote: 'Runs fully in VRAM' },
+      small: [
+        { id: 'gemma4:e2b', name: 'Gemma 4 E2B', size: '4.3 GB', why: 'The small size of Google\'s current open model', vramNote: 'Runs fully in VRAM' },
+        { id: 'ministral-3:3b', name: 'Ministral 3 3B', size: '2.8 GB', why: 'Mistral\'s smallest current model, a quicker download', vramNote: 'Runs fully in VRAM' },
       ],
-      tiny:   [
-        { id: 'phi3:mini',     name: 'Phi-3 Mini',     size: '2.0 GB', why: 'Microsoft\'s tiny powerhouse — the best chat you\'ll get on limited hardware', vramNote: 'May use system RAM' },
-        { id: 'llama3.2:1b',   name: 'Llama 3.2 1B',   size: '1.2 GB', why: 'Ultra-light — runs anywhere, answers quickly', vramNote: 'Runs on CPU too' },
+      tiny: [
+        { id: 'llama3.2:3b', name: 'Llama 3.2 3B', size: '1.9 GB', why: 'A small chat model from Meta that runs without a big graphics card', vramNote: 'Runs on CPU too' },
+        { id: 'llama3.2:1b', name: 'Llama 3.2 1B', size: '1.2 GB', why: 'The lightest of these: a quick download that runs anywhere', vramNote: 'Runs on CPU too' },
       ],
     },
     code: {
-      large:  [
-        { id: 'qwen2.5-coder:7b',  name: 'Qwen 2.5 Coder 7B',  size: '4.4 GB', why: 'Best-in-class local coding model — great at completions, explanations, and debugging', vramNote: 'Runs fully in VRAM' },
-        { id: 'deepseek-coder:6.7b', name: 'DeepSeek Coder 7B', size: '3.5 GB', why: 'Built specifically for code — strong on Python, JS, and TypeScript', vramNote: 'Runs fully in VRAM' },
+      large: [
+        { id: 'qwen3.5:9b', name: 'Qwen 3.5 9B', size: '6.1 GB', why: 'Alibaba\'s current general model, listed for coding and for using tools', vramNote: 'Runs fully in VRAM' },
+        { id: 'qwen2.5-coder:7b', name: 'Qwen 2.5 Coder 7B', size: '4.4 GB', why: 'Made for code: completions, explanations and debugging', vramNote: 'Runs fully in VRAM' },
       ],
       medium: [
-        { id: 'qwen2.5-coder:7b',  name: 'Qwen 2.5 Coder 7B',  size: '4.4 GB', why: 'Best-in-class local coding model — completions, debugging, and explanations', vramNote: 'Runs fully in VRAM' },
-        { id: 'qwen2.5-coder:3b',  name: 'Qwen 2.5 Coder 3B',  size: '1.8 GB', why: 'Smaller but still very capable — good fallback if 7B is too slow', vramNote: 'Runs fully in VRAM' },
+        { id: 'qwen3.5:9b', name: 'Qwen 3.5 9B', size: '6.1 GB', why: 'Alibaba\'s current general model, listed for coding and for using tools', vramNote: 'Runs fully in VRAM' },
+        { id: 'qwen2.5-coder:7b', name: 'Qwen 2.5 Coder 7B', size: '4.4 GB', why: 'Made for code: completions, explanations and debugging', vramNote: 'Runs fully in VRAM' },
       ],
-      small:  [
-        { id: 'qwen2.5-coder:3b',  name: 'Qwen 2.5 Coder 3B',  size: '1.8 GB', why: 'Compact coding model — better at code than most general models twice its size', vramNote: 'Runs fully in VRAM' },
-        { id: 'qwen2.5-coder:1.5b',name: 'Qwen 2.5 Coder 1.5B',size: '0.9 GB', why: 'Tiny but surprisingly good at short code tasks and explaining errors', vramNote: 'Runs fully in VRAM' },
+      small: [
+        { id: 'qwen3.5:4b', name: 'Qwen 3.5 4B', size: '3.1 GB', why: 'The small size of Alibaba\'s current general model', vramNote: 'Runs fully in VRAM' },
+        { id: 'qwen2.5-coder:3b', name: 'Qwen 2.5 Coder 3B', size: '1.8 GB', why: 'Made for code, and small enough to leave room for a long file', vramNote: 'Runs fully in VRAM' },
       ],
-      tiny:   [
-        { id: 'qwen2.5-coder:1.5b',name: 'Qwen 2.5 Coder 1.5B',size: '0.9 GB', why: 'The best coding help you can get on minimal hardware', vramNote: 'Runs on CPU too' },
+      tiny: [
+        { id: 'qwen2.5-coder:3b', name: 'Qwen 2.5 Coder 3B', size: '1.8 GB', why: 'Made for code, and small enough to run without a big graphics card', vramNote: 'Runs on CPU too' },
+        { id: 'qwen2.5-coder:1.5b', name: 'Qwen 2.5 Coder 1.5B', size: '0.9 GB', why: 'The smallest coding model here, for short snippets and error messages', vramNote: 'Runs on CPU too' },
       ],
     },
     writing: {
-      large:  [
-        { id: 'llama3.1:8b',   name: 'Llama 3.1 8B',   size: '4.6 GB', why: 'Excellent writer — handles tone, structure, and style with ease', vramNote: 'Runs fully in VRAM' },
-        { id: 'mistral:7b',    name: 'Mistral 7B',     size: '4.1 GB', why: 'Strong prose model — clean, confident writing output', vramNote: 'Runs fully in VRAM' },
+      large: [
+        { id: 'gemma4:12b', name: 'Gemma 4 12B', size: '7.5 GB', why: 'Drafts, emails and summaries, with room for a long document', vramNote: 'Runs fully in VRAM' },
+        { id: 'ministral-3:14b', name: 'Ministral 3 14B', size: '8.5 GB', why: 'A different writing style to compare', vramNote: 'Runs fully in VRAM' },
       ],
       medium: [
-        { id: 'mistral:7b',    name: 'Mistral 7B',     size: '4.1 GB', why: 'Strong prose model — clean, confident writing output', vramNote: 'Runs fully in VRAM' },
-        { id: 'gemma3:4b',     name: 'Gemma 3 4B',     size: '3.2 GB', why: 'Great at summaries, emails, and short-form creative writing', vramNote: 'Runs fully in VRAM' },
+        { id: 'gemma4:e4b', name: 'Gemma 4 E4B', size: '6.1 GB', why: 'Drafts, emails and summaries', vramNote: 'Runs fully in VRAM' },
+        { id: 'ministral-3:8b', name: 'Ministral 3 8B', size: '5.6 GB', why: 'A different writing style to compare', vramNote: 'Runs fully in VRAM' },
       ],
-      small:  [
-        { id: 'gemma3:4b',     name: 'Gemma 3 4B',     size: '3.2 GB', why: 'Great at summaries, emails, and short-form creative writing', vramNote: 'Runs fully in VRAM' },
-        { id: 'phi3:mini',     name: 'Phi-3 Mini',     size: '2.0 GB', why: 'Compact and surprisingly good at structured writing tasks', vramNote: 'Runs fully in VRAM' },
+      small: [
+        { id: 'gemma4:e2b', name: 'Gemma 4 E2B', size: '4.3 GB', why: 'Emails, summaries and short drafts', vramNote: 'Runs fully in VRAM' },
+        { id: 'ministral-3:3b', name: 'Ministral 3 3B', size: '2.8 GB', why: 'A different writing style to compare, and a quicker download', vramNote: 'Runs fully in VRAM' },
       ],
-      tiny:   [
-        { id: 'phi3:mini',     name: 'Phi-3 Mini',     size: '2.0 GB', why: 'Best writing quality available on limited hardware', vramNote: 'May use system RAM' },
+      tiny: [
+        { id: 'llama3.2:3b', name: 'Llama 3.2 3B', size: '1.9 GB', why: 'Short drafts and emails on a modest PC', vramNote: 'Runs on CPU too' },
+        { id: 'llama3.2:1b', name: 'Llama 3.2 1B', size: '1.2 GB', why: 'Quick, simple drafts. Expect to edit them', vramNote: 'Runs on CPU too' },
       ],
     },
     reasoning: {
-      large:  [
-        { id: 'deepseek-r1:7b', name: 'DeepSeek R1 7B', size: '4.4 GB', why: 'Built for step-by-step reasoning — explains its thinking, great for analysis', vramNote: 'Runs fully in VRAM' },
-        { id: 'qwen2.5:7b',     name: 'Qwen 2.5 7B',    size: '4.4 GB', why: 'Excellent at following complex instructions and multi-step tasks', vramNote: 'Runs fully in VRAM' },
+      large: [
+        { id: 'qwen3.5:9b', name: 'Qwen 3.5 9B', size: '6.1 GB', why: 'Works through a problem before it answers', vramNote: 'Runs fully in VRAM' },
+        { id: 'gemma4:12b', name: 'Gemma 4 12B', size: '7.5 GB', why: 'Long documents and comparisons', vramNote: 'Runs fully in VRAM' },
       ],
       medium: [
-        { id: 'deepseek-r1:7b', name: 'DeepSeek R1 7B', size: '4.4 GB', why: 'Built for step-by-step reasoning — explains its thinking, great for analysis', vramNote: 'Runs fully in VRAM' },
-        { id: 'llama3.2:3b',    name: 'Llama 3.2 3B',   size: '1.9 GB', why: 'Solid reasoning for its size — good for structured Q&A and comparisons', vramNote: 'Runs fully in VRAM' },
+        { id: 'qwen3.5:9b', name: 'Qwen 3.5 9B', size: '6.1 GB', why: 'Works through a problem before it answers', vramNote: 'Runs fully in VRAM' },
+        { id: 'gemma4:e4b', name: 'Gemma 4 E4B', size: '6.1 GB', why: 'Long documents and comparisons', vramNote: 'Runs fully in VRAM' },
       ],
-      small:  [
-        { id: 'llama3.2:3b',    name: 'Llama 3.2 3B',   size: '1.9 GB', why: 'Best reasoning option at this VRAM level — follows instructions well', vramNote: 'Runs fully in VRAM' },
-        { id: 'phi3:mini',      name: 'Phi-3 Mini',      size: '2.0 GB', why: 'Microsoft trained it specifically for logical tasks — punches above its weight', vramNote: 'Runs fully in VRAM' },
+      small: [
+        { id: 'qwen3.5:4b', name: 'Qwen 3.5 4B', size: '3.1 GB', why: 'Works through a problem before it answers', vramNote: 'Runs fully in VRAM' },
+        { id: 'gemma4:e2b', name: 'Gemma 4 E2B', size: '4.3 GB', why: 'Summaries and comparisons', vramNote: 'Runs fully in VRAM' },
       ],
-      tiny:   [
-        { id: 'phi3:mini',      name: 'Phi-3 Mini',      size: '2.0 GB', why: 'The reasoning standout at this size — Microsoft\'s focus was logic and instruction-following', vramNote: 'May use system RAM' },
+      tiny: [
+        { id: 'qwen3.5:2b', name: 'Qwen 3.5 2B', size: '2.5 GB', why: 'Works through a problem before it answers, in a small size', vramNote: 'Runs on CPU too' },
+        { id: 'llama3.2:3b', name: 'Llama 3.2 3B', size: '1.9 GB', why: 'Simple questions and comparisons on a modest PC', vramNote: 'Runs on CPU too' },
       ],
     },
     speed: {
-      large:  [
-        { id: 'llama3.2:3b',    name: 'Llama 3.2 3B',   size: '1.9 GB', why: 'Tiny model on a capable GPU = instant responses. Best speed/quality ratio for quick answers', vramNote: 'Flies in VRAM' },
-        { id: 'gemma3:1b',      name: 'Gemma 3 1B',     size: '0.7 GB', why: 'Google\'s smallest model — basically instant on modern hardware', vramNote: 'Flies in VRAM' },
+      large: [
+        { id: 'llama3.2:3b', name: 'Llama 3.2 3B', size: '1.9 GB', why: 'A small model on a capable card: answers start almost at once', vramNote: 'Runs fully in VRAM' },
+        { id: 'gemma3:1b', name: 'Gemma 3 1B', size: '0.7 GB', why: 'Google\'s smallest chat model here, for very short jobs', vramNote: 'Runs fully in VRAM' },
       ],
       medium: [
-        { id: 'llama3.2:3b',    name: 'Llama 3.2 3B',   size: '1.9 GB', why: 'Fast and capable — the sweet spot for quick, reliable responses', vramNote: 'Flies in VRAM' },
-        { id: 'phi3:mini',      name: 'Phi-3 Mini',      size: '2.0 GB', why: 'Snappy and smart — responds quickly without sacrificing too much quality', vramNote: 'Flies in VRAM' },
+        { id: 'llama3.2:3b', name: 'Llama 3.2 3B', size: '1.9 GB', why: 'Small enough to answer almost at once', vramNote: 'Runs fully in VRAM' },
+        { id: 'qwen3.5:2b', name: 'Qwen 3.5 2B', size: '2.5 GB', why: 'Close to it in size, from another maker', vramNote: 'Runs fully in VRAM' },
       ],
-      small:  [
-        { id: 'llama3.2:1b',    name: 'Llama 3.2 1B',   size: '1.2 GB', why: 'Ultra-light — the fastest responses you\'ll get on any hardware', vramNote: 'Very fast even on CPU' },
-        { id: 'gemma3:1b',      name: 'Gemma 3 1B',     size: '0.7 GB', why: 'Google\'s smallest — basically instant responses', vramNote: 'Runs on CPU too' },
+      small: [
+        { id: 'llama3.2:1b', name: 'Llama 3.2 1B', size: '1.2 GB', why: 'Among the quickest here on any hardware', vramNote: 'Runs fully in VRAM' },
+        { id: 'gemma3:1b', name: 'Gemma 3 1B', size: '0.7 GB', why: 'Google\'s smallest chat model here, for very short jobs', vramNote: 'Runs fully in VRAM' },
       ],
-      tiny:   [
-        { id: 'llama3.2:1b',    name: 'Llama 3.2 1B',   size: '1.2 GB', why: 'The speed king at any VRAM level — downloads fast, responds fast', vramNote: 'Runs on CPU' },
-        { id: 'gemma3:1b',      name: 'Gemma 3 1B',     size: '0.7 GB', why: 'Tiny but functional — a good first download just to see it work', vramNote: 'Runs on CPU' },
+      tiny: [
+        { id: 'llama3.2:1b', name: 'Llama 3.2 1B', size: '1.2 GB', why: 'Downloads fast and answers fast', vramNote: 'Runs on CPU too' },
+        { id: 'gemma3:1b', name: 'Gemma 3 1B', size: '0.7 GB', why: 'The smallest download here, good for seeing it work', vramNote: 'Runs on CPU too' },
       ],
     },
   };
