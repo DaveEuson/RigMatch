@@ -5,7 +5,7 @@ import type { RigPick } from '../lib/modelCatalog';
 import { formatHistoryTime, getFriendlyModelName, getModelProfile } from '../lib/modelCatalog';
 import { cardSplit, gradeRow, measuredBandwidth, pullCommand } from '../lib/modelGrade';
 import { OWN_SETTINGS_NOTE, formatMatchScore } from '../lib/scoring';
-import { getResponseEstimate } from '../lib/format';
+import { formatThroughput } from '../lib/format';
 import { formatLocale } from '../lib/formatLocale';
 import { kvCacheSteps, roundWords } from '../lib/kvCacheTip';
 import { modelTests, type ModelTest } from '../lib/testHistory';
@@ -141,7 +141,7 @@ export function ModelPage({
             <>
               <b>{formatMatchScore(score)}</b>
               <span>
-                Match score · grade {score.grade} · replies in {getResponseEstimate(score.speed)}
+                Match score · grade {score.grade} · {formatThroughput(score)}
                 {score.sampling === 'model' && <> · <abbr title={OWN_SETTINGS_NOTE}>asked with its own settings</abbr></>}
               </span>
             </>
