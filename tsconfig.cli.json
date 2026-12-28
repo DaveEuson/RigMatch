@@ -27,6 +27,6 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["cli", "src/vite-env.d.ts"],
+  "include": ["cli", "site-src", "src/vite-env.d.ts"],
   "exclude": ["cli/dist"]
 }
