@@ -419,9 +419,24 @@ function shareOf(row: SizedRow): number {
   return activeShare(gradeName(row), paramsBillions(row), row.description);
 }
 
+/**
+ * The share of a download that is a lookup table: held in memory, but a word
+ * takes only a few rows of it (per_layer_token_embd in the GGUF, 13.1 of
+ * qwen4's 34.5 GB). It waits in system memory, so the rest gets the graphics memory.
+ * On an RTX 4070 with 64 GB of RAM, qwen4:35b-a3b wrote a median of 34 tok/s
+ * (Ollama 0.40.26, 2026-12-28) where counting the table gave 10. Keyed like
+ * MIXTURE_ACTIVE_B. It changes the speed only: the table still has to fit.
+ */
+const LOOKUP_TABLE_SHARE: Record<string, number> = { 'qwen4:35b': 0.38 };
+
+/** The part of a download the work of each word is done in: all but a lookup table. */
+function workingGb(row: SizedRow, sizeGb: number): number {
+  return sizeGb * (1 - (keyedBySize(LOOKUP_TABLE_SHARE, gradeName(row).toLowerCase()) ?? 0));
+}
+
 function readGbPerToken(row: SizedRow, sizeGb: number): number {
   const share = shareOf(row);
-  if (share < 1) return sizeGb * Math.min(1, share * EXPERT_ROUTING_COST);
+  if (share < 1) return workingGb(row, sizeGb) * Math.min(1, share * EXPERT_ROUTING_COST);
   return sizeGb * (keyedBySize(MEASURED_READ_SHARE, gradeName(row).toLowerCase()) ?? 1);
 }
 
@@ -471,7 +486,9 @@ function estimateTokensPerSecond(
   if (row.sizeGb <= holds) return Math.min((gpu / readGb) * (splitAcrossCards(row, hardware) ? SPLIT_SPEED_SHARE : 1), MAX_ESTIMATED_TOKENS_PER_SECOND);
   // Part of it spills into system memory (or, on a Mac, gets squeezed and
   // swapped), and that part sets the pace.
-  const onGpu = Math.min(1, (holds * 0.9) / row.sizeGb);
+  // Never more than 0.9 of it on the card, which only a lookup table could pass:
+  // on 24 GB that put all of qwen4's work there and promised 200 tokens a second.
+  const onGpu = Math.min(0.9, (holds * 0.9) / workingGb(row, row.sizeGb));
   const rate = 1 / ((readGb * onGpu) / gpu + (readGb * (1 - onGpu)) / SYSTEM_RAM_GBPS);
   return Math.min(rate, MAX_ESTIMATED_TOKENS_PER_SECOND);
 }

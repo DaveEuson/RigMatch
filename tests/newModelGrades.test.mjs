@@ -65,3 +65,19 @@ test('a browser agent is a specialist and stays out of the default list', () => 
   assert.deepEqual(listed.filter((name) => name.startsWith('molmoweb2')), []);
   assert.ok(listed.some((name) => name.startsWith('gemma4')), 'ordinary models are still there');
 });
+
+test('the lookup table inside qwen4 is not counted as read for each word', () => {
+  // RTX 4070 12 GB, 64 GB of RAM, Ollama 0.40.26 on 2026-12-28: a median of
+  // 34 tok/s over six answers. 13.1 of its 34.5 GB is per_layer_token_embd, a
+  // table a word takes a few rows of. Counted whole, the estimate was 10.
+  const speed = (name, vramGb) => rankModels(catalogRows(), pc(vramGb, 64)).find((model) => model.row.name === name).grade.tokensPerSecond;
+  const qwen4 = speed('qwen4:35b-a3b', 12);
+  assert.ok(qwen4 >= 34 / 2 && qwen4 <= 34 * 1.2, `within reach of the measured 34: ${qwen4}`);
+  assert.ok(speed('qwen4:35b-a3b', 24) <= speed('qwen3:30b', 24), 'slower than the smaller mixture a 24 GB card holds whole');
+});
+
+test('the table still has to be held, so the fit does not change', () => {
+  const qwen4 = catalogRows().find((row) => row.name === 'qwen4:35b-a3b');
+  assert.equal(mixtureSpillFit(qwen4, pc(12, 16)), null);
+  assert.match(mixtureSpillFit(qwen4, pc(12, 64)).label, /34\.5 GB/);
+});
