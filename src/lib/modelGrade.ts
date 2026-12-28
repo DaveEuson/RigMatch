@@ -329,7 +329,7 @@ const MIXTURE_ACTIVE_B: Record<string, number> = {
   'deepseek-v2:16b': 2.4, 'deepseek-v2:236b': 21, 'deepseek-coder-v2:16b': 2.4, 'deepseek-coder-v2:236b': 21,
   'deepseek-v2.5:236b': 21, 'deepseek-v3:671b': 37, 'deepseek-v3.1:671b': 37, 'deepseek-r1:671b': 37,
   'granite3-moe:1b': 0.4, 'granite3-moe:3b': 0.8, 'granite3.1-moe:1b': 0.4, 'granite3.1-moe:3b': 0.8,
-  'dbrx:132b': 36, 'glm-4.7-flash': 3, 'gemma4:26b': 4,
+  'dbrx:132b': 36, 'glm-4.7-flash': 3, 'gemma4:26b': 4, 'flint:40b': 2.5,
 };
 
 /**
