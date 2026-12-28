@@ -22,8 +22,9 @@ export const CHOOSE_FOR_ME_DOWNLOAD_GB = 20;
 export function isSpecialistModel(model: string): boolean {
   // Also a function-calling model (functiongemma), a yes/no fact checker
   // (bespoke-minicheck), and two that only convert or extract (reader-lm,
-  // nuextract): each answers a show's questions in its own format.
-  return /ocr(?![a-z])|guard|shieldgemma|functiongemma|minicheck|reader-lm|nuextract/i.test(model || '');
+  // nuextract): each answers a show's questions in its own format. molmoweb2
+  // drives a browser through its maker's Chrome extension.
+  return /ocr(?![a-z])|guard|shieldgemma|functiongemma|minicheck|reader-lm|nuextract|molmoweb/i.test(model || '');
 }
 
 type Card = { row: Pick<ModelRow, 'installed' | 'sizeGb'> };
