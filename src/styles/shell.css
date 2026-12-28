@@ -740,10 +740,24 @@
   .top-bar .badge-case-count .achievement-pin { display: none; }
 }
 
+/* 1366 is the commonest laptop width, and one pixel above the tier below it
+   Advanced's bar still wrapped to two rows. The tabs give up their icons, which
+   leaves the name room to stay. */
+@media (max-width: 1499px) {
+  .top-bar:where(.advanced) .top-tab .ui-icon { display: none; }
+}
+
 @media (max-width: 1365px) {
   .top-bar-wordmark { display: none; }
   .top-tab .ui-icon { display: none; }
   .load-label { display: none; }
+}
+
+@media (max-width: 1199px) {
+  .top-bar:where(.advanced) .badge-case > .badge-slot.recent { display: none; }
+  .top-bar:where(.advanced) .badge-case-count .achievement-pin { display: block; }
+  .top-bar:where(.advanced) .top-bar-tabs { column-gap: var(--s3); }
+  .top-match-chip-name { max-width: 7ch; }
 }
 
 @media (max-width: 1100px) {

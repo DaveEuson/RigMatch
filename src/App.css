@@ -2350,7 +2350,7 @@ tbody tr.computer-row.selected {
   border-bottom: none;
   background: #12171b;
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) auto auto;
+  grid-template-columns: minmax(140px, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   position: relative;
@@ -2520,9 +2520,9 @@ tbody tr.computer-row.selected {
 }
 
 .model-table table {
+  /* Its min-width is set from the columns showing (ModelCabinet). */
   table-layout: fixed;
   width: 100%;
-  min-width: 800px;
 }
 
 .model-table th,
@@ -2608,43 +2608,14 @@ tbody tr.computer-row.selected {
   color: var(--green);
 }
 
-.model-table th:nth-child(1),
-.model-table td:nth-child(1) {
-  width: 156px;
-}
-
-.model-table th:nth-child(2),
-.model-table td:nth-child(2) {
-  width: 62px;
-}
-
-.model-table th:nth-child(3),
-.model-table td:nth-child(3) {
-  width: 126px;
-}
-
-.model-table th:nth-child(4),
-.model-table td:nth-child(4) {
-  width: 86px;
-}
-
-.model-table th:nth-child(5),
-.model-table td:nth-child(5) {
-  width: 80px;
-}
-
-.model-table th:nth-child(6),
-.model-table td:nth-child(6) {
-  width: 66px;
-}
-
 
 .model-table td.good-for-cell {
   overflow: visible;
   text-overflow: clip;
   white-space: normal;
 }
-/* column 7 (Actions) has no explicit width — it fills the remaining space */
+/* Column widths come from <col> (lib/modelColumns.ts). Actions has none, so it
+   fills the rest; a width on it by position lands on it when a column goes. */
 
 .model-table .mini-button {
   min-width: 52px;
@@ -9678,31 +9649,6 @@ td {
   font-weight: 800;
 }
 
-.model-table th:nth-child(1),
-.model-table td:nth-child(1) {
-  width: 174px;
-}
-
-.model-table th:nth-child(2),
-.model-table td:nth-child(2) {
-  width: 68px;
-}
-
-.model-table th:nth-child(4),
-.model-table td:nth-child(4) {
-  width: 60px;
-}
-
-.model-table th:nth-child(5),
-.model-table td:nth-child(5) {
-  width: 84px;
-}
-
-.model-table th:nth-child(6),
-.model-table td:nth-child(6) {
-  width: 70px;
-}
-
 .row-actions {
   gap: 7px;
 }
@@ -11089,11 +11035,6 @@ tbody tr.selected {
 .score-pill.empty strong,
 .score-pill.empty em {
   color: var(--muted);
-}
-
-.model-table th:nth-child(3),
-.model-table td:nth-child(3) {
-  width: 112px;
 }
 
 .size-fit-cell {
