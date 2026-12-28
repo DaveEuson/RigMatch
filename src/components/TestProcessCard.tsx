@@ -15,7 +15,7 @@ export function TestProcessCard({ mode, questionCount }: { mode: PendingRunMode;
     {
       label: 'Answer Quality',
       value: '34%',
-      detail: 'Follows instructions, handles traps, and gives usable answers.',
+      detail: 'Follows instructions, handles traps, and gives usable answers. Below 70%, the other points shrink too.',
     },
     {
       label: 'Speed',

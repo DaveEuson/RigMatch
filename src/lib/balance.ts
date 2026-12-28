@@ -18,6 +18,7 @@
 
 import {
   SCORE_PRIORITIES,
+  QUALITY_FLOOR,
   SCORE_WEIGHTS,
   calculateWeightedTotal,
   gradeForMatchScore,
@@ -94,6 +95,19 @@ export function applyBalance<T extends MatchScoreLike & { grade?: string }>(
     out[key] = { ...score, preciseTotal, total, grade: gradeForMatchScore(total) };
   }
   return out;
+}
+
+/**
+ * A saved score totalled the way scores are now: the same measurements, with
+ * the quality floor applied. Used wherever saved scores are read, so a grade
+ * earned before the floor does not outrank one earned after it. A score the
+ * floor does not touch, or one missing a measurement, comes back as it was.
+ */
+export function withCurrentTotal<T extends MatchScoreLike & { grade: string }>(score: T, balance: number = BALANCED): T {
+  if (!(score.sobriety < QUALITY_FLOOR)) return score;
+  if (![score.speed, score.stability, score.fit].every((part) => typeof part === 'number')) return score;
+  const preciseTotal = calculateWeightedTotal(score, balanceWeights(balance));
+  return { ...score, preciseTotal, total: Math.round(preciseTotal), grade: gradeForMatchScore(preciseTotal) };
 }
 
 /** The short form shown beside a score: "92 · balanced", "85 · 30% accuracy". */

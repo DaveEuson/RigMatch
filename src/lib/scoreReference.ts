@@ -17,6 +17,9 @@ export const SCORE_WEIGHTS = [
   { label: 'Computer Fit', pct: 16, detail: 'How comfortably the model sat in your memory during the test, as Ollama reported it. All of it on the graphics card with at least 15% of the card left over scores 100, down to 70 with nothing left over. Part of it in system memory scores 60 times the share on the card. On a PC whose card Ollama does not use, it is judged against system memory. For LM Studio it is estimated from the model\'s size, and only when nothing is known does it fall back to the size in the model\'s name.' },
 ];
 
+/** The quality floor (QUALITY_FLOOR in scoring.ts), in the words every explainer uses. */
+export const DISPLAY_FLOOR = 'Below 70% answer quality, the points for speed, reliability and fit shrink in step, so a fast model can’t earn a good grade with poor answers. At 35% quality it keeps half of them. Ranking by speed makes the cut smaller.';
+
 // Grade rows derived from the single canonical band list, so every table in the
 // UI shows exactly the grades the engine assigns. Two hand-written tables used
 // to disagree with each other and with gradeFor(), which let the app display a

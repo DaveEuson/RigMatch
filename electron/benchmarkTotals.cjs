@@ -75,7 +75,10 @@ function totalsFromPrompts(promptResults, fitScore) {
   // grade is read from that number. It was read from a total worked out from
   // the unrounded answer quality and rounded to a whole number, so the app
   // could show "87.6" beside an A, which starts at 88.
-  const precise = clamp(Number((sobriety * 0.34 + speed * 0.32 + stability * 0.18 + fitScore * 0.16).toFixed(1)));
+  // Below 70% quality the other three count less, in step: qualityShare in
+  // src/lib/scoring.ts, which says why.
+  const share = 1 - (1 - Math.min(1, sobriety / 70));
+  const precise = clamp(Number((sobriety * 0.34 + speed * 0.32 * share + stability * 0.18 * share + fitScore * 0.16 * share).toFixed(1)));
   const total = Math.round(precise);
   const judgeMissed = judgedMean === null ? missedResults.length : 0;
   return {

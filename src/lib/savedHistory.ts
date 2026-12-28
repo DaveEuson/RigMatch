@@ -1,5 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { isBenchmarkResult, isPlaceholderBenchmark, isTestedModelScore, keepValidEntries, upsertBenchmarkResults } from './modelCatalog.ts';
+import { withCurrentTotal } from './balance.ts';
+import { rerankSaved } from './runReports.ts';
 import { upsertModelScores } from './scoring.ts';
 import type { BenchmarkResult, TestedModelScore } from '../types';
 
@@ -23,8 +25,12 @@ export function restoreSavedScores(parsed: { benchmark?: unknown; benchmarkByMod
   const withPrompts = (result: BenchmarkResult): BenchmarkResult => (
     Array.isArray(result.prompts) ? result : { ...result, prompts: [] }
   );
+  const restored = (result: BenchmarkResult): BenchmarkResult => {
+    const full = withPrompts(result);
+    return { ...full, scores: withCurrentTotal(full.scores) };
+  };
   const isResult = (value: unknown): value is BenchmarkResult => isBenchmarkResult(value) && !isPlaceholderBenchmark(withPrompts(value));
-  const benchmark = isResult(parsed.benchmark) ? withPrompts(parsed.benchmark) : null;
+  const benchmark = isResult(parsed.benchmark) ? restored(parsed.benchmark) : null;
   const keptByModel = keepValidEntries(parsed.benchmarkByModel, isResult);
   const keptScores = keepValidEntries(parsed.modelScores, isTestedModelScore);
   const hasByModel = keptByModel !== null && Object.keys(keptByModel).length > 0;
@@ -33,10 +39,15 @@ export function restoreSavedScores(parsed: { benchmark?: unknown; benchmarkByMod
   if (!benchmark && !hasByModel && !hasScores) return null;
 
   const benchmarkByModel = hasByModel
-    ? upsertBenchmarkResults({}, Object.values(keptByModel as Record<string, BenchmarkResult>).map(withPrompts))
+    ? upsertBenchmarkResults({}, Object.values(keptByModel as Record<string, BenchmarkResult>).map(restored))
     : benchmark ? upsertBenchmarkResults({}, [benchmark]) : {};
   const modelScores = hasScores
-    ? (keptScores as Record<string, TestedModelScore>)
+    ? Object.fromEntries(Object.entries(keptScores as Record<string, TestedModelScore>).map(([key, score]) => [key, withCurrentTotal(score)]))
     : upsertModelScores({}, Object.values(benchmarkByModel));
   return { benchmark, benchmarkByModel, modelScores };
+}
+
+/** The last show as saved, ranked with its totals as they are now. */
+export function restoreShow<T extends { winner: string; results: TestedModelScore[] }>(show: T): T {
+  return { ...show, ...rerankSaved(show.winner, show.results) };
 }

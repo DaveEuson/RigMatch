@@ -52,6 +52,31 @@ export const SCORE_WEIGHTS = {
 } as const;
 
 /**
+ * The answer quality a model needs to keep all its other points.
+ *
+ * Speed, reliability and fit are 66 of the 100 points, so on a capable card a
+ * model that got every answer wrong scored 66, a C, and one at 42% quality got
+ * a B+. Below this line those three shrink in step with quality: at 35% they
+ * count half. At or above it nothing changes.
+ *
+ * No new score version: the four measurements are the same, only their summary
+ * moved, so saved scores are totalled again when they are read
+ * (withCurrentTotal in balance.ts) and nobody has to retest.
+ */
+export const QUALITY_FLOOR = 70;
+
+/**
+ * The share of the other three's points a model keeps. The cut follows how much
+ * the reader asked quality to count: whole from Balanced to accuracy, smaller
+ * toward speed, and none at "speed only". benchmarkTotals.cjs has the Balanced
+ * case, and tests/qualityFloor.test.mjs holds the two together.
+ */
+function qualityShare(sobriety: number, weights: ScoreWeights): number {
+  const shortfall = 1 - Math.min(1, sobriety / QUALITY_FLOOR);
+  return 1 - shortfall * Math.min(1, weights.sobriety / SCORE_WEIGHTS.sobriety);
+}
+
+/**
  * What "best" means, when the reader disagrees with the default.
  *
  * "Which model is best" has no answer until someone says best at what: the
@@ -137,11 +162,12 @@ export type ScoreWeights = { sobriety: number; speed: number; stability: number;
 /** The same sum at any weights: the Balance fader's positions between the presets. */
 export function calculateWeightedTotal(score: MatchScoreLike, weights: ScoreWeights): number {
   const stability = typeof score.stability === 'number' ? score.stability : score.total;
+  const share = qualityShare(score.sobriety, weights);
   const weighted =
     score.sobriety * weights.sobriety +
-    score.speed * weights.speed +
-    stability * weights.stability +
-    score.fit * weights.fit;
+    score.speed * weights.speed * share +
+    stability * weights.stability * share +
+    score.fit * weights.fit * share;
   return Number(weighted.toFixed(1));
 }
 
