@@ -2,6 +2,7 @@ name: Publish Demo Page
 
 # Deploys the RigMatch web presence to GitHub Pages:
 #   /RigMatch/       → marketing landing page (site/index.html)
+#   /RigMatch/what-can-my-pc-run.html → fit grades for a chosen PC (site-src/)
 #   /RigMatch/app/   → the full app in preview mode (interactive demo)
 # In a browser there is no Electron bridge (window.agentArcade), so the app runs
 # in preview mode automatically — the whole game-show UI with sample data, no
@@ -15,6 +16,9 @@ on:
       - src/**
       - public/**
       - site/**
+      - site-src/**
+      - cli/**
+      - electron/ollama*
       - index.html
       - package.json
       - package-lock.json
@@ -57,6 +61,7 @@ jobs:
         run: |
           npx tsc -b
           npx vite build --base=/RigMatch/app/ --outDir dist/app --emptyOutDir
+          npx vite build --config site-src/vite.config.ts
           cp -r site/. dist/
 
       - name: Configure Pages

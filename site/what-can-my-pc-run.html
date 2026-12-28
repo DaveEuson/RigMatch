@@ -1,0 +1,130 @@
+<!doctype html>
+<!-- RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>What local AI can my PC run? Pick your graphics card | RigMatch</title>
+    <meta name="description" content="Pick your graphics card and memory to see which local AI models your PC or Mac can run, each graded A to F with its size and likely speed. Free, with nothing to install." />
+    <link rel="canonical" href="https://daveeuson.github.io/RigMatch/what-can-my-pc-run.html" />
+    <link rel="icon" type="image/svg+xml" href="./icons/rigmatch-32.svg" />
+    <link rel="stylesheet" href="./site.css" />
+    <meta name="theme-color" content="#1b1726" />
+    <meta property="og:title" content="What local AI can my PC run?" />
+    <meta property="og:description" content="Pick your graphics card and see every model graded A to F for your PC." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://daveeuson.github.io/RigMatch/what-can-my-pc-run.html" />
+    <meta property="og:image" content="https://daveeuson.github.io/RigMatch/og-image.png" />
+    <style>
+      [hidden] { display: none !important; }
+      main { padding-block: 24px 48px; }
+      main h1 { margin: 8px 0 12px; font-size: clamp(36px, 4.6vw, 54px); line-height: 1.06; }
+      main h2 { margin: 0 0 6px; font-size: clamp(24px, 2.6vw, 32px); line-height: 1.2; }
+      .lede { max-width: 62ch; margin: 0; font-size: 19px; text-wrap: pretty; }
+      .muted { color: var(--muted); }
+      .picker { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; max-width: 720px; margin-top: 28px; }
+      .field { display: grid; gap: 6px; align-content: start; }
+      .field label { color: var(--text-strong); font-weight: 700; }
+      select, input[type="search"] { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); color: var(--text-strong); font: inherit; }
+      select option, select optgroup { background: var(--panel); color: var(--text-strong); }
+      .hint { max-width: 720px; margin: 12px 0 0; color: var(--muted); font-size: 15px; }
+      .results { margin-top: 40px; }
+      .results-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 16px 32px; align-items: end; margin-bottom: 16px; }
+      .results-head p { margin: 0; }
+      .models { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+      .model { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+      .grade { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid currentColor; border-radius: 8px; font: 400 24px / 1 var(--display); }
+      .grade-A { color: var(--green); } .grade-B { color: var(--teal); } .grade-C { color: var(--gold); }
+      .grade-D { color: #ec9361; } .grade-F { color: var(--red); } .grade-none { color: var(--muted); }
+      .model-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+      .model-head b { color: var(--text-strong); font-size: 18px; overflow-wrap: anywhere; }
+      .model-head .figure { color: var(--muted); font-size: 14px; }
+      .why { max-width: 76ch; margin: 2px 0 0; }
+      .model code { display: inline-block; margin-top: 6px; color: var(--muted); font: 500 14px / 1.5 var(--figure); overflow-wrap: anywhere; }
+      #more { margin-top: 20px; background: transparent; cursor: pointer; }
+      .next { margin-top: 48px; padding: 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+      .next p { max-width: 66ch; margin: 0 0 18px; }
+      .next p:last-child { margin: 18px 0 0; }
+      .notes { max-width: 76ch; margin-top: 32px; }
+      @media (max-width: 640px) {
+        .picker, .results-head { grid-template-columns: minmax(0, 1fr); }
+        .model { gap: 12px; }
+        .next { padding: 20px; }
+        .next .btn { white-space: normal; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stripe" aria-hidden="true"></div>
+    <header class="wrap site-head">
+      <a class="brand" href="./"><img src="./icons/rigmatch-32.svg" alt="" />RigMatch</a>
+      <nav class="site-nav" aria-label="Main">
+        <a class="hide-sm" href="./">Home</a>
+        <a class="hide-sm" href="./app/">Demo</a>
+        <a class="hide-sm" href="./scoreboard.html">Scoreboard</a>
+        <a class="hide-sm" href="https://github.com/DaveEuson/RigMatch">GitHub</a>
+        <a class="btn btn-gold" href="https://github.com/DaveEuson/RigMatch/releases/latest">Download</a>
+      </nav>
+    </header>
+
+    <main class="wrap">
+      <h1>What can my PC run?</h1>
+      <p class="lede">Pick your graphics card and memory. You get the local AI models that suit your computer, graded A to F, before you download anything.</p>
+
+      <div id="picker" hidden>
+        <div class="picker">
+          <div class="field">
+            <label for="card">Graphics card or Mac chip</label>
+            <select id="card"><option value="" disabled>Choose yours</option></select>
+          </div>
+          <div class="field">
+            <label for="ram">System memory</label>
+            <select id="ram"></select>
+          </div>
+        </div>
+        <p class="hint" id="guess" hidden>We filled in the card your browser named. Check it, and set your memory, which a browser can't tell us.</p>
+        <p class="hint">On a laptop? A laptop card often has less memory than the desktop card of the same name. Under Something else, pick the memory it has. Your choices stay on this page.</p>
+      </div>
+      <noscript><p class="hint">This page needs JavaScript to work out the grades. With Node.js installed, <code>npx rigmatch-fit</code> gives you the same list.</p></noscript>
+
+      <section class="results" id="results" aria-labelledby="results-title" hidden>
+        <div class="results-head">
+          <div>
+            <h2 id="results-title">Try these first</h2>
+            <p class="muted" id="summary" aria-live="polite"></p>
+          </div>
+          <div class="field">
+            <label for="search">Look up a model</label>
+            <input id="search" type="search" placeholder="Llama 3.3" autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+        <ul class="models" id="models"></ul>
+        <button type="button" class="btn btn-line" id="more" hidden>Show more models</button>
+
+        <div class="next">
+          <h2>Now test them for real</h2>
+          <p>These grades are estimates from your memory and each model's size. RigMatch runs the models on your own PC, times them, scores their answers and picks your best match.</p>
+          <a class="btn btn-gold btn-lg" href="https://github.com/DaveEuson/RigMatch/releases/latest">Download RigMatch, free</a>
+          <p class="muted">For Windows, Mac and Linux. Prefer a terminal? <code class="figure">npx rigmatch-fit</code> reads your real hardware and grades the same models.</p>
+        </div>
+
+        <p class="muted notes">Grades weigh how well a model fits your memory, how fast it should write, and how capable models of its size tend to be. The list is Ollama's catalog as of the last RigMatch update. Speeds go by how much memory a card has, so a fast or slow card for its size will differ. Two cards in one PC aren't covered here.</p>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+      <div class="wrap">
+        <img src="./icons/rigmatch-32.svg" alt="" />
+        <span>RigMatch, by Dave Euson</span>
+        <nav aria-label="Footer">
+          <a href="./">Home</a>
+          <a href="./app/">Demo</a>
+          <a href="./scoreboard.html">Scoreboard</a>
+          <a href="https://github.com/DaveEuson/RigMatch">GitHub</a>
+          <a href="https://buymeacoffee.com/daveeuson">Donate</a>
+        </nav>
+      </div>
+    </footer>
+    <script type="module" src="./fit.js"></script>
+  </body>
+</html>
