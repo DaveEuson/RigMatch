@@ -179,8 +179,8 @@ function inferParamsFromTag(tag, sizeGb) {
   return `${match[1]}${match[2].toUpperCase()}`;
 }
 
-/** A tag that names a size: "20b", "0.6b", "e4b", "8x7b" (the rule rigmatch-fit lists by, cli/fitCheck.ts). */
-const SIZE_TAG = /^(?:\d+(?:\.\d+)?[mb]|e\d+(?:\.\d+)?b|\d+x\d+(?:\.\d+)?b)$/i;
+/** A tag that names a size: "20b", "0.6b", "e4b", "8x7b", "35b-a3b" (the rule rigmatch-fit lists by, cli/fitCheck.ts). */
+const SIZE_TAG = /^(?:\d+(?:\.\d+)?[mb]|\d+(?:\.\d+)?b-a\d+(?:\.\d+)?b|e\d+(?:\.\d+)?b|\d+x\d+(?:\.\d+)?b)$/i;
 
 /**
  * The size a family's "latest" is, from the family's sizes ({ tag: { sizeGb,

@@ -176,8 +176,8 @@ const capabilitiesFor = ollamaCatalog.ollamaCapabilitiesFor as (facts: {
   name: string; tag: string; inputs?: string[]; badges?: string[]; description?: string;
 }) => string[] | null;
 
-/** A plain size: "8b", "0.6b", "135m", "e4b", "8x7b" — not a quantization, a cloud tag or an MLX build. */
-const SIZE_TAG = /^(?:\d+(?:\.\d+)?[mb]|e\d+(?:\.\d+)?b|\d+x\d+(?:\.\d+)?b)$/i;
+/** A plain size: "8b", "0.6b", "135m", "e4b", "8x7b", "35b-a3b" — not a quantization, a cloud tag or an MLX build. */
+const SIZE_TAG = /^(?:\d+(?:\.\d+)?[mb]|\d+(?:\.\d+)?b-a\d+(?:\.\d+)?b|e\d+(?:\.\d+)?b|\d+x\d+(?:\.\d+)?b)$/i;
 
 /** The snapshot holds ollama.com's decimal GB; graded in GiB, as the app's catalog is. */
 const toGiB = ollamaCatalog.decimalGbToGiB as (decimalGb: number) => number;
@@ -201,7 +201,9 @@ export function catalogRows(
   const rows: CatalogRow[] = [];
   for (const [family, facts] of Object.entries(families)) {
     const sizes = Object.entries(facts.sizes ?? {}).filter(([, size]) => !size.cloudOnly && (size.sizeGb ?? 0) > 0);
-    const plain = sizes.filter(([tag]) => SIZE_TAG.test(tag));
+    // "26b" and "26b-a4b" of the same weight are one download under two names; the plain one stays.
+    const plain = sizes.filter(([tag, size]) => SIZE_TAG.test(tag)
+      && !sizes.some(([other, { sizeGb }]) => tag.startsWith(`${other}-a`) && sizeGb === size.sizeGb));
     const latest = sizes.find(([tag]) => tag === 'latest');
     const twin = latest && plain.find(([, size]) => size.sizeGb === latest[1].sizeGb);
     const kept = latest && !twin ? [...plain, latest] : plain;
