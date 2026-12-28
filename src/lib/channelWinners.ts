@@ -49,7 +49,7 @@ export function rankMatchResults(results: TestedModelScore[], balance: number): 
 }
 
 /** Anything carrying a coding score: a scorecard, or one result of a comparison. */
-export type CodingScored = { model: string; speed: number; taskScores?: TaskScores; scoreSchemaVersion?: number };
+export type CodingScored = { model: string; speed: number; tokensPerSecond?: number; taskScores?: TaskScores; scoreSchemaVersion?: number };
 
 /**
  * Models ranked on their coding answers against speed, and the ones that could not be.

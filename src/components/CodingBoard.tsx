@@ -1,7 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { balanceLabel, balanceSplit, crowned } from '../lib/balance';
 import { rankCoding, type CodingScored } from '../lib/channelWinners';
-import { getResponseEstimate } from '../lib/format';
+import { formatThroughput } from '../lib/format';
 
 /**
  * Models ranked on their coding answers against speed, at the Code fader.
@@ -47,7 +47,7 @@ export function CodingBoard({
             <b>{index + 1}</b>
             <span>{entry.item.model}</span>
             <em>
-              coding {Math.round((entry.accuracy ?? 0) * 100)} · {Math.round(entry.item.speed)} speed · {getResponseEstimate(entry.item.speed)}
+              coding {Math.round((entry.accuracy ?? 0) * 100)} · {Math.round(entry.item.speed)} speed · {formatThroughput(entry.item)}
             </em>
             <strong>{Math.round(entry.value * 100)}</strong>
           </li>

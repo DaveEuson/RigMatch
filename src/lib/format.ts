@@ -53,42 +53,15 @@ export function topPickLabel(grade: string | undefined): string {
 
 
 
-/** Rough human wait-time estimate from a 0-100 speed score. */
-export function getResponseEstimate(speedScore: number): string {
-  if (speedScore >= 90) return '~1s';
-  if (speedScore >= 75) return '~3s';
-  if (speedScore >= 55) return '~8s';
-  if (speedScore >= 35) return '~20s';
-  return '30s+';
-}
-
 /**
- * Rough tokens-per-second estimate from a 0-100 speed score.
- *
- * Only correct as a lower bound at the top of the range. The speed sub-score
- * maps 100 tok/s to 100 and clamps there, so every model at or above 100 tok/s
- * scores 90+ and this returns "20+ tok/s" for all of them -- a 4070 running a 3B
- * model measures ~365 tok/s and still lands in that bucket.
- *
- * Prefer `formatThroughput`, which uses the measured rate when one was saved.
- * This remains only for scores recorded before throughput was persisted.
+ * Generation speed for display: the rate measured during the run. A score saved
+ * before RigMatch kept the rate says so. The 0-100 speed score cannot be read
+ * back as one (50 tok/s and 365 both score 100), and lists that tried showed
+ * "~1s" and "~20s", which nobody had timed.
  */
-export function scoreToToks(speed: number): string {
-  if (speed >= 90) return '20+ tok/s';
-  if (speed >= 75) return '~10 tok/s';
-  if (speed >= 55) return '~5 tok/s';
-  if (speed >= 35) return '~2 tok/s';
-  return '<2 tok/s';
-}
-
-/**
- * Generation speed for display. Uses the rate actually measured during the run
- * when it was saved, and only falls back to inferring one from the saturated
- * sub-score for older scores that predate the persisted field.
- */
-export function formatThroughput(score: { speed: number; tokensPerSecond?: number }): string {
+export function formatThroughput(score: { tokensPerSecond?: number }): string {
   const value = formatThroughputValue(score.tokensPerSecond);
-  return value === null ? scoreToToks(score.speed) : `${value} tok/s`;
+  return value === null ? 'speed not saved' : `${value} tok/s`;
 }
 
 /**

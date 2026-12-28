@@ -7,7 +7,7 @@ import { balanceLabel, balanceSplit, crowned } from '../lib/balance';
 import { comparisonGroups, rankCoding, rankLabList, rankMatchResults } from '../lib/channelWinners';
 import type { AdvancedLabResult } from '../lib/labResults';
 import { workbenchById, type Workbench, type WorkbenchId } from '../lib/workbench';
-import { countWithVerb, getResponseEstimate } from '../lib/format';
+import { countWithVerb, formatThroughput } from '../lib/format';
 import { lineupStanding, standingLine } from '../lib/lineupStanding';
 import type { ListTestResult, ModelTaskFilterId } from '../lib/modelCatalog';
 import { getBenchmarkForModel, getHardwareFit, getModelScore, modelMatchesTask } from '../lib/modelCatalog';
@@ -424,7 +424,7 @@ export function SpeedDatePanel({
                     <li key={result.model} className={result.model === leader ? 'winner' : ''}>
                       <b>{index + 1}</b>
                       <span>{result.model}</span>
-                      <em>{result.speed} speed · {result.sobriety} accuracy · {getResponseEstimate(result.speed)}</em>
+                      <em>{result.speed} speed · {result.sobriety} accuracy · {formatThroughput(result)}</em>
                       <strong>{result.total}</strong>
                     </li>
                   ))}

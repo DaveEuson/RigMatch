@@ -1,6 +1,6 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { BenchmarkQuestion } from '../benchmarkSuite';
-import { getResponseEstimate } from '../lib/format';
+import { formatThroughput } from '../lib/format';
 import type { ListTestResult } from '../lib/modelCatalog';
 import { formatMatchScore } from '../lib/scoring';
 import { useDialog } from '../lib/useDialog';
@@ -116,7 +116,7 @@ export function RunReportBody({
             <b>{index + 1}</b>
             <span>{score.model}</span>
             <em>
-              {score.sobriety} quality · {score.speed} speed · {getResponseEstimate(score.speed)}
+              {score.sobriety} quality · {score.speed} speed · {formatThroughput(score)}
             </em>
             <strong>{formatMatchScore(score)} · {score.grade}</strong>
           </li>

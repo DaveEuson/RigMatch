@@ -6,7 +6,7 @@ import type { ThemeId, UiMode } from '../lib/appConfig';
 import { APP_VERSION, BUY_ME_A_COFFEE_URL, QUICK_CHECK_SHEET_STORAGE_KEY } from '../lib/appConfig';
 import type { CopyState } from '../lib/clipboard';
 import { copyText } from '../lib/clipboard';
-import { compareVersionStrings, formatGb, getResponseEstimate, getScoreTone } from '../lib/format';
+import { compareVersionStrings, formatGb, formatThroughput, getScoreTone } from '../lib/format';
 import { getGoalMatches } from '../lib/goalMatches';
 import type { GoalId } from '../lib/goals';
 import { downloadMatchCard } from '../lib/matchCard';
@@ -476,7 +476,7 @@ export function UtilityPanel({
                         <span className={`score-row-grade ${getScoreTone(match.pick.score.total)}`}>
                           {match.pick.taskScore} on {match.goal.label.toLowerCase()} · {formatMatchScore(match.pick.score)} overall
                         </span>
-                        <span className="task-pick-response-time">{getResponseEstimate(match.pick.score.speed)}</span>
+                        <span className="task-pick-response-time">{formatThroughput(match.pick.score)}</span>
                       </>
                     ) : (
                       <>
@@ -508,7 +508,7 @@ export function UtilityPanel({
                     <span className={`score-row-grade ${getScoreTone(pick.score.total)}`}>
                       {formatMatchScore(pick.score)} · {pick.score.grade}
                     </span>
-                    <span className="task-pick-response-time">{getResponseEstimate(pick.score.speed)}</span>
+                    <span className="task-pick-response-time">{formatThroughput(pick.score)}</span>
                   </div>
                 ))}
               </div>
@@ -571,7 +571,7 @@ export function UtilityPanel({
                         )}
                         <ModelDemoChips model={score.model} label="" className="inline" />
                       </span>
-                      <em>{score.speed} speed · {score.sobriety} accuracy · {score.fit} fit · {getResponseEstimate(score.speed)}</em>
+                      <em>{score.speed} speed · {score.sobriety} accuracy · {score.fit} fit · {formatThroughput(score)}</em>
                     </div>
                     <strong className={`score-row-grade ${getScoreTone(score.total)}`}>
                       {isTied && <span className="tie-badge">Tied</span>}

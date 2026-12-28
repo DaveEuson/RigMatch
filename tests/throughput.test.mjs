@@ -1,8 +1,9 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 
-import { formatThroughput, scoreToToks } from '../src/lib/format.ts';
+import { formatThroughput } from '../src/lib/format.ts';
 
 // The speed sub-score maps 100 tok/s to 100 and clamps, so it cannot be read
 // back as a rate: on a 12GB card every model at or above 100 tok/s scores 100.
@@ -23,25 +24,18 @@ test('keeps a decimal for slow models where whole numbers lose too much', () => 
   assert.equal(formatThroughput({ speed: 2, tokensPerSecond: 3.42 }), '3.4 tok/s');
 });
 
-test('falls back to the estimate only when no rate was saved', () => {
-  // Scores recorded before the field existed.
-  assert.equal(formatThroughput({ speed: 100 }), scoreToToks(100));
-  assert.equal(formatThroughput({ speed: 40 }), '~2 tok/s');
-});
-
-test('ignores unusable saved values instead of printing them', () => {
-  for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-    assert.equal(
-      formatThroughput({ speed: 100, tokensPerSecond: bad }),
-      scoreToToks(100),
-      `${bad} should fall back, not render`,
-    );
+test('says so when no speed was saved, and never works one out from the score', () => {
+  // The fallback read a speed back from the 0-100 score, on a scale the score
+  // stopped using: 75 means about 39 tok/s since v7 and it said "~10 tok/s".
+  for (const missing of [undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(formatThroughput({ tokensPerSecond: missing }), 'speed not saved', String(missing));
   }
 });
 
-test('the fallback claims a floor, never an exact figure', () => {
-  // The old text said "~20 tok/s", which read as a measurement and was wrong by
-  // up to 18x for a fast model. It must not imply an upper bound.
-  assert.equal(scoreToToks(100), '20+ tok/s');
-  assert.doesNotMatch(scoreToToks(100), /^~/);
+test('no screen shows a time guessed from the speed score', () => {
+  // Results listed "~1s" and "~20s" beside each model, which nobody had timed.
+  const dir = new URL('../src/', import.meta.url);
+  for (const file of readdirSync(dir, { recursive: true }).filter((name) => /\.tsx?$/.test(name))) {
+    assert.doesNotMatch(readFileSync(new URL(file.replaceAll('\\', '/'), dir), 'utf8'), /getResponseEstimate|scoreToToks/, file);
+  }
 });

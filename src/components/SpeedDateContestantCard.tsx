@@ -1,5 +1,5 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
-import { formatGb, getResponseEstimate } from '../lib/format';
+import { formatGb, formatThroughput } from '../lib/format';
 import { getHardwareFit, getModelProfile } from '../lib/modelCatalog';
 import { formatMatchScore } from '../lib/scoring';
 import type { ModelRow, TestedModelScore } from '../types';
@@ -47,7 +47,7 @@ export function SpeedDateContestantCard({
       </div>
       <div className="speed-date-contestant-facts">
         <span>{score ? `${formatMatchScore(score)} Match · ${score.grade}` : 'Not tested yet'}</span>
-        <span>{score ? getResponseEstimate(score.speed) : sizeLabel}</span>
+        <span>{score ? formatThroughput(score) : sizeLabel}</span>
         <span>{hardwareFit.label}</span>
       </div>
       <p>{profile.specialties.join(' · ')}</p>
