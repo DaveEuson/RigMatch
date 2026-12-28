@@ -1,4 +1,5 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
+import { isRecommendedGeneral, nicheLine } from './beginnerPicks.ts';
 import { bestModelForTask, type TaskGroupId } from './taskScores.ts';
 import type {
   AppLogEntry,
@@ -1807,13 +1808,17 @@ export function getModelEpithet(row: ModelRow): string {
 /** One plain-language "good for" line for a Simple Mode card (never specs). */
 export function getModelGoodForLine(row: ModelRow): string {
   if (isLikelyImageGenerationModel(row.displayName)) return 'Turning your words into pictures';
+  // Before the family: codellama is a llama and medgemma a gemma by name only.
+  const niche = nicheLine(row.displayName);
+  if (niche) return niche;
   const family = getModelFamily(row.displayName);
   switch (family) {
     case 'qwen': return 'Everyday questions and quick writing';
     case 'mistral': return 'Creative writing and summaries';
     case 'llama': return 'Fast everyday help and chat';
     case 'gemma': return 'Chatting and light writing';
-    case 'phi': return 'Quick answers on a modest PC';
+    // phi4 is a 14B model at 8.5 GB; only the small ones suit a modest PC.
+    case 'phi': return (row.sizeGb ?? 0) > 5 ? 'Everyday questions and chat' : 'Quick answers on a modest PC';
     case 'deepseek': return 'Working through tricky problems';
     default: return 'Everyday questions and chat';
   }
@@ -1830,7 +1835,9 @@ export function getModelGoodForLine(row: ModelRow): string {
 export function getModelDreamTags(row: ModelRow): DreamTag[] {
   const tags: DreamTag[] = [];
   if (modelMatchesTask(row, 'assistant')) tags.push('talk');
-  if (modelMatchesTask(row, 'writing')) tags.push('write');
+  // The writing skill is read from the family name, and left out qwen3.5,
+  // granite and ministral, so Writing opened on models from 2023.
+  if (modelMatchesTask(row, 'writing') || isRecommendedGeneral(row.displayName)) tags.push('write');
   if (modelMatchesTask(row, 'coding')) tags.push('code');
   if (modelMatchesTask(row, 'vision')) tags.push('read-image');
   if (modelMatchesTask(row, 'hears')) tags.push('hear');

@@ -16,6 +16,7 @@
 import { isIP } from 'node:net';
 import snapshot from '../electron/ollamaCapabilities.json' with { type: 'json' };
 import ollamaCatalog from '../electron/ollamaCatalog.cjs';
+import { isNicheModel } from '../src/lib/beginnerPicks.ts';
 import { cardSplit, gradeModel, mixtureSpillFit, pullCommand, unifiedMemoryFit, type FitGrade, type GradeRow, type KvCacheType } from '../src/lib/modelGrade.ts';
 import { kvCacheSteps } from '../src/lib/kvCacheTip.ts';
 import { canGenerateText, isEmbeddingModel } from '../src/lib/modelCatalog.ts';
@@ -297,17 +298,16 @@ export function rankModels(
  * the models that do not chat at all (decision, speech) by nonChatKind, the
  * definition the app shares.
  */
-const NICHE_FAMILY = /code|coder|devstral|sql|math|nexusraven|firefunction|tool-use|medllama|medgemma|meditron|translategemma/i;
 const NICHE_DESCRIPTION = new RegExp([
   'code completion', 'text-to-sql', 'function calling', String.raw`\bfor (?:agentic )?coding\b`, 'agentic software engineer',
   'classification', 'document understanding', 'information extraction',
   'fact-checking', 'to markdown', 'semantic search', 'detect risks', 'safety reasoning',
 ].join('|'), 'i');
 
-/** A model for conversation in general, as opposed to one job (NICHE_FAMILY) or none at all (nonChatKind). */
+/** A model for conversation in general, as opposed to one job (isNicheModel) or none at all (nonChatKind). */
 export function isGeneralModel(row: GradeRow): boolean {
   const name = row.displayName ?? row.name;
-  return !nonChatKind(row) && !isSpecialistModel(name) && !NICHE_FAMILY.test(name.split(':')[0]) && !NICHE_DESCRIPTION.test(row.description ?? '');
+  return !nonChatKind(row) && !isSpecialistModel(name) && !isNicheModel(name) && !NICHE_DESCRIPTION.test(row.description ?? '');
 }
 
 /**

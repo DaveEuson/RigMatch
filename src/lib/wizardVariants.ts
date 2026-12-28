@@ -12,26 +12,34 @@
  * runHistory.ts.
  */
 
+import { beginnerRank, type BeginnerGoal } from './beginnerPicks.ts';
+
 type FitRanked = {
-  row: { installed?: boolean; sizeGb: number | null };
+  row: { displayName?: string; installed?: boolean; sizeGb: number | null };
   fit: { tone: string };
 };
 
+/** Whether it runs well, before anything else: both of these do. */
+const COMFORT_RANK: Record<string, number> = { 'sweet-spot': 0, good: 0, tight: 1 };
 const FIT_RANK: Record<string, number> = { 'sweet-spot': 0, good: 1, tight: 2 };
 
 /**
- * The Pick grid's order: the best fit tone first, and among models of one tone
- * the ones already on this computer, then the largest that still fits.
+ * The Pick grid's order: models that run well, and among those the ones
+ * already on this computer, then the ones worth recommending for this goal
+ * (beginnerPicks.ts), then the best fit and the largest.
  *
- * Installed came after size, so a newcomer's top cards each needed a 6 GB
- * download while their one installed model sat in the middle. A model they can
- * start with now beats a bigger one they have to wait for. Largest-that-fits
- * stays the tie-break inside each group: a capable GPU is still steered to more
- * model, and ascending size once put phi3:mini on top of a 24 GB card.
+ * Installed came after the exact fit tone, so a phi4 that ran well sat below
+ * dozens of downloads. And with only size left to separate the rest, the first
+ * cards were Llama 2 and Vicuna: a 13B model from 2023 is bigger than most
+ * good 9B ones. Size still decides within a family, so a capable GPU is
+ * steered to more model; ascending size once put phi3:mini on top of a 24 GB
+ * card.
  */
-export function compareForWizard(a: FitRanked, b: FitRanked): number {
-  return (FIT_RANK[a.fit.tone] ?? 9) - (FIT_RANK[b.fit.tone] ?? 9)
+export function compareForWizard(a: FitRanked, b: FitRanked, goal: BeginnerGoal = 'all'): number {
+  return (COMFORT_RANK[a.fit.tone] ?? 9) - (COMFORT_RANK[b.fit.tone] ?? 9)
     || Number(Boolean(b.row.installed)) - Number(Boolean(a.row.installed))
+    || beginnerRank(a.row.displayName ?? '', goal) - beginnerRank(b.row.displayName ?? '', goal)
+    || (FIT_RANK[a.fit.tone] ?? 9) - (FIT_RANK[b.fit.tone] ?? 9)
     || (b.row.sizeGb ?? 0) - (a.row.sizeGb ?? 0);
 }
 

@@ -255,6 +255,29 @@ let ollamaCatalogCacheAt = 0;
 
 // Sizes as ollama.com lists them, in decimal GB; catalogModels converts them.
 const curatedCatalog = [
+  // The families Simple Mode recommends (src/lib/beginnerPicks.ts), so a
+  // newcomer gets them even when ollama.com's library page cannot be read.
+  catalogEntry('gemma4', 'e2b', 4.6, 'E2B', 'Lightweight'),
+  catalogEntry('gemma4', 'e4b', 6.6, 'E4B', 'Balanced'),
+  catalogEntry('gemma4', '12b', 8, '12B', 'Quality'),
+  catalogEntry('gemma4', '26b', 19, '26B', 'MoE'),
+  catalogEntry('qwen3.5', '0.8b', 1.3, '0.8B', 'Lightweight'),
+  catalogEntry('qwen3.5', '2b', 2.7, '2B', 'Lightweight'),
+  catalogEntry('qwen3.5', '4b', 3.3, '4B', 'Balanced'),
+  catalogEntry('qwen3.5', '9b', 6.6, '9B', 'Quality'),
+  catalogEntry('qwen3.5', '27b', 17, '27B', 'Heavyweight'),
+  catalogEntry('ministral-3', '3b', 3, '3B', 'Lightweight'),
+  catalogEntry('ministral-3', '8b', 6, '8B', 'Balanced'),
+  catalogEntry('ministral-3', '14b', 9.1, '14B', 'Quality'),
+  catalogEntry('granite4.2', '3b', 2.2, '3B', 'Enterprise'),
+  catalogEntry('granite4.2', '8b', 5.3, '8B', 'Enterprise'),
+  catalogEntry('gpt-oss', '20b', 14, '20B', 'Quality'),
+  catalogEntry('olmo-3', '7b', 4.5, '7B', 'Balanced'),
+  catalogEntry('nemotron-3-nano', '4b', 2.8, '4B', 'Lightweight'),
+  catalogEntry('qwen3-coder', '30b', 19, '30B', 'Coding'),
+  catalogEntry('devstral-small-2', '24b', 15, '24B', 'Coding'),
+  catalogEntry('qwen3-vl', '4b', 3.3, '4B', 'Vision'),
+  catalogEntry('qwen3-vl', '8b', 6.2, '8B', 'Vision'),
   catalogEntry('llama3.2', '1b', 1.3, '1B', 'Lightweight'),
   catalogEntry('llama3.2', '3b', 2.0, '3B', 'Balanced'),
   catalogEntry('llama3.2-vision', '11b', 7.9, '11B', 'Vision'),
