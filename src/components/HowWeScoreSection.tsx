@@ -1,5 +1,5 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
-import { SCORE_WEIGHTS, MATCH_GRADE_BAND_ROWS } from '../lib/scoreReference';
+import { DISPLAY_FLOOR, SCORE_WEIGHTS, MATCH_GRADE_BAND_ROWS } from '../lib/scoreReference';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 
@@ -41,6 +41,7 @@ export function HowWeScoreSection() {
               </div>
             ))}
           </div>
+          <p className="how-we-score-intro">{DISPLAY_FLOOR}</p>
 
           <div className="score-grade-table">
             <span className="score-grade-label">Grade scale</span>

@@ -14,7 +14,7 @@ import type { ListTestResult } from '../lib/modelCatalog';
 import { buildFeedbackUrl } from '../lib/feedback';
 import { buildBugReportUrl, buildDiagnosticsText, buildShareableScorecard, getNavLabel, getRankedModelScores, getRecentModelScores, getTaskTopPicks, getThemeLabel } from '../lib/modelCatalog';
 import { gpuCardsName, largestCardGb } from '../lib/modelGrade';
-import { MATCH_GRADE_BAND_ROWS } from '../lib/scoreReference';
+import { DISPLAY_FLOOR, MATCH_GRADE_BAND_ROWS } from '../lib/scoreReference';
 import type { SettingsSectionId } from '../lib/settingsSections';
 import { buildSettingsRail } from '../lib/settingsSections';
 import { OWN_SETTINGS_NOTE, formatMatchScore, isLegacyScore, scoreDrift, scoreDriftLabel } from '../lib/scoring';
@@ -312,7 +312,7 @@ export function UtilityPanel({
               {/* Four components, always — this said "three signals", silently
                   dropping Finish Rate and 18% of the score. */}
               <p>RigMatch runs the same set of prompts across each model on <strong>your actual computer</strong> and combines four signals into a single Match score (0–100): <strong>34% answer quality, 32% speed, 18% finish rate, 16% computer fit</strong>.</p>
-              <p className="score-explainer-weight">Answer quality matters most. Speed and hardware fit help separate close matches.</p>
+              <p className="score-explainer-weight">Answer quality matters most. {DISPLAY_FLOOR}</p>
               <p className="score-explainer-note">Scored benchmarks disable hidden thinking when Ollama supports it, so models are graded on visible answers instead of internal reasoning tokens. Chat mode is not affected.</p>
               <div className="score-explainer-grid">
                 <div>

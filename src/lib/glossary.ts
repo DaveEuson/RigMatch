@@ -83,7 +83,7 @@ export const GLOSSARY: GlossaryEntry[] = [
     id: 'match-score',
     term: 'Match Score',
     plain: 'RigMatch’s own rating out of 100, from testing the model on this computer.',
-    because: 'It blends how good the answers were, how fast they arrived, whether the model kept working, and how well it fits your hardware. Above 80 is a good result.',
+    because: 'It blends how good the answers were, how fast they arrived, whether the model kept working, and how well it fits your hardware. Poor answers pull the whole score down, however fast they came. Above 80 is a good result.',
   },
   {
     id: 'speed-dating',

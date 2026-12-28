@@ -172,7 +172,7 @@ import type {
 } from './lib/modelCatalog';
 import { clearAppStorage, dropChat, dropTranscripts, historySaveNote, writeLocal, writeLocalJson, writeLocalJsonWithFallback } from './lib/safeStorage';
 import { collapseModelVariants, compareForWizard } from './lib/wizardVariants';
-import { restoreSavedScores } from './lib/savedHistory';
+import { restoreSavedScores, restoreShow } from './lib/savedHistory';
 // Same constant the Simple Mode download step gates on, so the wizard cannot
 // wave a lineup through that the run then refuses.
 import { MIN_CONTESTANTS, canPauseDownload } from './lib/downloadStatus';
@@ -6390,7 +6390,7 @@ function getSavedHistory(): PersistedHistory | null {
     return {
       benchmark,
       benchmarkByModel,
-      listTestResult: isListTestResult(parsed.listTestResult) ? parsed.listTestResult : null,
+      listTestResult: isListTestResult(parsed.listTestResult) ? restoreShow(parsed.listTestResult) : null,
       modelScores,
       chatMessagesByModel: normalizeSavedChatMessagesByModel(parsed.chatMessagesByModel, parsed.chatMessages, selectedModel),
       selectedModel,

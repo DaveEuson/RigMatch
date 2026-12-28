@@ -18,6 +18,7 @@
  * Pure + browser storage only, no React. Mirrors labResults.ts.
  */
 
+import { withCurrentTotal } from './balance.ts';
 import { normalizeModelKey } from './modelKey.ts';
 import type { BenchmarkResult, SystemProfile, TestedModelScore } from '../types';
 
@@ -413,7 +414,12 @@ export function readRunHistory(): RunHistory {
     const parsed = JSON.parse(raw) as RunHistory;
     if (!parsed || typeof parsed !== 'object' || parsed.version !== RUN_HISTORY_SCHEMA_VERSION) return emptyRunHistory();
     if (!parsed.runs || typeof parsed.runs !== 'object') return emptyRunHistory();
-    return parsed;
+    // Totalled as they are now, or the first retest after the quality floor
+    // would show a drop the model never had.
+    const runs = Object.fromEntries(Object.entries(parsed.runs).map(([key, entries]) => (
+      [key, Array.isArray(entries) ? entries.filter(Boolean).map((entry) => withCurrentTotal(entry)) : entries]
+    )));
+    return { ...parsed, runs };
   } catch {
     return emptyRunHistory();
   }

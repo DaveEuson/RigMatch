@@ -1,7 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { BenchmarkQuestion } from '../benchmarkSuite.ts';
 import type { BenchmarkResult, ModelRow, TestedModelScore } from '../types';
-import { BALANCED } from './balance.ts';
+import { BALANCED, withCurrentTotal } from './balance.ts';
 import { rankMatchResults } from './channelWinners.ts';
 import { normalizeModelKey } from './modelKey.ts';
 import { formatMatchScore, toTestedModelScore } from './scoring.ts';
@@ -177,6 +177,18 @@ export function reportQuestionPlan(report: StoredRunReport): BenchmarkQuestion[]
   return first?.prompts.map((p) => ({ id: p.id, label: p.label, prompt: p.prompt, type: p.type ?? 'assistant' }));
 }
 
+/**
+ * A saved comparison's results totalled and ranked as they are now, with the
+ * winner that gives. A winner who did not head the saved ranking was crowned
+ * for something else (a coding show's best coder), and keeps the crown.
+ */
+export function rerankSaved(winner: string, results: TestedModelScore[]): { winner: string; results: TestedModelScore[] } {
+  const current = results.map((entry) => withCurrentTotal(entry, entry.balance ?? BALANCED));
+  if (current.every((entry, index) => entry === results[index])) return { winner, results };
+  const ranked = rerankReport(current);
+  return { winner: results[0].model === winner ? ranked[0].model : winner, results: ranked };
+}
+
 /** Anything that is not a well-formed report list reads as no reports at all. */
 export function parseStoredReports(raw: unknown): StoredRunReport[] {
   if (!Array.isArray(raw)) return [];
@@ -185,7 +197,16 @@ export function parseStoredReports(raw: unknown): StoredRunReport[] {
     && typeof entry === 'object'
     && typeof (entry as StoredRunReport).id === 'string'
     && typeof (entry as StoredRunReport).completedAt === 'string'
-    && Array.isArray((entry as StoredRunReport).results));
+    && Array.isArray((entry as StoredRunReport).results)
+    && (entry as StoredRunReport).results.every(Boolean)).map((report) => ({
+    ...report,
+    ...rerankSaved(report.winner, report.results),
+    ...(report.transcripts ? {
+      transcripts: Object.fromEntries(Object.entries(report.transcripts).map(([model, result]) => (
+        [model, result?.scores ? { ...result, scores: withCurrentTotal(result.scores) } : result]
+      ))),
+    } : {}),
+  }));
 }
 
 /**
