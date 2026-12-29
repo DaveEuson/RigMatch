@@ -24,9 +24,9 @@ function identifyEngine({ models, health }) {
   const owners = list.map((model) => String(model?.owned_by || '').toLowerCase());
   if (owners.includes('strata')) return { id: 'strata', label: 'Strata' };
   if (owners.some((owner) => owner === 'llamacpp' || owner === 'llama.cpp')) return { id: 'llama.cpp', label: 'llama.cpp' };
-  // Basalt's /health says whether its model is loaded and which engine build
-  // it runs (serve/handler.py, Basalt-RTX40 v0.3.20); the others say only "ok".
-  if (health && typeof health.loaded === 'boolean') return { id: 'basalt', label: 'Basalt' };
+  // Basalt names itself as the owner of its models, and its /health says
+  // whether the model is loaded (Basalt-RTX40 v0.3.20); the others say only "ok".
+  if (owners.includes('basalt') || (health && typeof health.loaded === 'boolean')) return { id: 'basalt', label: 'Basalt' };
   return { ...PLAIN_ENGINE };
 }
 

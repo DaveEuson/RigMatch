@@ -243,3 +243,9 @@ test('the main process cleans the port list itself, whatever the window sent', (
   assert.match(main, /handleLogged\('engines:getStatus', 'engines', \(_event, ports\) => getEngineServers\(enginePorts\(ports\)\)\)/);
   assert.match(preload, /getEngineServers: \(ports\) => ipcRenderer\.invoke\('engines:getStatus', ports\)/);
 });
+
+test('Basalt is known by the owner in its model list when /health did not answer', () => {
+  // Real Basalt-RTX40 v0.3.20 (2026-12-29): /v1/models rows carry owned_by "basalt".
+  const engine = identifyEngine({ models: { data: [{ id: 'qwen4', owned_by: 'basalt' }] }, health: null });
+  assert.deepEqual(engine, { id: 'basalt', label: 'Basalt' });
+});
