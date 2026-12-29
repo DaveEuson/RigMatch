@@ -756,6 +756,10 @@ function App() {
 
   const selectedHost = hosts.find((host) => host.id === selectedHostId) ?? hosts[0];
 
+  // The chosen match's own server, when it runs in Basalt, Strata or llama.cpp.
+  const chosenEngineModel = chosenModel ? engineModelsOf(engines).find((model) => model.model === chosenModel) : undefined;
+  const chosenEngine = chosenEngineModel ? { label: chosenEngineModel.providerLabel ?? 'Local AI server', baseUrl: chosenEngineModel.baseUrl ?? '' } : undefined;
+
   const localModels = useMemo(
     () => [
       ...ollama.models.map((model) => ({
@@ -6261,6 +6265,7 @@ function App() {
         <ChoiceCruiseModal
           model={chosenModel}
           inLmStudio={modelRows.find((r) => r.displayName === chosenModel)?.localProvider === 'lm-studio'}
+          engine={chosenEngine}
           // The modal closes first: the in-app chat opened behind it.
           onOpenChat={() => { setChosenModel(null); openChatWith(chosenModel); }}
           host={selectedHost}

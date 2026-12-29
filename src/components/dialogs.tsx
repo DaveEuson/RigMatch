@@ -1,4 +1,5 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
+import { nextSteps, type MatchEngine } from '../lib/nextSteps';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Code2, Coffee, ExternalLink, Heart, MessageSquare, Share2, Terminal, Trash2, X } from 'lucide-react';
 import type { ModelRow, NetworkHost, SystemProfile, TestedModelScore } from '../types';
@@ -387,6 +388,7 @@ const CONFETTI_PIECES = [
 export function ChoiceCruiseModal({
   model,
   inLmStudio = false,
+  engine,
   onOpenChat,
   host,
   score,
@@ -400,6 +402,8 @@ export function ChoiceCruiseModal({
    * try to download it from Ollama's library.
    */
   inLmStudio?: boolean;
+  /** The match lives in Basalt, Strata or llama.cpp: its steps use that server's address. */
+  engine?: MatchEngine;
   onOpenChat: () => void;
   host?: NetworkHost;
   score?: TestedModelScore | null;
@@ -410,6 +414,8 @@ export function ChoiceCruiseModal({
   const [shareOpen, setShareOpen] = useState(false);
   const hostName = host?.hostname ?? 'This computer';
   const shortModelName = getShortModelName(model);
+  const steps = nextSteps({ model, shortName: shortModelName, inLmStudio, engine });
+  const programName = engine?.label ?? (inLmStudio ? 'LM Studio' : 'Ollama');
 
   useEffect(() => {
     playJingle('its-a-match');
@@ -440,7 +446,7 @@ export function ChoiceCruiseModal({
           <div>
             <span>It&apos;s a match</span>
             <strong id="choice-cruise-title">{model}</strong>
-            <em>Saved as your Top Match for {hostName}. Your {inLmStudio ? 'LM Studio' : 'Ollama'} setup is untouched.</em>
+            <em>Saved as your Top Match for {hostName}. Your {engine?.label ?? (inLmStudio ? 'LM Studio' : 'Ollama')} setup is untouched.</em>
           </div>
           {score && (
             <button
@@ -523,7 +529,7 @@ export function ChoiceCruiseModal({
         <div className="cruise-caption">
           <span>Romantic cruise launched</span>
           <strong>{hostName} + {shortModelName}</strong>
-          <em>This is just the victory animation. Your installed models and {inLmStudio ? 'LM Studio' : 'Ollama'} settings are unchanged.</em>
+          <em>This is just the victory animation. Your installed models and {programName} settings are unchanged.</em>
         </div>
 
         <div className="cruise-what-next">
@@ -536,49 +542,43 @@ export function ChoiceCruiseModal({
             >
               <MessageSquare aria-hidden="true" />
               <div>
-                <strong>{inLmStudio ? 'Chat here' : 'RigMatch Chat'}</strong>
-                <em>{inLmStudio
-                  ? `Opens the chat panel in RigMatch. ${shortModelName} is in LM Studio, which RigMatch Chat cannot reach yet.`
-                  : `Open RigMatch Chat — your AIM-style local AI messenger. ${shortModelName} is already online.`}</em>
+                <strong>{steps.chatTitle}</strong>
+                <em>{steps.chatText}</em>
               </div>
             </button>
             <div className="whats-next-item">
               <Terminal aria-hidden="true" />
               <div>
                 <strong>Terminal</strong>
-                <code>{inLmStudio ? `lms load ${model}` : `ollama run ${model}`}</code>
+                <code>{steps.terminal}</code>
               </div>
             </div>
             <div className="whats-next-item">
               <Code2 aria-hidden="true" />
               <div>
                 <strong>VS Code (Continue.dev)</strong>
-                <em>Install the Continue extension{inLmStudio ? ', choose LM Studio as the provider' : ''}, then select {shortModelName} as your Autocomplete or Chat model. No API key needed.</em>
+                <em>{steps.continueText}</em>
               </div>
             </div>
             <div className="whats-next-item">
               <ExternalLink aria-hidden="true" />
               <div>
                 <strong>Open WebUI</strong>
-                <em>{inLmStudio
-                  ? 'A full ChatGPT-style browser interface. Run it with Docker, then add an OpenAI connection to localhost:1234/v1 in its settings.'
-                  : 'A full ChatGPT-style browser interface. Run it with Docker and it auto-connects to Ollama at localhost:11434.'}</em>
+                <em>{steps.openWebUi}</em>
               </div>
             </div>
             <div className="whats-next-item">
               <Code2 aria-hidden="true" />
               <div>
                 <strong>Python / JavaScript</strong>
-                <code>{inLmStudio
-                  ? 'import lmstudio as lms\nmodel = lms.llm("' + model + '")\nmodel.respond("Hi")'
-                  : 'import ollama\nollama.chat("' + model + '",\n  [{"role":"user","content":"Hi"}])'}</code>
+                <code>{steps.code}</code>
               </div>
             </div>
             <div className="whats-next-item">
               <ExternalLink aria-hidden="true" />
               <div>
                 <strong>Any app via REST</strong>
-                <em>Anything that speaks OpenAI format works. Point it at <code>{inLmStudio ? 'localhost:1234/v1' : 'localhost:11434/v1'}</code> with no API key.</em>
+                <em>Anything that speaks OpenAI format works. Point it at <code>{steps.restAddress}</code> with no API key.</em>
               </div>
             </div>
             <a
