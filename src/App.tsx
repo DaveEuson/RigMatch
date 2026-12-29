@@ -1,6 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { recordAchievements, resetAchievementsInMemory } from './lib/achievements';
+import { engineModelsOf, mergeEngineHosts } from './lib/engineHosts';
 import {
   ArrowLeft,
   Lightbulb,
@@ -37,6 +38,7 @@ import type {
   ModelRow,
   NetworkHost,
   OllamaStatus,
+  EngineServer,
   PullProgressUpdate,
   SystemProfile,
   OllamaInstallProgress,
@@ -451,6 +453,8 @@ function App() {
   const [system, setSystem] = useState<SystemProfile>(isDesktopRuntime ? unscannedSystem : demoSystem);
   const [ollama, setOllama] = useState<OllamaStatus>(isDesktopRuntime ? unscannedProviderStatus : demoOllama);
   const [lmStudio, setLmStudio] = useState<OllamaStatus>(isDesktopRuntime ? unscannedProviderStatus : demoLmStudio);
+  // Basalt, Strata or llama.cpp servers the person already has running.
+  const [engines, setEngines] = useState<EngineServer[]>([]);
   const [catalog, setCatalog] = useState<CatalogModel[]>(demoCatalog.models);
   const [catalogMeta, setCatalogMeta] = useState({
     syncedAt: demoCatalog.syncedAt,
@@ -766,8 +770,9 @@ function App() {
         providerLabel: model.providerLabel ?? 'LM Studio',
         baseUrl: model.baseUrl ?? lmStudio.baseUrl,
       })),
+      ...engineModelsOf(engines),
     ],
-    [lmStudio.baseUrl, lmStudio.models, ollama.baseUrl, ollama.models],
+    [engines, lmStudio.baseUrl, lmStudio.models, ollama.baseUrl, ollama.models],
   );
 
   // The machine a video model is sized against, rebuilt only when the hardware
@@ -1383,12 +1388,14 @@ function App() {
    */
   const refreshProviderStatus = useCallback(async () => {
     try {
-      const [ollamaStatus, lmStudioStatus] = await Promise.all([
+      const [ollamaStatus, lmStudioStatus, engineServers] = await Promise.all([
         agentArcadeApi.getOllamaStatus(),
         agentArcadeApi.getLmStudioStatus(),
+        agentArcadeApi.getEngineServers().catch(() => []),
       ]);
       setOllama(ollamaStatus);
       setLmStudio(lmStudioStatus);
+      setEngines(engineServers);
     } catch {
       // Unreachable is itself the answer here, and the reconnect poll will keep
       // trying. Nothing to report that the failure message hasn't already said.
@@ -1406,16 +1413,19 @@ function App() {
     setActivity('Checking this computer, Ollama, and available models...');
 
     try {
-      const [profile, ollamaStatus, lmStudioStatus, catalogResponse] = await Promise.all([
+      const [profile, ollamaStatus, lmStudioStatus, engineServers, catalogResponse] = await Promise.all([
         agentArcadeApi.getSystemProfile({ checkForUpdates: userInitiated }),
         agentArcadeApi.getOllamaStatus(),
         agentArcadeApi.getLmStudioStatus(),
+        // An engine is optional: looking for one must never fail the whole check.
+        agentArcadeApi.getEngineServers().catch(() => [] as EngineServer[]),
         agentArcadeApi.getOllamaCatalog({ force: userInitiated }),
       ]);
 
       setSystem(profile);
       setOllama(ollamaStatus);
       setLmStudio(lmStudioStatus);
+      setEngines(engineServers);
       setCatalog(catalogResponse.models);
       setCatalogMeta({
         syncedAt: catalogResponse.syncedAt,
@@ -1441,7 +1451,7 @@ function App() {
       };
       const lmStudioHost: NetworkHost | null = lmStudioStatus.ready ? lmStudioHostFor(lmStudioStatus, profile.hostname) : null;
 
-      setHosts(lmStudioHost ? [localHost, lmStudioHost] : [localHost]);
+      setHosts(mergeEngineHosts(lmStudioHost ? [localHost, lmStudioHost] : [localHost], engineServers, profile.hostname, !isDesktopRuntime));
       setSelectedHostId(ollamaStatus.ready ? localHost.id : lmStudioHost?.id ?? localHost.id);
 
       if (ollamaStatus.models.length > 0 || lmStudioStatus.models.length > 0) {

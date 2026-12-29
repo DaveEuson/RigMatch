@@ -104,6 +104,8 @@ export type OllamaModel = {
   digest?: string;
   provider?: LocalModelProvider;
   providerLabel?: string;
+  /** Which program serves an OpenAI-style model when it is not LM Studio: 'basalt', 'strata', 'llama.cpp'. */
+  engine?: string;
   baseUrl?: string;
   /**
    * What the provider says this model can do — 'completion', 'vision',
@@ -127,6 +129,16 @@ export type OllamaModel = {
 };
 
 export type LocalModelProvider = 'ollama' | 'lm-studio';
+
+/** A Basalt, Strata or llama.cpp server RigMatch found already running (electron/engineServer.cjs). */
+export type EngineServer = {
+  ready: boolean;
+  baseUrl: string;
+  engine: { id: string; label: string };
+  pingMs: number | null;
+  models: OllamaModel[];
+  error: string | null;
+};
 
 export type OllamaStatus = {
   ready: boolean;
@@ -695,6 +707,7 @@ export type AgentArcadeApi = {
   getGpuContention: () => Promise<GpuContention>;
   getOllamaStatus: (baseUrl?: string) => Promise<OllamaStatus>;
   getLmStudioStatus: (baseUrl?: string) => Promise<OllamaStatus>;
+  getEngineServers: () => Promise<EngineServer[]>;
   getOllamaCatalog: (options?: { force?: boolean }) => Promise<CatalogResponse>;
   openOllamaDownload: () => Promise<void>;
   scanLan: () => Promise<ScanResponse>;
