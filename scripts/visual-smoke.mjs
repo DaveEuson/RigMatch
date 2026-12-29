@@ -181,6 +181,27 @@ async function runBrowserChecks(url) {
 
   await shortCtx.close();
 
+  // 1366 is the commonest laptop width. The bar's compact tier stopped one pixel
+  // short of it, so the bar took two rows, and every button in the Models table
+  // was cut off at the edge.
+  const laptopCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const laptopPage = await laptopCtx.newPage();
+  await laptopPage.goto(url, { waitUntil: 'domcontentloaded', timeout: COLD_START_MS });
+  await forceSimpleMode(laptopPage);
+  await laptopPage.getByLabel('Advanced Mode').click();
+  await laptopPage.locator('.top-tab', { hasText: 'Models' }).click();
+  await laptopPage.waitForSelector('.model-table .action-cell button', { timeout: 10000 });
+  await laptopPage.locator('.model-family-toggle').first().click();
+  const laptop = await laptopPage.evaluate(() => {
+    const table = document.querySelector('.model-table').getBoundingClientRect();
+    return {
+      barHeight: Math.round(document.querySelector('.top-bar').getBoundingClientRect().height),
+      cutButtons: [...document.querySelectorAll('.model-table .action-cell button')]
+        .filter((button) => button.getBoundingClientRect().right > table.right + 1).length,
+    };
+  });
+  await laptopCtx.close();
+
   const mobile = await browser.newContext({ viewport: { width: 390, height: 900 }, isMobile: true });
   const mobilePage = await mobile.newPage();
   const mobileConsoleIssues = collectConsoleIssues(mobilePage);
@@ -216,6 +237,8 @@ async function runBrowserChecks(url) {
     noOldSobrietyCopy: !simpleText.includes('Sobriety') && !mobileText.includes('Sobriety'),
     navReachableOnShortScreen: clippedNav.length === 0,
     navReadableOnShortScreen: truncatedNav.length === 0,
+    laptopBarOnOneRow: laptop.barHeight < 60,
+    laptopModelButtonsInView: laptop.cutButtons === 0,
   };
   const failed = Object.entries(checks).filter(([, value]) => !value).map(([key]) => key);
 
@@ -231,7 +254,7 @@ async function runBrowserChecks(url) {
       throw new Error(`Visual smoke failed: the nav rail clips [${clippedNav.join(', ')}] `
         + "at 1024x640, the app's own minimum window size");
     }
-    throw new Error(`Visual smoke failed: ${failed.join(', ')}${railDetail}${issues.length ? `; console: ${issues.join(' | ')}` : ''}`);
+    throw new Error(`Visual smoke failed: ${failed.join(', ')} (at 1366: ${JSON.stringify(laptop)})${railDetail}${issues.length ? `; console: ${issues.join(' | ')}` : ''}`);
   }
 
   return {

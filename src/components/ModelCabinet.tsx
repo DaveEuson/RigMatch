@@ -49,8 +49,11 @@ import { SelectedContestantCard } from './SelectedContestantCard';
 import { ModelDemoChips } from './SkillDemoViewers';
 import { SortableModelHeader } from './SortableModelHeader';
 import { Check, ChevronRight, Download, Eraser, Gauge, MessageSquare, Pause, RefreshCw, Search, Settings, ShieldCheck, SlidersHorizontal, Trash2, X } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatLocale } from '../lib/formatLocale';
+import { ACTIONS_MIN_WIDTH, ADDED_COLUMN_WIDTH, MODEL_COLUMN_WIDTHS, columnsThatYield, type ModelColumn } from '../lib/modelColumns';
+
+const MODEL_COLUMNS = Object.keys(MODEL_COLUMN_WIDTHS) as ModelColumn[];
 
 /**
  * One row of the filter rail: name, tick, and the count it would leave you with.
@@ -283,28 +286,7 @@ export function ModelCabinet({
   // cell padding), Match fits its header — the previous 62/80/66 defaults
   // ellipsized all three.
   // Eight now: "Made In" sits after "By". Narrow, because it holds two letters.
-  // Match is 90: at 76 a decimal score ("92.7 A") was cut to "92.7 A…".
-  // From gives back 10 of those 14px; its header is the widest thing in it.
-  // Size is 120: the "Fit B" chip sits in front of the size, and with
-  // "14.58 GB" beside it the pair needs about 100 inside the cell's padding.
-  // Good for gives back 14 of that: App.css already holds its cells to 112.
-  const [colWidths, setColWidths] = useState([156, 120, 112, 86, 72, 110, 90, 116]);
-  // Popularity is the least essential column (the local Ollama API exposes no
-  // pull counts), so it yields first on narrower windows instead of forcing
-  // horizontal scrolling. Handled in JS because the <col> track would keep
-  // its width even if the cells were hidden with CSS.
-  const [hidePopularity, setHidePopularity] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 1600px)').matches);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 1600px)');
-    const update = () => setHidePopularity(media.matches);
-    media.addEventListener('change', update);
-    window.addEventListener('resize', update);
-    return () => {
-      media.removeEventListener('change', update);
-      window.removeEventListener('resize', update);
-    };
-  }, []);
+  const [colWidths, setColWidths] = useState(() => Object.values(MODEL_COLUMN_WIDTHS));
   // ollama.com removed public pull counts from its library pages (July 2026), so
   // live scrapes now return pulls: null for every model. When no row has pull
   // data, the Popularity column would be a wall of "No pull data" — repurpose it
@@ -320,8 +302,32 @@ export function ModelCabinet({
    * filter every row has one, which is the only place it is worth the width.
    */
   const showAdded = quickFilter === 'installed';
+  // The least useful columns step aside so the row buttons keep their room.
+  // Handled in JS because the <col> track would keep its width even if the
+  // cells were hidden with CSS.
+  const tableWrapRef = useRef<HTMLDivElement | null>(null);
+  const [tableWidth, setTableWidth] = useState(0);
+  useLayoutEffect(() => {
+    const wrap = tableWrapRef.current;
+    if (!wrap) return;
+    const measure = () => setTableWidth(wrap.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, []);
+  const hiddenColumns = useMemo(() => columnsThatYield(tableWidth, { added: showAdded }), [tableWidth, showAdded]);
+  const hidePopularity = hiddenColumns.has('popularity');
+  const hideFrom = hiddenColumns.has('from');
+  const hideMaker = hiddenColumns.has('maker');
+  const hideGoodFor = hiddenColumns.has('goodFor');
+  const columnShown = MODEL_COLUMNS.map((name) => !hiddenColumns.has(name));
+  // Below this the table scrolls sideways: a narrow window with the filters
+  // open, or columns dragged wide.
+  const tableMinWidth = colWidths.reduce((sum, width, i) => sum + (columnShown[i] ? width : 0), ACTIONS_MIN_WIDTH)
+    + (showAdded ? ADDED_COLUMN_WIDTH : 0);
   /** Every column, for a row that spans the table: a family, an open Test, the empty state. */
-  const columnCount = (hidePopularity ? 8 : 9) + (showAdded ? 1 : 0);
+  const columnCount = columnShown.filter(Boolean).length + 1 + (showAdded ? 1 : 0);
   const colWidthsRef = useRef(colWidths);
   useEffect(() => {
     colWidthsRef.current = colWidths;
@@ -1059,20 +1065,20 @@ export function ModelCabinet({
             )}
       {/* A full lineup is said by the lineup dock and by each row's button,
           not by a banner above the table. */}
-      <div className="table-wrap model-table">
-        <table ref={tableRef}>
+      <div className="table-wrap model-table" ref={tableWrapRef}>
+        <table ref={tableRef} style={{ minWidth: tableMinWidth }}>
           <colgroup>
-            {colWidths.map((w, i) => (hidePopularity && i === 7 ? null : <col key={i} style={{ width: w }} />))}
-            {showAdded && <col style={{ width: 104 }} />}
+            {colWidths.map((w, i) => (!columnShown[i] ? null : <col key={i} style={{ width: w }} />))}
+            {showAdded && <col style={{ width: ADDED_COLUMN_WIDTH }} />}
             <col />
           </colgroup>
           <thead>
             <tr>
               <SortableModelHeader label="Model" sortName="name" sortKey={sortKey} direction={sortDirection} onSort={changeSort} onResizeStart={(e) => handleColResizeStart(0, e)} />
               <SortableModelHeader label="Size" sortName="size" sortKey={sortKey} direction={sortDirection} onSort={changeSort} onResizeStart={(e) => handleColResizeStart(1, e)} />
-              <SortableModelHeader label="Good for" sortName="skill" sortKey={sortKey} direction={sortDirection} onSort={changeSort} onResizeStart={(e) => handleColResizeStart(2, e)} />
-              <SortableModelHeader label="Maker" sortName="maker" sortKey={sortKey} direction={sortDirection} onSort={changeSort} onResizeStart={(e) => handleColResizeStart(3, e)} />
-              <SortableModelHeader label="From" sortName="origin" sortKey={sortKey} direction={sortDirection} onSort={changeSort} onResizeStart={(e) => handleColResizeStart(4, e)} />
+              {!hideGoodFor && <SortableModelHeader label="Good for" sortName="skill" sortKey={sortKey} direction={sortDirection} onSort={changeSort} onResizeStart={(e) => handleColResizeStart(2, e)} />}
+              {!hideMaker && <SortableModelHeader label="Maker" sortName="maker" sortKey={sortKey} direction={sortDirection} onSort={changeSort} onResizeStart={(e) => handleColResizeStart(3, e)} />}
+              {!hideFrom && <SortableModelHeader label="From" sortName="origin" sortKey={sortKey} direction={sortDirection} onSort={changeSort} onResizeStart={(e) => handleColResizeStart(4, e)} />}
               <SortableModelHeader label="Status" sortName="status" sortKey={sortKey} direction={sortDirection} onSort={changeSort} onResizeStart={(e) => handleColResizeStart(5, e)} />
               <SortableModelHeader label="Match" sortName="score" sortKey={sortKey} direction={sortDirection} onSort={changeSort} onResizeStart={(e) => handleColResizeStart(6, e)} />
               {!hidePopularity && (
@@ -1271,35 +1277,41 @@ export function ModelCabinet({
                       }
                     </div>
                   </td>
-                  <td className="good-for-cell" title={goodForTags.join(', ')}>
-                    <div className="good-for-tags">
-                      {goodForTags.map((tag) => (
-                        <span key={tag} className="good-for-chip">{tag}</span>
-                      ))}
-                    </div>
-                    {isUncensoredModel(row.displayName) && (
-                      <span className="uncensored-badge" title="Uncensored / unrestricted model">unrestricted</span>
-                    )}
-                  </td>
-                  <td title={`${row.publisher ?? origin.organization} · ${origin.country}`}>
-                    <span className={`origin-pill origin-${origin.family}`}>{row.publisher ?? origin.organization}</span>
-                    {/* Where it was made. Two letters rather than a flag emoji:
-                        Chromium on Windows has no flag glyphs and renders one as
-                        the two regional-indicator letters it is built from, so
-                        this is the same information drawn on purpose. */}
-                  </td>
-                  <td className="made-in-cell">
-                    {(() => {
-                      const country = getDisplayCountry(row.displayName, row.publisher);
-                      const code = country ? getCountryCode(country) : null;
-                      // No badge rather than a guess. Several of these are
-                      // politically sensitive and a blank is the honest answer
-                      // for a publisher nobody has checked.
-                      return code
-                        ? <span className="origin-country" title={country!}>{code}</span>
-                        : <span className="made-in-unknown" title="Country of origin not recorded for this publisher">—</span>;
-                    })()}
-                  </td>
+                  {!hideGoodFor && (
+                    <td className="good-for-cell" title={goodForTags.join(', ')}>
+                      <div className="good-for-tags">
+                        {goodForTags.map((tag) => (
+                          <span key={tag} className="good-for-chip">{tag}</span>
+                        ))}
+                      </div>
+                      {isUncensoredModel(row.displayName) && (
+                        <span className="uncensored-badge" title="Uncensored / unrestricted model">unrestricted</span>
+                      )}
+                    </td>
+                  )}
+                  {!hideMaker && (
+                    <td title={`${row.publisher ?? origin.organization} · ${origin.country}`}>
+                      <span className={`origin-pill origin-${origin.family}`}>{row.publisher ?? origin.organization}</span>
+                      {/* Where it was made. Two letters rather than a flag emoji:
+                          Chromium on Windows has no flag glyphs and renders one as
+                          the two regional-indicator letters it is built from, so
+                          this is the same information drawn on purpose. */}
+                    </td>
+                  )}
+                  {!hideFrom && (
+                    <td className="made-in-cell">
+                      {(() => {
+                        const country = getDisplayCountry(row.displayName, row.publisher);
+                        const code = country ? getCountryCode(country) : null;
+                        // No badge rather than a guess. Several of these are
+                        // politically sensitive and a blank is the honest answer
+                        // for a publisher nobody has checked.
+                        return code
+                          ? <span className="origin-country" title={country!}>{code}</span>
+                          : <span className="made-in-unknown" title="Country of origin not recorded for this publisher">—</span>;
+                      })()}
+                    </td>
+                  )}
                   <td>
                     <ModelStatusPill installed={installed} queued={queued} label={statusLabel} />
                   </td>
@@ -1583,6 +1595,7 @@ export function ModelCabinet({
                       <AvatarBust generationKind={best.generationKind} model={best.displayName} size="tiny" />
                       <span>
                         <strong>{family}</strong>
+                        {hideMaker && <em className="model-pulls-sub" title={country ? `${maker} · ${country}` : maker}>{maker}</em>}
                         {/* Popularity is a property of the family, not of a
                             tag: Ollama counts pulls per family. With the
                             Popularity column off screen, this is where it
@@ -1605,21 +1618,27 @@ export function ModelCabinet({
                       )}
                     </span>
                   </td>
-                  <td className="good-for-cell" title={familyTags.join(', ')}>
-                    <div className="good-for-tags">
-                      {familyTags.map((tag) => (
-                        <span key={tag} className="good-for-chip">{tag}</span>
-                      ))}
-                    </div>
-                  </td>
+                  {!hideGoodFor && (
+                    <td className="good-for-cell" title={familyTags.join(', ')}>
+                      <div className="good-for-tags">
+                        {familyTags.map((tag) => (
+                          <span key={tag} className="good-for-chip">{tag}</span>
+                        ))}
+                      </div>
+                    </td>
+                  )}
                   {/* Who made it and where, once per family: every version
                       under this row shares both. */}
-                  <td title={country ? `${maker} · ${country}` : maker}>
-                    <span className={`origin-pill origin-${getModelOrigin(best.displayName).family}`}>{maker}</span>
-                  </td>
-                  <td className="made-in-cell">
-                    {countryCode && <span className="origin-country" title={country!}>{countryCode}</span>}
-                  </td>
+                  {!hideMaker && (
+                    <td title={country ? `${maker} · ${country}` : maker}>
+                      <span className={`origin-pill origin-${getModelOrigin(best.displayName).family}`}>{maker}</span>
+                    </td>
+                  )}
+                  {!hideFrom && (
+                    <td className="made-in-cell">
+                      {countryCode && <span className="origin-country" title={country!}>{countryCode}</span>}
+                    </td>
+                  )}
                   <td>
                     {installedCount > 0 && (
                       <ModelStatusPill installed queued={false} label={`${installedCount} installed`} />
