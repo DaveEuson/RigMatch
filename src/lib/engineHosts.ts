@@ -3,6 +3,18 @@ import type { EngineServer, NetworkHost, OllamaModel } from '../types.ts';
 
 const ENGINE_HOST_PREFIX = 'engine-';
 
+export const ENGINE_PORTS_STORAGE_KEY = 'rigmatch.enginePorts';
+
+/** Ports typed on My PC ("18097, 9000"), in the order typed, without repeats or junk. */
+export function parseEnginePorts(text: string): number[] {
+  const ports: number[] = [];
+  for (const word of text.split(/[\s,;]+/)) {
+    const port = /^\d+$/.test(word) ? Number(word) : 0;
+    if (port >= 1 && port <= 65535 && !ports.includes(port)) ports.push(port);
+  }
+  return ports;
+}
+
 /**
  * An attached engine's row in My PC's host table. `discovery` stays
  * 'lm-studio': the app treats it as the OpenAI-style route, and the engine's

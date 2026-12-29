@@ -107,7 +107,7 @@ const {
   toolReplyFromOpenAi,
   loadedInstanceIds,
 } = require('./lmStudio.cjs');
-const { probeEngineServers, askEngine, engineRunSummary } = require('./engineServer.cjs');
+const { probeEngineServers, askEngine, engineRunSummary, enginePorts } = require('./engineServer.cjs');
 const { downloadModel, verifyComfyFolder } = require('./comfyModels.cjs');
 const { locateComfyRoots } = require('./comfyLocate.cjs');
 const { findComfyLaunchers, launchComfy } = require('./comfyLaunch.cjs');
@@ -1134,7 +1134,7 @@ function registerHandlers() {
   handleLogged('system:getGpuContention', 'system', () => getGpuContention());
   handleLogged('ollama:getStatus', 'ollama', (_event, baseUrl) => getOllamaStatus(baseUrl || OLLAMA_LOCAL_URL));
   handleLogged('lmstudio:getStatus', 'lmstudio', (_event, baseUrl) => getLmStudioStatus(baseUrl || LM_STUDIO_LOCAL_URL));
-  handleLogged('engines:getStatus', 'engines', () => getEngineServers());
+  handleLogged('engines:getStatus', 'engines', (_event, ports) => getEngineServers(enginePorts(ports)));
   handleLogged('ollama:getCatalog', 'catalog', (_event, options) => getOllamaCatalog(options));
   handleLogged('ollama:openDownload', 'ollama', () => openOllamaDownload());
   handleLogged('ollama:pullModel', 'ollama', (event, request) => pullModel(request, event.sender));
@@ -2887,8 +2887,12 @@ function engineAt(baseUrl) {
   return enginesByAddress.get(engineAddress(baseUrl)) || null;
 }
 
-async function getEngineServers() {
-  const found = await probeEngineServers(fetchJson);
+// The ports last asked for, so a run that looks again on its own looks in the same places.
+let lastEnginePorts = enginePorts();
+
+async function getEngineServers(ports = lastEnginePorts) {
+  lastEnginePorts = ports;
+  const found = await probeEngineServers(fetchJson, ports);
   enginesByAddress.clear();
   for (const server of found) enginesByAddress.set(engineAddress(server.baseUrl), server.engine);
   return found;

@@ -19,6 +19,8 @@ export function LanBrowser({
   selectedHostId,
   isScanning,
   onScan,
+  enginePorts,
+  onEnginePorts,
   onSelect,
   onInstallOllama,
   ollamaInstallProgress,
@@ -40,6 +42,9 @@ export function LanBrowser({
   selectedHostId: string;
   isScanning: boolean;
   onScan: () => void;
+  /** Ports besides 8080 to look on for a running engine, as typed. */
+  enginePorts: string;
+  onEnginePorts: (text: string) => void;
   onSelect: (id: string) => void;
   onInstallOllama: () => void;
   ollamaInstallProgress: OllamaInstallProgress;
@@ -126,6 +131,19 @@ export function LanBrowser({
           <p>{receipt ? `${hostMeta} · ${receipt}` : hostMeta}</p>
         </div>
         <div className="page-head-actions">
+          <div className="engine-ports">
+            <label htmlFor="engine-ports">Other engine ports</label>
+            <input
+              id="engine-ports"
+              type="text"
+              inputMode="numeric"
+              placeholder="e.g. 18097"
+              title="RigMatch looks on port 8080 for a running Basalt, Strata or llama.cpp server. Add other ports here, then press Check again."
+              value={enginePorts}
+              onChange={(event) => onEnginePorts(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter') onScan(); }}
+            />
+          </div>
           <button type="button" className="btn btn-line" onClick={onScan} disabled={isScanning}>
             {isScanning ? 'Checking…' : 'Check again'}
           </button>

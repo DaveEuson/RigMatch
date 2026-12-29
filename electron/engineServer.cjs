@@ -154,4 +154,21 @@ function engineRunSummary(engine, runs) {
   };
 }
 
-module.exports = { engineRunSummary, ENGINE_PORTS, identifyEngine, engineModels, engineChatBody, readEngineChat, probeEngineServers, askEngine };
+/**
+ * The ports to look at: 8080, then up to four the person typed on My PC.
+ * Always this computer. Ollama's and LM Studio's ports are left to their own
+ * checks, so one server is never listed twice under two names.
+ */
+function enginePorts(extra) {
+  const ports = [...ENGINE_PORTS];
+  for (const value of Array.isArray(extra) ? extra : []) {
+    const port = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    if (!Number.isInteger(port) || port < 1 || port > 65535) continue;
+    if (port === 11434 || port === 1234 || ports.includes(port)) continue;
+    if (ports.length >= ENGINE_PORTS.length + 4) break;
+    ports.push(port);
+  }
+  return ports;
+}
+
+module.exports = { enginePorts, engineRunSummary, ENGINE_PORTS, identifyEngine, engineModels, engineChatBody, readEngineChat, probeEngineServers, askEngine };

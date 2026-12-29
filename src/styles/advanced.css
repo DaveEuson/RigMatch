@@ -867,3 +867,8 @@
 .app-shell[data-ui-mode='advanced'] .model-table .score-pill strong { font: 500 var(--fs-ui) / 1.2 var(--figure); }
 .app-shell[data-ui-mode='advanced'] .model-table .score-pill em { color: var(--text); font: 500 var(--fs-ui) / 1.2 var(--figure); }
 .app-shell[data-ui-mode='advanced'] .model-table .score-pill.empty em { color: var(--muted); font: 400 var(--fs-ui) / 1.2 var(--ui); }
+
+/* My PC: ports besides 8080 where a Basalt, Strata or llama.cpp server runs. */
+.engine-ports { display: flex; align-items: center; gap: var(--s2); }
+.engine-ports label { font-size: 0.8125rem; color: var(--muted, inherit); white-space: nowrap; }
+.engine-ports input { width: 9rem; padding: 0.35rem 0.5rem; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 0.875rem; }

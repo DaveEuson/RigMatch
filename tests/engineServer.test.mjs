@@ -172,7 +172,7 @@ const body = (name) => {
 
 test('the app can ask which engines are running', () => {
   assert.match(main, /handleLogged\('engines:getStatus'/);
-  assert.match(preload, /getEngineServers: \(\) => ipcRenderer\.invoke\('engines:getStatus'\)/);
+  assert.match(preload, /getEngineServers: \(ports\) => ipcRenderer\.invoke\('engines:getStatus', ports\)/);
 });
 
 test('an engine is asked on its own route before any LM Studio route is tried', () => {
@@ -224,4 +224,22 @@ test('a run on Ollama or LM Studio gets no engine fields', () => {
 test('each saved answer keeps its speed source, and the result its engine', () => {
   assert.match(main, /\.\.\.\(speedSource \? \{ speedSource, draftAccepted \} : \{\}\),/);
   assert.match(main, /\.\.\.engineRunSummary\(engineAt\(baseUrl\), rawRuns\),/);
+});
+
+const { enginePorts } = require('../electron/engineServer.cjs');
+
+test('extra ports the person gave are looked at after 8080', () => {
+  assert.deepEqual(enginePorts([18097, '9000']), [8080, 18097, 9000]);
+});
+
+test("a port list never reaches Ollama's or LM Studio's port, a bad number, or more than four extras", () => {
+  assert.deepEqual(enginePorts([11434, 1234, 0, 70000, 'x', 8080, 3.5, null]), [8080]);
+  assert.deepEqual(enginePorts([1, 2, 3, 4, 5, 6]), [8080, 1, 2, 3, 4]);
+  assert.deepEqual(enginePorts(undefined), [8080]);
+  assert.deepEqual(enginePorts('18097'), [8080]);
+});
+
+test('the main process cleans the port list itself, whatever the window sent', () => {
+  assert.match(main, /handleLogged\('engines:getStatus', 'engines', \(_event, ports\) => getEngineServers\(enginePorts\(ports\)\)\)/);
+  assert.match(preload, /getEngineServers: \(ports\) => ipcRenderer\.invoke\('engines:getStatus', ports\)/);
 });

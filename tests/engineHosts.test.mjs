@@ -47,7 +47,7 @@ const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
 
 test('the app looks for engines when it checks this computer, and lists their models', () => {
-  assert.match(app, /agentArcadeApi\.getEngineServers\(\)/);
+  assert.match(app, /agentArcadeApi\.getEngineServers\(/);
   assert.match(app, /\.\.\.engineModelsOf\(engines\)/);
   assert.match(app, /mergeEngineHosts\(/);
 });
@@ -73,4 +73,19 @@ test('an installed row says which program holds it', () => {
   assert.match(closet, /return `In \$\{row\.localProviderLabel \?\? 'LM Studio'\}`;/);
   assert.match(cabinet, /`Manage \$\{row\.localProviderLabel \?\? 'LM Studio'\} models in \$\{row\.localProviderLabel \?\? 'LM Studio'\}`/);
   assert.match(cabinet, /`\$\{row\.displayName\} is managed in \$\{row\.localProviderLabel \?\? 'LM Studio'\}`/);
+});
+
+import { parseEnginePorts } from '../src/lib/engineHosts.ts';
+const lan = readFileSync(new URL('../src/components/LanBrowser.tsx', import.meta.url), 'utf8');
+
+test('typed ports are read from commas or spaces, junk left out', () => {
+  assert.deepEqual(parseEnginePorts('18097, 9000  x 70000 18097'), [18097, 9000]);
+  assert.deepEqual(parseEnginePorts(''), []);
+});
+
+test('My PC has a labelled box for other engine ports, and the app sends them', () => {
+  assert.match(lan, /<label htmlFor="engine-ports">Other engine ports<\/label>/);
+  assert.match(lan, /id="engine-ports"/);
+  assert.match(app, /agentArcadeApi\.getEngineServers\(parseEnginePorts\(enginePortsRef\.current\)\)/);
+  assert.match(app, /localStorage\.setItem\(ENGINE_PORTS_STORAGE_KEY/);
 });

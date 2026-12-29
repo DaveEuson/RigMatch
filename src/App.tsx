@@ -1,7 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { recordAchievements, resetAchievementsInMemory } from './lib/achievements';
-import { engineModelsOf, mergeEngineHosts } from './lib/engineHosts';
+import { ENGINE_PORTS_STORAGE_KEY, engineModelsOf, mergeEngineHosts, parseEnginePorts } from './lib/engineHosts';
 import {
   ArrowLeft,
   Lightbulb,
@@ -455,6 +455,16 @@ function App() {
   const [lmStudio, setLmStudio] = useState<OllamaStatus>(isDesktopRuntime ? unscannedProviderStatus : demoLmStudio);
   // Basalt, Strata or llama.cpp servers the person already has running.
   const [engines, setEngines] = useState<EngineServer[]>([]);
+  // Ports besides 8080 where the person runs an engine, as they typed them.
+  const [enginePortsText, setEnginePortsText] = useState(() => {
+    try { return localStorage.getItem(ENGINE_PORTS_STORAGE_KEY) ?? ''; } catch { return ''; }
+  });
+  // The checks below are built once, so they read the box through a ref.
+  const enginePortsRef = useRef(enginePortsText);
+  useEffect(() => {
+    enginePortsRef.current = enginePortsText;
+    try { localStorage.setItem(ENGINE_PORTS_STORAGE_KEY, enginePortsText); } catch { /* storage off: the box still works for this session */ }
+  }, [enginePortsText]);
   const [catalog, setCatalog] = useState<CatalogModel[]>(demoCatalog.models);
   const [catalogMeta, setCatalogMeta] = useState({
     syncedAt: demoCatalog.syncedAt,
@@ -1395,7 +1405,7 @@ function App() {
       const [ollamaStatus, lmStudioStatus, engineServers] = await Promise.all([
         agentArcadeApi.getOllamaStatus(),
         agentArcadeApi.getLmStudioStatus(),
-        agentArcadeApi.getEngineServers().catch(() => []),
+        agentArcadeApi.getEngineServers(parseEnginePorts(enginePortsRef.current)).catch(() => []),
       ]);
       setOllama(ollamaStatus);
       setLmStudio(lmStudioStatus);
@@ -1422,7 +1432,7 @@ function App() {
         agentArcadeApi.getOllamaStatus(),
         agentArcadeApi.getLmStudioStatus(),
         // An engine is optional: looking for one must never fail the whole check.
-        agentArcadeApi.getEngineServers().catch(() => [] as EngineServer[]),
+        agentArcadeApi.getEngineServers(parseEnginePorts(enginePortsRef.current)).catch(() => [] as EngineServer[]),
         agentArcadeApi.getOllamaCatalog({ force: userInitiated }),
       ]);
 
@@ -5685,6 +5695,8 @@ function App() {
             selectedHostId={selectedHostId}
             isScanning={isScanningRig}
             onScan={refreshRig}
+            enginePorts={enginePortsText}
+            onEnginePorts={setEnginePortsText}
             onSelect={setSelectedHostId}
             onInstallOllama={openOllamaDownload}
             ollamaInstallProgress={ollamaInstallProgress}
