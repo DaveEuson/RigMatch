@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import ollamaCatalog from '../electron/ollamaCatalog.cjs';
-import { chooseLineup } from '../src/lib/chooseLineup.ts';
+import { CHOOSE_FOR_ME_DOWNLOAD_GB, chooseLineup } from '../src/lib/chooseLineup.ts';
 import { getFirstModelPicks } from '../src/lib/firstModel.ts';
 import { pickJustChatModel } from '../src/lib/justChat.ts';
 import {
   canSeatInSimplePick, getFriendlyModelName, getHardwareFit, getModelDreamTags, getModelGoodForLine, mergeModelRows,
 } from '../src/lib/modelCatalog.ts';
 import { RECOMMENDED_FAMILIES, beginnerRank, isNicheModel } from '../src/lib/beginnerPicks.ts';
+import { mixtureSpillFit, unifiedMemoryFit } from '../src/lib/modelGrade.ts';
 import { getUpgradeRecommendations, TURNKEY_SYSTEMS } from '../src/lib/upgradeCards.ts';
 import { collapseModelVariants, compareForWizard } from '../src/lib/wizardVariants.ts';
 
@@ -32,9 +33,9 @@ const VRAM = [0, 6, 8, 12, 16, 24];
 const family = (model) => model.split(':')[0];
 
 /** The first screen of Pick, built the way App.tsx builds it. */
-const firstCards = (vramGb, dream, from = rows) => {
+const firstCards = (vramGb, dream, from = rows, platform = 'win32') => {
   const fitting = from
-    .filter((row) => canSeatInSimplePick(row, 'win32', true))
+    .filter((row) => canSeatInSimplePick(row, platform, true))
     .map((row) => ({ row, fit: getHardwareFit(row, vramGb), name: getFriendlyModelName(row.displayName) }))
     .filter(({ row, fit }) => fit.recommend && fit.tone !== 'unknown'
       && (dream === 'all' || getModelDreamTags(row).includes(dream)))
@@ -168,3 +169,30 @@ test('no upgrade card promises a model its memory cannot hold', () => {
     }
   }
 });
+
+// Each family was offered at its largest comfortable size only, so on a big
+// machine three of them passed the download budget and the lineup skipped to
+// phi4 and dolphincoder, although a smaller qwen3-coder or gemma4 would fit.
+const MACHINES = [
+  ['a 32 GB PC', { vramGb: 32, ramGb: 64 }, 'win32'],
+  ['a 48 GB PC', { vramGb: 48, ramGb: 64 }, 'win32'],
+  ['a 16 GB Mac', { vramGb: 16, ramGb: 16, unifiedMemory: true, gpu: 'Apple M4' }, 'darwin'],
+  ['a 36 GB Mac', { vramGb: 36, ramGb: 36, unifiedMemory: true, gpu: 'Apple M4 Max' }, 'darwin'],
+  ['a 128 GB Mac', { vramGb: 128, ramGb: 128, unifiedMemory: true, gpu: 'Apple M4 Max' }, 'darwin'],
+];
+for (const [name, hardware, platform] of MACHINES) {
+  test(`"Choose for me" on ${name} stays with the recommended families for the goal`, () => {
+    const fitted = rows.map((row) => {
+      const fitOverride = mixtureSpillFit(row, hardware) ?? unifiedMemoryFit(row, hardware);
+      return fitOverride ? { ...row, fitOverride } : row;
+    });
+    for (const [dream, list] of [['all', 'chat'], ['code', 'code'], ['read-image', 'vision']]) {
+      const lineup = chooseLineup(firstCards(hardware.vramGb, dream, fitted, platform)).map((card) => card.row);
+      const picks = lineup.map((row) => row.displayName);
+      assert.ok(picks.length >= 3, `${dream}: only ${picks}`);
+      for (const model of picks) assert.ok(RECOMMENDED_FAMILIES[list].includes(family(model)), `${dream}: ${model} in ${picks}`);
+      assert.equal(new Set(picks.map(family)).size, picks.length, `${dream}: ${picks}`);
+      assert.ok(lineup.reduce((sum, row) => sum + row.sizeGb, 0) <= CHOOSE_FOR_ME_DOWNLOAD_GB, `${dream}: ${picks}`);
+    }
+  });
+}

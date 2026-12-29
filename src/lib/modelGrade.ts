@@ -496,8 +496,13 @@ function estimateTokensPerSecond(
 /** What a model can do beyond text, in Ollama's words (getModelCapabilities). */
 const ABILITIES = ['tools', 'thinking', 'vision', 'audio'];
 
-/** Slower than this and a chat feels broken, so a spill that cannot keep it up stays "Too big". */
-const MIN_SPILL_TOKENS_PER_SECOND = 10;
+/**
+ * Slower than this, about 7 words a second, and a chat feels broken, so a spill
+ * that cannot keep it up stays "Too big". At 10 it fell between gpt-oss:20b
+ * (9.3 on a PC with no card, an F) and the larger qwen3:30b (10.5, a C), a gap
+ * smaller than the estimate's own error.
+ */
+const MIN_SPILL_TOKENS_PER_SECOND = 9;
 /** System memory left for the system and other apps when a model spills into it. */
 const SPILL_RESERVED_RAM_GB = 6;
 

@@ -501,6 +501,8 @@ export type SkillRunStatus = {
   label: string;
   completed: number;
   total: number;
+  /** With `failed`: the person pressed Stop, nothing went wrong. */
+  stopped?: boolean;
 };
 
 export type AdvancedGenerateRequest = {

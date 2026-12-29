@@ -97,7 +97,7 @@ import {
 } from './lib/runReports';
 import type { NavId, NavItem } from './lib/appConfig';
 import { playCue, playJingle } from './lib/sound';
-import { nothingToRunNote } from './lib/skillRunNote';
+import { finishedSkillRun, nothingToRunNote } from './lib/skillRunNote';
 import { describeRunFailure, droppedOutMessage, SHOW_ALREADY_RUNNING, showStoppedMessage, stoppedPartwayMessage } from './lib/runFailure';
 import { isLineupShow } from './lib/wizardCopy';
 import { ChannelSwitch } from './components/ChannelSwitch';
@@ -1730,7 +1730,11 @@ function App() {
       const total = Math.max(skillRunStatus.total, 1);
       return {
         mode: 'speed-date',
-        phase: skillRunStatus.phase,
+        // The code round's questions already crowned a winner, so apps that all
+        // failed or were stopped do not take that away.
+        phase: skillRunStatus.phase === 'failed' && skillRunStatus.total > 0 && wizardRound === 'code' && wizardShowResult
+          ? 'complete' : skillRunStatus.phase,
+        failureKind: skillRunStatus.stopped ? 'stopped' : undefined,
         label: skillRunStatus.label,
         // The label ends "… — <model>"; the screen names who is up now.
         currentModel: skillRunStatus.label.split(' — ')[1] ?? '',
@@ -4145,12 +4149,12 @@ function App() {
     // Filled by the first video job, which renders every video model at once.
     let videoOutcomes: LineupOutcome[] | null = null;
     stopSkillRef.current = false;
+    let done = 0;
+    let saved = 0;
+    let failure = '';
     for (const [index, job] of jobs.entries()) {
-      if (stopSkillRef.current) {
-        setSkillRunStatus({ phase: 'complete', label: 'Skill tests stopped', completed: index, total: jobs.length });
-        setActivity(`Skill tests stopped after ${index} of ${jobs.length} run${jobs.length === 1 ? '' : 's'}.`);
-        break;
-      }
+      if (stopSkillRef.current) break;
+      done = index + 1;
       const label = job.kind === 'app-builder' ? `App Builder skill test — ${job.model}`
         : job.kind === 'code' ? `Code Challenge — ${job.model}`
         : job.kind === 'image' ? `Image skill test — ${job.model}`
@@ -4293,7 +4297,9 @@ function App() {
         result = toLabResult(run, selection.imagePrompt);
         setLiveBuild({ model: job.model, kind: 'image', text: '', done: true, error: result.error });
       }
-      if (!result.error) {
+      if (result.error) failure = result.error;
+      else {
+        saved += 1;
         const key = job.kind === 'image' ? `image:${job.model}`
           : job.kind === 'video' ? `video:${job.model}`
           : job.kind === 'vision' ? `vision:${job.model}`
@@ -4344,9 +4350,8 @@ function App() {
         }
       }
     }
-    if (!stopSkillRef.current) {
-      setSkillRunStatus({ phase: 'complete', label: 'Skill tests finished', completed: jobs.length, total: jobs.length });
-    }
+    const finished = finishedSkillRun({ stopped: stopSkillRef.current, done, total: jobs.length, saved, reason: failure });
+    setSkillRunStatus(finished);
     // The live build view hands off to the rendered-app viewer below.
     activeSkillStreamIdRef.current = null;
     setLiveBuild(null);
@@ -4355,7 +4360,9 @@ function App() {
     if (demos.length) {
       setDemoPopup(demos);
       setActivity(`Demo ready — ${demos.length} result${demos.length === 1 ? '' : 's'} to view. Lab Grades saved in Settings → Advanced Lab.`);
-    } else if (!stopSkillRef.current) {
+    } else if (stopSkillRef.current || saved === 0) {
+      setActivity(`${finished.label}${/[.!?]$/.test(finished.label) ? '' : '.'}`);
+    } else {
       setActivity(`Skill tests finished (${jobs.length} run${jobs.length === 1 ? '' : 's'}). Lab Grades are saved in Settings → Advanced Lab.`);
     }
     if (unjudgedCode.length) {

@@ -46,7 +46,7 @@ const { localRequest, localStream } = require('./localHttp.cjs');
 const { thinksRegardless, withThinkingRoom } = require('./ollamaRequest.cjs');
 const { gradeFor, totalsFromPrompts } = require('./benchmarkTotals.cjs');
 const { transientFailure, canRetest, mergeRetest } = require('./benchmarkRetest.cjs');
-const { secondJudge, combineMarks } = require('./judgePanel.cjs');
+const { secondJudge, combineMarks, judgesLeft } = require('./judgePanel.cjs');
 const { samplingFromParameters, answerOptions } = require('./modelSettings.cjs');
 const security = require('./security.cjs');
 const appLog = require('./appLog.cjs');
@@ -4271,8 +4271,10 @@ async function runBenchmarkInner(request = {}, sender, signal) {
         // A second, different judge of the same kind, averaged with the first
         // (judgePanel.cjs). Never a second paid cloud call: that judge is the
         // person's own choice and costs them per answer.
-        const judges = (judgedHere ? [primaryJudge, await secondJudgeName(primaryJudge, Boolean(drawingCheck))] : [primaryJudge])
-          .filter((name) => name && !judgesGaveUp.has(name));
+        const { judges, issue } = judgesLeft(
+          judgedHere ? [primaryJudge, await secondJudgeName(primaryJudge, Boolean(drawingCheck))] : [primaryJudge],
+          judgesGaveUp);
+        promptJudgeIssue = issue;
         if (judges.length > 0) {
           // Said while it happens. Marking an answer takes the judge model's own
           // time, and the contestant was shown "Thinking it over…" throughout.

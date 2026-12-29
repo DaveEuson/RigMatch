@@ -549,3 +549,14 @@ test('a model that takes nearly all of shared memory is a D at best, and not a r
   assert.equal(graded(13.8).fit.recommend, false);
   assert.equal(graded(16.1).fit.tone, 'out-of-league');
 });
+
+test('gpt-oss:20b runs from system memory, as the larger qwen3:30b does', () => {
+  // 9.3 tokens a second against 10.5, and it was an F, "Too big to run without a graphics card".
+  const none = { vramGb: 0, noGpu: true, ramGb: 64 };
+  for (const model of [row('gpt-oss:20b', '20B', 13), row('qwen3:30b', '30B', 17.7)]) {
+    const spill = mixtureSpillFit(model, none);
+    assert.equal(spill?.tone, 'tight', model.name);
+    assert.equal(gradeModel({ ...model, fitOverride: spill }, none).letter, 'C', model.name);
+  }
+  assert.equal(mixtureSpillFit(row('mixtral:8x7b', '47B', 24.2), none), null, 'still too slow');
+});
