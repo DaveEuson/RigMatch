@@ -55,3 +55,22 @@ test('the app looks for engines when it checks this computer, and lists their mo
 test('the browser preview has no engines, rather than a missing function', () => {
   assert.match(api, /async getEngineServers\(\) \{\s*return \[\];/);
 });
+
+// A Strata model is routed as 'lm-studio', so anything that printed
+// "LM Studio" from the provider alone would name the wrong program.
+const catalog = readFileSync(new URL('../src/lib/modelCatalog.ts', import.meta.url), 'utf8');
+const closet = readFileSync(new URL('../src/components/ClosetSection.tsx', import.meta.url), 'utf8');
+const cabinet = readFileSync(new URL('../src/components/ModelCabinet.tsx', import.meta.url), 'utf8');
+
+test('failure messages name the program from its label, not from the route', () => {
+  assert.doesNotMatch(app, /describeRunFailure\([^\n]*'lm-studio' \? 'LM Studio' : 'Ollama'\)/);
+  assert.match(app, /describeRunFailure\(errorMessage, runtime\.providerLabel\)/);
+  assert.match(app, /describeRunFailure\(raw, row\.localProviderLabel \?\? 'Ollama'\)/);
+});
+
+test('an installed row says which program holds it', () => {
+  assert.match(catalog, /source: `\$\{localProviderLabel\} local`/);
+  assert.match(closet, /return `In \$\{row\.localProviderLabel \?\? 'LM Studio'\}`;/);
+  assert.match(cabinet, /`Manage \$\{row\.localProviderLabel \?\? 'LM Studio'\} models in \$\{row\.localProviderLabel \?\? 'LM Studio'\}`/);
+  assert.match(cabinet, /`\$\{row\.displayName\} is managed in \$\{row\.localProviderLabel \?\? 'LM Studio'\}`/);
+});

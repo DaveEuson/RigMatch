@@ -1113,7 +1113,9 @@ export function mergeModelRows(catalog: CatalogModel[], installedModels: OllamaM
   const existing = new Set(dedupedRows.keys());
   const extras = installedModels
     .filter((model) => !existing.has(normalizeModelKey(model.model || model.name)))
-    .map((model) => ({
+    .map((model) => {
+      const localProviderLabel = model.providerLabel ?? (model.provider === 'lm-studio' ? 'LM Studio' : 'Ollama');
+      return {
       id: model.model || model.name,
       name: (model.model || model.name).split(':')[0],
       tag: (model.model || model.name).split(':')[1] ?? 'latest',
@@ -1121,17 +1123,18 @@ export function mergeModelRows(catalog: CatalogModel[], installedModels: OllamaM
       params: model.parameterSize || 'Installed',
       sizeGb: model.sizeGb || null,
       pack: 'Installed',
-      source: model.provider === 'lm-studio' ? 'LM Studio local' : 'Ollama local',
+      source: `${localProviderLabel} local`,
       live: false,
       installed: true,
       ready: true,
       installedModel: model,
       installLabel: 'Installed',
       localProvider: model.provider ?? 'ollama',
-      localProviderLabel: model.providerLabel ?? (model.provider === 'lm-studio' ? 'LM Studio' : 'Ollama'),
+      localProviderLabel,
       localBaseUrl: model.baseUrl,
       canDownload: model.provider !== 'lm-studio',
-    }));
+      };
+    });
 
   return [...extras, ...dedupedRows.values()].slice(0, MODEL_LIST_LIMIT);
 }

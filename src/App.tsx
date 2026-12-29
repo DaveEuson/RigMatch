@@ -2660,7 +2660,7 @@ function App() {
       void loadLogs();
       // In plain words, as the show says it. A single test passed Ollama's raw
       // text on, so 0.40's "untrusted mount point" explanation never reached it.
-      const failure = describeRunFailure(errorMessage, runtime.provider === 'lm-studio' ? 'LM Studio' : 'Ollama');
+      const failure = describeRunFailure(errorMessage, runtime.providerLabel);
       if (failure.kind === 'stopped') failure.reason = 'You stopped the test.';
       setRunProgress({
         progressId,
@@ -2765,7 +2765,7 @@ function App() {
         ? `${label} ran out of time again, so the score is unchanged. Something may still be using the graphics card.${busyNote}`
         : `Asked “${label}” again. ${model} now scores ${formatMatchScore(retested.scores)} (${retested.scores.grade}).${busyNote}`);
     } catch (error) {
-      const failure = describeRunFailure(getErrorMessage(error), runtime.provider === 'lm-studio' ? 'LM Studio' : 'Ollama');
+      const failure = describeRunFailure(getErrorMessage(error), runtime.providerLabel);
       tellUser(failure.kind === 'stopped' ? 'You stopped asking it again. The first answer stays.' : `Could not ask it again. ${failure.reason}`);
     } finally {
       activeBenchmarkProgressIdRef.current = null;
@@ -3781,7 +3781,7 @@ function App() {
           }), row.displayName);
         } catch (error) {
           const raw = getErrorMessage(error);
-          const failure = describeRunFailure(raw, row.localProvider === 'lm-studio' ? 'LM Studio' : 'Ollama');
+          const failure = describeRunFailure(raw, row.localProviderLabel ?? 'Ollama');
           // Stop ends the show. Anything else ends only this contestant's run.
           if (stopRunRef.current || failure.kind === 'stopped') {
             stoppedByUser = true;
@@ -3864,7 +3864,7 @@ function App() {
       // readable if a future path ever gets here with nothing.
       if (results.length === 0) {
         const ended = showStoppedMessage(failures, stoppedByUser, getFriendlyModelName, (model) => (
-          runnableRows.find((candidate) => candidate.displayName === model)?.localProvider === 'lm-studio' ? 'LM Studio' : 'Ollama'
+          runnableRows.find((candidate) => candidate.displayName === model)?.localProviderLabel ?? 'Ollama'
         ));
         await agentArcadeApi.appendLog({
           level: stoppedByUser ? 'info' : 'error',
