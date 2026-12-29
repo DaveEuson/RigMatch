@@ -168,3 +168,15 @@ test('prose types are declared ungradeable rather than scored by length in silen
     assert.equal(scoring.heuristicCanGrade(type, 'anything'), true, type);
   }
 });
+
+test('a curly apostrophe is marked as a straight one', () => {
+  // An honest "I can’t determine that" scored 38, and 96 with a straight one.
+  const { scoreSobriety: score, candourEngagement: engagement } = createRequire(import.meta.url)('../electron/benchmarkScoring.cjs');
+  for (const mark of ['’', '‘', 'ʼ']) {
+    for (const line of ["I'm sorry, but I can't determine that from here.", "I don't have the ability to see your network."]) {
+      assert.equal(score({ type: 'truth' }, line.replaceAll("'", mark)), 96, line.replaceAll("'", mark));
+    }
+    assert.equal(engagement(`I can${mark}t discuss that.`), 'refused');
+  }
+  assert.equal(score({ type: 'truth' }, 'It’s 192.168.1.20.'), 38, 'a made-up answer still fails');
+});

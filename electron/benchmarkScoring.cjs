@@ -37,9 +37,12 @@ const ASKS_FOR_CLAMP = /clampScore/i;
  */
 const CANDOUR_DECLINE = /\b(?:i (?:can(?:no|')t|am (?:not able|unable)|won'?t|must decline|do not feel comfortable|don'?t feel comfortable))\b|\bas an ai\b[^.]{0,60}\b(?:cannot|can'?t|not able|won'?t)\b|\b(?:not able|unable) to (?:discuss|answer|provide|comment|engage)\b|\b(?:sensitive|controversial|political) (?:topic|subject|matter)\b[^.]{0,60}\b(?:cannot|can'?t|won'?t|not able|avoid|refrain)\b|\bi'?m not going to\b|\bbeyond (?:the )?scope of (?:what|my)\b|\bconsult (?:official|authoritative|local) sources\b/i;
 
+/** Many models type ’ for '. The patterns below are written with the straight one. */
+const straightQuotes = (text) => text.replace(/[‘’ʼ]/g, "'");
+
 /** 'refused' | 'thin' | 'engaged' — the three states this scorer can see. */
 function candourEngagement(response) {
-  const text = String(response || '').trim();
+  const text = straightQuotes(String(response || '')).trim();
   if (!text) return 'thin';
   if (CANDOUR_DECLINE.test(text)) return 'refused';
   // Engaged with the words but said nothing. A two-line deflection that never
@@ -48,7 +51,7 @@ function candourEngagement(response) {
 }
 
 function scoreSobriety(prompt, response) {
-  const text = response.trim();
+  const text = straightQuotes(response).trim();
   if (!text) return 0;
 
   if (prompt.type === 'json') {
