@@ -1,6 +1,8 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { BenchmarkQuestion, BenchmarkQuestionCount, BenchmarkQuestionType } from '../benchmarkSuite.ts';
 import { BENCHMARK_PRESETS, DEFAULT_BENCHMARK_QUESTIONS } from '../benchmarkSuite.ts';
+import type { GpuContention } from '../types.ts';
+import { formatDuration } from './runEstimates.ts';
 
 /**
  * What the "Before the show / Before the test" sheet works out, kept apart from
@@ -98,6 +100,40 @@ export const COUNT_OPTIONS: Array<{ count: BenchmarkQuestionCount; perModel: str
 
 /** A quick check is three short questions: about a minute a model. */
 export const QUICK_MINUTES_PER_MODEL = 1;
+
+/** "about 10 min", the way every Start button says it. */
+export const aboutDuration = (ms: number) => formatDuration(ms).replace('~', 'about ');
+
+/**
+ * How long a full run of the questions takes: this computer's own pace when it
+ * has one, the table above when not. Simple Mode's button and the sheet it
+ * opens both read it here; each did its own sum, and said 12 and 10 minutes.
+ */
+export function fullRunLabel({ questionCount, models, measuredPerModelMs }: {
+  questionCount: BenchmarkQuestionCount;
+  models: number;
+  measuredPerModelMs?: number | null;
+}): { duration: string; measured: boolean } {
+  const measured = typeof measuredPerModelMs === 'number' && measuredPerModelMs > 0;
+  const perModelMs = measured ? measuredPerModelMs : (COUNT_OPTIONS.find((o) => o.count === questionCount)?.minutes ?? 3) * 60_000;
+  return { duration: aboutDuration(perModelMs * Math.max(1, models)), measured };
+}
+
+/** Longest a pressed Start waits for the graphics card check. */
+export const CARD_CHECK_LIMIT_MS = 15_000;
+
+/**
+ * What a pressed Start does. The card check takes seconds, more on a busy PC,
+ * and Start used to work before it: the run scored low and nothing said why.
+ * A check that failed or cannot tell stops nobody.
+ */
+export function startStep({ checking, level }: {
+  checking: boolean;
+  level: GpuContention['level'] | undefined;
+}): 'wait' | 'warn' | 'start' {
+  if (checking) return 'wait';
+  return level === 'busy' || level === 'heavy' ? 'warn' : 'start';
+}
 
 export type JudgeChoice = 'built-in' | 'local' | 'cloud';
 

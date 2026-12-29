@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { createPortal } from 'react-dom';
 import { Check, HandFist, Lock, Trophy, X } from 'lucide-react';
 import type { ModelRow, OllamaInstallProgress, PullProgressUpdate, RunFailure, RunProgress, SystemProfile } from '../types';
-import { STEPS, STEP_LABELS, downloadTimeLeft, footerHint, makerFooterHint, minPicksFor, moreAccurateThanWinner, nextBlockedHint, pickShortHint, showAnnouncement, showTimeLeft, winnerField, type StepId } from '../lib/wizardCopy';
+import { QUALITY_FLOOR } from '../lib/scoring';
+import { STEPS, STEP_LABELS, downloadTimeLeft, footerHint, makerFooterHint, minPicksFor, moreAccurateThanWinner, nextBlockedHint, pickShortHint, showAnnouncement, showTimeLeft, weakWinner, winnerField, type StepId } from '../lib/wizardCopy';
 import { copyText, type CopyState } from '../lib/clipboard';
 import { Explain, ExplainText, InfoViewProvider } from './InfoView';
 import { useExplaining } from '../lib/infoContext';
@@ -212,6 +213,8 @@ type SimpleWizardProps = {
   onStopShow: () => void;
   /** What the show will ask, for the Pick footer, e.g. "10 questions, General." */
   planLine?: string;
+  /** How long the show takes, as its sheet will say it. Absent when that is not known. */
+  showDuration?: string;
   /**
    * How much accuracy counts against speed in the show: asked as it starts,
    * and shown beside the result.
@@ -469,7 +472,7 @@ export function SimpleWizard(props: SimpleWizardProps) {
   });
   const musicState: ShowMusicState = showRunning ? 'running'
     : step === 'compare' && showFailed ? 'flopped'
-      : step === 'winner' && winner ? 'crowned'
+      : step === 'winner' && winner && weakWinner(props.round, winner.measures) === null ? 'crowned'
         : step === 'winner' && (props.lineupResults?.length ?? 0) > 0 ? 'flopped'
           : 'idle';
   useShowTheme(musicState, extras.music && props.round !== 'listening');
@@ -528,7 +531,7 @@ export function SimpleWizard(props: SimpleWizardProps) {
     .reduce((sum, row) => sum + (row.sizeGb ?? 0), 0);
   const pendingCount = shortlistedRows.filter((row) => !row.installed).length;
   const downloadSuffix = pendingGb > 0 ? ` · ${pendingGb.toFixed(1)} GB` : ' · already on your PC';
-  const showMinutes = Math.max(1, Math.round(shortlistedRows.length * 3));
+  const startLabel = `Start the show${props.showDuration ? ` · ${props.showDuration}` : ''}`;
 
   const nextLabel: Partial<Record<StepId, string>> = {
     // "Download 5 models · already on your PC" contradicted itself inside one
@@ -536,11 +539,11 @@ export function SimpleWizard(props: SimpleWizardProps) {
     pick: shortlistedRows.length === 0
       ? `Pick ${minPicks} or more`
       : skipDownload
-      ? `Start the show · about ${showMinutes} min`
+      ? startLabel
       // The ones that need fetching: "Download 5 models · 2.1 GB" when three were
       // already on the PC counted the wrong thing.
       : `Download ${pendingCount} model${pendingCount === 1 ? '' : 's'}${downloadSuffix}`,
-    download: `Start the show · about ${showMinutes} min`,
+    download: startLabel,
   };
 
   // The host's line for where the show is. Ajax and the Trojan stage have
@@ -555,6 +558,7 @@ export function SimpleWizard(props: SimpleWizardProps) {
   // "marking its own homework" over and over, about answers that weren't.
   const judgeOnStage = progress?.questionJudge && progress.questionJudge === progress.currentModel
     ? progress.questionJudge : null;
+  const winnerIsWeak = winner !== null && weakWinner(props.round, winner.measures) !== null;
   const scriptLine = (() => {
     switch (step) {
       case 'setup':
@@ -583,7 +587,7 @@ export function SimpleWizard(props: SimpleWizardProps) {
           return hostLine('dating', { name: getFriendlyModelName(progress.currentModel), q: questionNumber, topic }, turn);
         }
       case 'winner':
-        return winner ? hostLine('winner', { name: getFriendlyModelName(winner.model) }, shortlistedRows.length)
+        return winner ? hostLine(winnerIsWeak ? 'weakWinner' : 'winner', { name: getFriendlyModelName(winner.model) }, shortlistedRows.length)
           : (props.lineupResults?.length ?? 0) > 0 ? hostLine('noWinner') : hostLine('pick');
       default:
         return '';
@@ -593,6 +597,7 @@ export function SimpleWizard(props: SimpleWizardProps) {
     ? (progress?.failureKind === 'stopped' ? hostLine('stopped', {}, shortlistedRows.length)
       : "That didn't go to plan. Here's what happened, and we can go again whenever you're ready.")
     // The Trojan stage's winner line crowns a champion: with no winner, say what the screen says.
+    : step === 'winner' && winnerIsWeak ? scriptLine
     : ajaxLine ?? (stage === 'trojan' && (step !== 'winner' || winner) ? TROJAN_HOST_COPY[step] : scriptLine);
 
   // Only Pick and Download have a footer: Setup's one button is on the page,
@@ -1857,7 +1862,7 @@ const CURTAIN_MS = 900;
 function WinnerScreen({ system, winner, shortlistedRows, lineupResults, droppedOut, drawings, balance, onBalanceChange, round, runProgress, onChatWithWinner, onOpenScorecard, onShareScore, onRunAgain, onSwitchToAdvanced }: SimpleWizardProps) {
   // Show effects: the curtains part on the winner, the bulbs flash, the
   // audience applauds. Without them the reveal plays exactly as before.
-  const { effects } = useShowExtras();
+  const extras = useShowExtras();
   // Under the board, never instead of it: the pictures are the fun part, the
   // board is the result.
   const gallery = (
@@ -1930,11 +1935,14 @@ function WinnerScreen({ system, winner, shortlistedRows, lineupResults, droppedO
   const { tested, onlyOne } = winnerField(finished, shortlistedRows.length);
   // Match Score counts speed and fit too, so the winner can have answered worse
   // than someone it beat. Said once the gap is wide, for a questions show only.
+  const weak = weakWinner(round, winner.measures);
+  // The curtain, applause and bulbs are for a Match.
+  const effects = extras.effects && weak === null;
   const moreAccurate = !onlyOne && (round ?? 'chat') === 'chat' && lineupResults
     ? moreAccurateThanWinner(winner.model, lineupResults)
     : null;
   return (
-    <div className="sw-winner crowned">
+    <div className={weak === null ? 'sw-winner crowned' : 'sw-winner'}>
       {/* The reveal is the one moment the show gets its full lighting: the
           ceremony photo, the bulbs, the confetti. The actions and the board
           under it stay plain; they are the measurements and the way on. */}
@@ -1942,11 +1950,11 @@ function WinnerScreen({ system, winner, shortlistedRows, lineupResults, droppedO
         <div className="sw-stage-bg" style={{ backgroundImage: `url(${ceremonyStage})` }} aria-hidden="true" />
         <ShowMarquee framed flash={effects} />
         {effects && <ApplauseSign lit />}
-        <div className="sw-confetti" aria-hidden="true">
+        {weak === null && <div className="sw-confetti" aria-hidden="true">
           {['gold', 'pink', 'green', 'blue', 'gold', 'pink'].map((c, i) => (
             <i key={i} className={`sw-confetti-piece ${c}`} style={{ left: `${12 + i * 15}%`, animationDelay: `${(effects ? CURTAIN_MS : 0) + i * 90}ms` }} />
           ))}
-        </div>
+        </div>}
         {effects && (
           <div className="sw-curtains" aria-hidden="true">
             <i />
@@ -1958,7 +1966,7 @@ function WinnerScreen({ system, winner, shortlistedRows, lineupResults, droppedO
             <img src={getModelAvatarSrc(winner.model)} alt="" />
           </div>
           <div className="sw-winner-copy">
-            <p className="sw-winner-kicker">Your Top Match</p>
+            <p className="sw-winner-kicker">{weak === null ? 'Your Top Match' : onlyOne ? 'Finished, but not a match yet' : 'Came first, but not a match yet'}</p>
             <div className="sw-winner-name">
               <h2>{getFriendlyModelName(winner.model)}</h2>
               <span className="sw-winner-tag">{winner.model}</span>
@@ -1986,6 +1994,12 @@ function WinnerScreen({ system, winner, shortlistedRows, lineupResults, droppedO
                           ? <>The fastest of the {tested} on your PC that still answered well, with fit counted too.</>
                           : <>The best mix of speed, answer quality and fit for your PC out of the {tested}.</>}
             </p>
+            {weak !== null && (
+              <p className="sw-winner-lead sw-winner-weak">
+                Its answers scored {weak} out of 100, and RigMatch looks for {QUALITY_FLOOR}. You can still chat with it, but
+                check what it tells you. Different models may do better.
+              </p>
+            )}
             {moreAccurate && (
               <p className="sw-winner-lead">
                 {moreAccurate.name} scored higher on accuracy ({moreAccurate.accuracy} against {moreAccurate.winnerAccuracy}).
@@ -2034,7 +2048,8 @@ function WinnerScreen({ system, winner, shortlistedRows, lineupResults, droppedO
       {/* Two doors and the small ones beside them. Chat is the happy ending,
           so it is the one gold button; the control room is Advanced Mode. */}
       <div className="sw-winner-actions">
-        <button type="button" className="btn btn-gold sw-winner-chat" onClick={onChatWithWinner}>Chat with {name}</button>
+        {weak !== null && <button type="button" className="btn btn-gold sw-winner-chat" onClick={onRunAgain}>Try different models</button>}
+        <button type="button" className={`btn ${weak === null ? 'btn-gold' : 'btn-line'} sw-winner-chat`} onClick={onChatWithWinner}>Chat with {name}</button>
         <button type="button" className="btn btn-line sw-winner-door" onClick={onSwitchToAdvanced}>Open the control room</button>
         <span className="sw-winner-links">
           <button type="button" className="btn btn-link" onClick={onOpenScorecard}>See every answer</button>

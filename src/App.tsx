@@ -51,7 +51,7 @@ import type {
   RunProgress,
   PendingScoreClear,
 } from './types';
-import {
+import { QUALITY_FLOOR,
   SCORE_PRIORITY_STORAGE_KEY,
   compareTestedModelScores,
   formatMatchScore,
@@ -344,7 +344,7 @@ import './styles/settings.css';
 import './styles/dialogs.css';
 import './styles/testList.css';
 import { matchMeasures } from './lib/matchCard';
-import { questionSetLabel } from './lib/runSheet';
+import { fullRunLabel, questionSetLabel } from './lib/runSheet';
 import { lazyPanel } from './lib/lazyPanel';
 
 // Screens loaded the first time they are shown (lib/lazyPanel.tsx): neither
@@ -630,6 +630,7 @@ function App() {
   // is a right-now fact, and a reading from earlier in the session would be
   // worse than none.
   const [pendingGpuContention, setPendingGpuContention] = useState<GpuContention | null>(null);
+  const [pendingGpuChecking, setPendingGpuChecking] = useState(true);
   const [pendingRunMode, setPendingRunMode] = useState<PendingRunMode | null>(null);
   const [pendingSingleModel, setPendingSingleModel] = useState<string | null>(null);
   // How the run sheet opened: with its quick check ticked, straight into the
@@ -1156,6 +1157,15 @@ function App() {
   // without one whose download failed, so its estimate and "N contestants"
   // leave that one out; the full sheet refuses to start until all are there.
   const sheetContestants = sheetSimple ? shortlistedRows.filter((row) => row.installed) : shortlistedRows;
+  /** This computer's own pace for these contestants, per model, or null when it has none. */
+  const measuredShowPaceMs = (rows: ModelRow[]) => {
+    const estimate = estimateSpeedDateMs(runHistory, {
+      models: rows.map((row) => row.displayName),
+      questionCount: benchmarkQuestionCount,
+      hardware: toRunHardware(system),
+    });
+    return estimate.source === 'measured' ? estimate.ms / Math.max(1, rows.length) : null;
+  };
   const diskGuard = useMemo(
     () => getDiskGuard(modelRows, queuedRows, system.storage.availableGb),
     [modelRows, queuedRows, system.storage.availableGb],
@@ -4624,14 +4634,15 @@ function App() {
   }, [runImprovePass, skillTestJudge]);
 
   useEffect(() => {
-    if (!pendingRunMode) { setPendingGpuContention(null); return; }
+    if (!pendingRunMode) { setPendingGpuContention(null); setPendingGpuChecking(true); return; }
     let canceled = false;
     void agentArcadeApi.getGpuContention()
       .then((result) => { if (!canceled) setPendingGpuContention(result); })
       // A failed probe means the same thing as "could not check", which the
       // assessment already reports as `unknown` — so stay silent rather than
       // surfacing an error the user cannot act on.
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => { if (!canceled) setPendingGpuChecking(false); });
     return () => { canceled = true; };
   }, [pendingRunMode]);
 
@@ -5063,12 +5074,13 @@ function App() {
     const prev = prevTopScoreRef.current;
     if (score !== null && score !== prev) {
       // Not in a blind show: a fanfare as a contestant finishes is its score.
-      if (prev !== null && score > prev && !blindMasking && Date.now() - runActiveAtRef.current < 10_000) {
+      // Nor for answers too weak to call a Match (QUALITY_FLOOR).
+      if (prev !== null && score > prev && (topRigPick?.score?.sobriety ?? 0) >= QUALITY_FLOOR && !blindMasking && Date.now() - runActiveAtRef.current < 10_000) {
         playJingle('new-winner');
       }
       prevTopScoreRef.current = score;
     }
-  }, [topRigPick?.score?.total, blindMasking]);
+  }, [topRigPick?.score?.total, topRigPick?.score?.sobriety, blindMasking]);
 
   const visibleNavItems = useMemo(() => {
     const hasScores = scoredModelCount > 0;
@@ -5421,6 +5433,10 @@ function App() {
           onBalanceChange={(value) => setBalance(wizardChannel === 'app' ? 'code' : wizardChannel, value)}
           onStopShow={() => { requestStopRun(); requestStopSkills(); }}
           planLine={wizardPlanLine}
+          // A picture or listening round asks no questions, so there is no time to give.
+          showDuration={wizardRound === 'chat' || wizardRound === 'code'
+            ? fullRunLabel({ questionCount: benchmarkQuestionCount, models: shortlistedRows.length, measuredPerModelMs: measuredShowPaceMs(shortlistedRows) }).duration
+            : undefined}
           winner={wizardWinner}
           lineupResults={wizardLineupResults}
           drawings={wizardDrawings}
@@ -6105,21 +6121,13 @@ function App() {
           startBlockedReason={pendingRunMode === 'speed-date' && !sheetSimple ? lineupBlocker() : null}
           selectedModel={pendingSingleModel ?? selectedModel}
           measuredPerModelMs={(() => {
-            const hardware = toRunHardware(system);
             if (pendingRunMode === 'speed-date') {
-              const estimate = estimateSpeedDateMs(runHistory, {
-                models: sheetContestants.map((row) => row.displayName),
-                questionCount: benchmarkQuestionCount,
-                hardware,
-              });
-              return estimate.source === 'measured'
-                ? estimate.ms / Math.max(1, sheetContestants.length)
-                : null;
+              return measuredShowPaceMs(sheetContestants);
             }
             const estimate = estimateBenchmarkMs(runHistory, {
               model: pendingSingleModel ?? selectedModel,
               questionCount: benchmarkQuestionCount,
-              hardware,
+              hardware: toRunHardware(system),
             });
             return estimate.source === 'measured' ? estimate.ms : null;
           })()}
@@ -6131,6 +6139,7 @@ function App() {
           onCancel={cancelPendingRun}
           onConfirm={confirmPendingRun}
           gpuContention={pendingGpuContention}
+          gpuChecking={pendingGpuChecking}
           onDownloadMissing={() => requestThirdPartyModelDownloads(shortlistedRows)}
           onChangeQuestionCount={setBenchmarkQuestionCount}
           sampling={sampling}
