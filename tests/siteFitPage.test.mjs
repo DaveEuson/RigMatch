@@ -57,6 +57,9 @@ test("a guess from the browser's graphics name takes the smaller memory, and nev
   assert.equal(guessCard('ANGLE (AMD, AMD Radeon RX 7900 XTX Direct3D11)'), 'rx-7900-xtx');
   assert.equal(guessCard('ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Laptop GPU Direct3D11)'), null);
   assert.equal(guessCard('ANGLE (Intel, Intel(R) UHD Graphics 770)'), null);
+  assert.equal(guessCard('ANGLE (Intel, Intel(R) Arc(TM) B580 Graphics Direct3D11)'), 'arc-b580');
+  assert.equal(guessCard('ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11)'), 'arc-a770-8');
+  assert.equal(guessCard('ANGLE (Intel, Intel(R) Arc(TM) A770M Graphics Direct3D11)'), null, 'the M is a laptop chip');
   assert.equal(guessCard('ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro)'), 'mac-pro');
   assert.equal(guessCard('Apple GPU'), null, 'Safari hides the chip, and an iPhone says the same');
   assert.equal(guessCard(''), null);
