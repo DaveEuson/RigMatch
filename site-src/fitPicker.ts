@@ -88,7 +88,7 @@ export function guessCard(renderer: string): string | null {
   if (/laptop|mobile|max-q/i.test(renderer)) return null;
   const mac = renderer.match(/\bApple M\d+(?: (Pro|Max|Ultra))?\b/);
   if (mac) return mac[1] ? `mac-${mac[1].toLowerCase()}` : 'mac';
-  const text = renderer.toLowerCase();
+  const text = renderer.replace(/\((?:R|TM)\)/gi, '').toLowerCase();
   const nameOf = (card: Card) => card.label.replace(/ \(.*$/, '').toLowerCase();
   const found = CARDS
     .filter((card) => card.kind === 'card' && card.group !== 'Something else' && new RegExp(`\\b${nameOf(card)}\\b`).test(text))
