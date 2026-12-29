@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 
 import { describeRunFailure, showStoppedMessage } from '../src/lib/runFailure.ts';
 import { canSeatInSimplePick, getModelScore } from '../src/lib/modelCatalog.ts';
+import { nextSteps } from '../src/lib/nextSteps.ts';
 
 /**
  * Found by a bug scan after LM Studio models started appearing in Simple Mode
@@ -79,9 +80,12 @@ test('Chat with an LM Studio model opens the app\'s own chat, and the winner\'s 
 });
 
 test('the match window gives LM Studio\'s instructions for an LM Studio match', () => {
-  assert.match(dialogs, /inLmStudio \? `lms load \$\{model\}` : `ollama run \$\{model\}`/);
-  assert.match(dialogs, /'localhost:1234\/v1' : 'localhost:11434\/v1'/);
-  assert.match(dialogs, /import lmstudio as lms/);
+  // The steps moved to nextSteps.ts, so they are asked for rather than read.
+  const steps = nextSteps({ model: 'qwen/qwen3-4b', shortName: 'qwen3-4b', inLmStudio: true });
+  assert.equal(steps.terminal, 'lms load qwen/qwen3-4b');
+  assert.equal(steps.restAddress, 'localhost:1234/v1');
+  assert.match(steps.code, /import lmstudio as lms/);
+  assert.match(dialogs, /nextSteps\(\{ model, shortName: shortModelName, inLmStudio, engine \}\)/);
   assert.doesNotMatch(dialogs, /models and Ollama settings are unchanged/, 'the line under the picture too');
   assert.match(app, /inLmStudio=\{modelRows\.find\(\(r\) => r\.displayName === chosenModel\)\?\.localProvider === 'lm-studio'\}/);
 });
