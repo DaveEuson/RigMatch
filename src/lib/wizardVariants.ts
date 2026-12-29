@@ -66,21 +66,21 @@ type VariantLike = {
 export function collapseModelVariants<T extends VariantLike>(
   models: T[],
   shortlistedIds: Set<string>,
-): Array<T & { variantCount?: number }> {
+): Array<T & { variantCount?: number; sizes?: T[] }> {
   const pickPriority = (m: T) =>
     shortlistedIds.has(m.row.displayName) ? 0 : m.row.installed ? 1 : 2;
 
-  const grouped = new Map<string, { best: T; count: number }>();
+  const grouped = new Map<string, { best: T; sizes: T[] }>();
   for (const model of models) {
     const entry = grouped.get(model.name);
     if (!entry) {
-      grouped.set(model.name, { best: model, count: 1 });
+      grouped.set(model.name, { best: model, sizes: [model] });
       continue;
     }
-    entry.count += 1;
+    entry.sizes.push(model);
     if (pickPriority(model) < pickPriority(entry.best)) entry.best = model;
   }
 
-  return [...grouped.values()].map(({ best, count }) =>
-    count > 1 ? { ...best, variantCount: count } : best);
+  return [...grouped.values()].map(({ best, sizes }) =>
+    sizes.length > 1 ? { ...best, variantCount: sizes.length, sizes } : best);
 }

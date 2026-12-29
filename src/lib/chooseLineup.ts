@@ -27,7 +27,8 @@ export function isSpecialistModel(model: string): boolean {
   return /ocr(?![a-z])|guard|shieldgemma|functiongemma|minicheck|reader-lm|nuextract|molmoweb/i.test(model || '');
 }
 
-type Card = { row: Pick<ModelRow, 'installed' | 'sizeGb'> };
+/** `sizes`: every size of the family that fits, best first (collapseModelVariants). */
+type Card = { row: Pick<ModelRow, 'installed' | 'sizeGb'>; sizes?: Card[] };
 
 /** How many contestants "Choose for me" seats when it has to download them. */
 const CHOOSE_FOR_ME_FIELD = 3;
@@ -42,6 +43,10 @@ const CHOOSE_FOR_ME_FIELD = 3;
  * lowered until three fit. It used to skip on to whatever still fitted,
  * which on a 24 GB card or bigger filled the lineup with the smallest card
  * in the list, a 270M or 360M model set up to lose.
+ *
+ * A family whose card is over the cap comes in at its largest size under it. It
+ * used to be passed over, so on a big machine, where each card is a family's
+ * 20 GB size, the coding lineup was phi4, phi4-mini and dolphincoder.
  */
 export function chooseLineup<T extends Card>(cards: T[], max = 5, min = 2, budgetGb = CHOOSE_FOR_ME_DOWNLOAD_GB): T[] {
   const installed = cards.filter((card) => card.row.installed).slice(0, max);
@@ -52,8 +57,9 @@ export function chooseLineup<T extends Card>(cards: T[], max = 5, min = 2, budge
   const upTo = (cap: number) => {
     const picked: T[] = [];
     let total = 0;
-    for (const card of toGet) {
-      if (size(card) > cap) continue;
+    for (const family of toGet) {
+      const card = size(family) <= cap ? family : family.sizes?.find((other) => size(other as T) <= cap) as T | undefined;
+      if (!card) continue;
       if (picked.length >= max - installed.length || total + size(card) > budgetGb) break;
       picked.push(card);
       total += size(card);
@@ -61,7 +67,7 @@ export function chooseLineup<T extends Card>(cards: T[], max = 5, min = 2, budge
     return picked;
   };
   let best: T[] = [];
-  for (const cap of [...new Set(toGet.map(size))].sort((a, b) => b - a)) {
+  for (const cap of [...new Set(toGet.flatMap((card) => [card, ...(card.sizes ?? []) as T[]]).map(size))].sort((a, b) => b - a)) {
     const picked = upTo(cap);
     if (picked.length >= want) return [...installed, ...picked];
     if (picked.length > best.length) best = picked;

@@ -1,12 +1,13 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 import { judgeNote, JUDGE_SPREAD_FLAG as RENDERER_FLAG } from '../src/lib/answerRetest.ts';
 import { sheetSummary } from '../src/lib/runSheet.ts';
 
-const { JUDGE_SPREAD_FLAG, secondJudge, combineMarks } = createRequire(import.meta.url)('../electron/judgePanel.cjs');
+const { JUDGE_SPREAD_FLAG, secondJudge, combineMarks, judgesLeft } = createRequire(import.meta.url)('../electron/judgePanel.cjs');
 
 test('the second judge is the next different model, of the same kind for a drawing', async () => {
   const candidates = ['gemma3:12b', 'qwen3:14b', 'gemma4:12b'];
@@ -50,4 +51,17 @@ test('the run sheet names both judges, and never doubles a cloud judge', () => {
   assert.equal(sheetSummary({ ...base, choice: 'local', secondJudge: 'qwen3:14b' }).marked, 'gemma3:12b and qwen3:14b, averaged, on this computer');
   assert.equal(sheetSummary({ ...base, choice: 'local' }).marked, 'gemma3:12b, on this computer', 'one judge, as before');
   assert.equal(sheetSummary({ ...base, choice: 'cloud', secondJudge: undefined }).marked, 'Claude, through OpenRouter');
+});
+
+test('an answer no judge is left to mark says so', () => {
+  // One timeout from the only judge, and every later answer dropped out of
+  // answer quality without a note: a run could show 88 where it earned 82.
+  const gaveUp = new Set(['a']);
+  assert.deepEqual(judgesLeft(['a', 'b'], new Set()), { judges: ['a', 'b'], issue: null });
+  assert.deepEqual(judgesLeft(['a', 'b'], gaveUp), { judges: ['b'], issue: null });
+  assert.deepEqual(judgesLeft(['a', null], gaveUp), { judges: [], issue: 'a had already stopped answering.' });
+  assert.deepEqual(judgesLeft(['a', 'b'], new Set(['a', 'b'])), { judges: [], issue: 'a and b had already stopped answering.' });
+  assert.deepEqual(judgesLeft([null, undefined], gaveUp), { judges: [], issue: null }, 'no judge was asked for');
+  const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  assert.match(main, /const \{ judges, issue \} = judgesLeft\([\s\S]{0,250}judgesGaveUp\);\n\s*promptJudgeIssue = issue;/);
 });

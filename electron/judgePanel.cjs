@@ -43,4 +43,15 @@ function combineMarks(marks) {
   return { score, spread: Math.max(...scores) - Math.min(...scores) };
 }
 
-module.exports = { JUDGE_SPREAD_FLAG, secondJudge, combineMarks };
+/**
+ * The judges still answering, of those asked for. When none is left, `issue`
+ * says so: without it the rest of a run's answers dropped out of answer quality
+ * silently, which raised it (benchmarkTotals.cjs counts answers with an issue).
+ */
+function judgesLeft(asked, gaveUp) {
+  const names = asked.filter(Boolean);
+  const judges = names.filter((name) => !gaveUp.has(name));
+  return { judges, issue: names.length > 0 && judges.length === 0 ? `${names.join(' and ')} had already stopped answering.` : null };
+}
+
+module.exports = { JUDGE_SPREAD_FLAG, secondJudge, combineMarks, judgesLeft };
