@@ -1927,9 +1927,8 @@ export function getTaskTopPicks(
   const picks: TaskPick[] = [];
 
   // The benchmark asks coding and assistant questions and scores each answer,
-  // so for those two categories there is a real result to use. The rest still
-  // come from the catalog's keywords, which describe the model rather than
-  // its behavior here.
+  // so for those two categories there is a real result to use. Speed is always
+  // measured. Nothing here measures the rest.
   const byModel = Object.fromEntries(scored.map((s) => [s.model, s.taskScores]));
   const measuredFor: Partial<Record<TaskCategoryId, TaskGroupId>> = {
     coding: 'coding',
@@ -1951,14 +1950,11 @@ export function getTaskTopPicks(
     if (best) {
       // Already settled by measurement.
     } else if (category.id === 'speed') {
-      best = [...scored].sort((a, b) => b.speed - a.speed || compareTestedModelScores(a, b))[0] ?? null;
-    } else {
-      const matching = scored.filter((s) => {
-        const specialties = getModelProfile(s.model).specialties.map((x) => x.toLowerCase());
-        return category.keywords.some((kw) => specialties.some((sp) => sp.includes(kw)));
-      });
-      best = matching.length > 0 ? [...matching].sort(compareTestedModelScores)[0] : null;
+      best = [...scored].sort((a, b) => (b.tokensPerSecond ?? 0) - (a.tokensPerSecond ?? 0) || b.speed - a.speed || compareTestedModelScores(a, b))[0] ?? null;
     }
+    // Any other category is left out. It used to go to whichever model's
+    // description mentioned it, so Results named a "Best for coding" that
+    // Comparison said there were too few questions to call.
 
     if (best) {
       // Avoid duplicate model entries (keep the first matching category)

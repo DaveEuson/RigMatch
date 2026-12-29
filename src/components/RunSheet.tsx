@@ -6,10 +6,9 @@ import { CODE_LANGUAGES, CODE_TASK_PRESETS } from '../lib/codeChallenge';
 import { IMAGE_BENCHMARK_PROMPTS } from '../lib/imageGenScoring';
 import { APP_BUILDER_PRESETS, VISION_TEST_IMAGES } from '../lib/labChallenges';
 import { getFriendlyModelName, isCloudModel, isEmbeddingModel, isLikelyImageGenerationModel } from '../lib/modelCatalog';
-import { formatDuration } from '../lib/runEstimates';
 import {
-  COUNT_OPTIONS, EDITABLE_QUESTION_TYPES, GENERAL_SET_DESCRIPTION, QUESTION_TYPE_LABELS, QUICK_MINUTES_PER_MODEL,
-  activeQuestionSet, judgeChoiceOf, questionMarker, questionsForSet, sheetButtonLabel, sheetSummary,
+  CARD_CHECK_LIMIT_MS, COUNT_OPTIONS, EDITABLE_QUESTION_TYPES, GENERAL_SET_DESCRIPTION, QUESTION_TYPE_LABELS, QUICK_MINUTES_PER_MODEL,
+  aboutDuration, activeQuestionSet, fullRunLabel, judgeChoiceOf, questionMarker, questionsForSet, sheetButtonLabel, sheetSummary, startStep,
   type JudgeChoice, type QuestionSetId,
 } from '../lib/runSheet';
 import { useDialog } from '../lib/useDialog';
@@ -27,7 +26,6 @@ export type SimpleRound = 'chat' | 'code' | 'vision' | 'listening';
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** Whether Advanced Mode left the sheet's settings unfolded. */
 const SETTINGS_OPEN_KEY = 'rigmatch.runSheet.settingsOpen';
-const about = (ms: number) => formatDuration(ms).replace('~', 'about ');
 
 /**
  * Before the show, or before the test: the one sheet every run that works the
@@ -87,6 +85,7 @@ export function RunSheet({
   onChangeOpenRouterKey,
   judgeActive,
   gpuContention,
+  gpuChecking,
   measuredPerModelMs,
 }: {
   mode: 'single' | 'speed-date';
@@ -156,6 +155,8 @@ export function RunSheet({
   judgeActive: boolean;
   /** Measured when the sheet opened; null while the probe is still running. */
   gpuContention: GpuContention | null;
+  /** The graphics card check has not answered yet. */
+  gpuChecking: boolean;
   /** Per-model duration from this computer's own runs, when it has any. */
   measuredPerModelMs?: number | null;
 }) {
@@ -239,21 +240,34 @@ export function RunSheet({
   const candourCount = isQuick || !asksQuestions ? 0 : plan.filter((q) => q.type === 'candour').length;
 
   const runModels = mode === 'single' ? 1 : Math.max(1, shortlistedCount);
-  const measured = typeof measuredPerModelMs === 'number' && measuredPerModelMs > 0;
-  const tableMinutes = COUNT_OPTIONS.find((o) => o.count === questionCount)?.minutes ?? 3;
-  const estimateMs = isQuick ? QUICK_MINUTES_PER_MODEL * 60_000 * runModels
-    : skillsOnly || !asksQuestions ? 0
-      : (measured ? (measuredPerModelMs as number) : tableMinutes * 60_000) * runModels;
+  const full = fullRunLabel({ questionCount, models: runModels, measuredPerModelMs });
   const buttonLabel = sheetButtonLabel({
     quick: isQuick,
     mode,
     skillsOnly,
-    duration: estimateMs > 0 ? about(estimateMs) : null,
-    measured,
+    duration: isQuick ? aboutDuration(QUICK_MINUTES_PER_MODEL * 60_000 * runModels)
+      : skillsOnly || !asksQuestions ? null : full.duration,
+    measured: full.measured,
   });
   const blockedReason = startBlockedReason
     ?? (imageOnlyBlocked ? 'This is an image model and cannot answer questions. Tick "Create an image" to test it.' : null);
   const startDisabled = Boolean(blockedReason) || missingBlocked;
+
+  // Start pressed before the card check answered: it waits for the answer, then
+  // starts by itself, or stays here with the warning for a second press.
+  const [startPressed, setStartPressed] = useState(false);
+  const [checkTimedOut, setCheckTimedOut] = useState(false);
+  const checking = gpuChecking && !checkTimedOut;
+  const confirm = () => onConfirm({ skipQuickSheet: isQuick && mode === 'single' && skipQuickSheet, skillsOnly });
+  const confirmRef = useRef(confirm);
+  useEffect(() => { confirmRef.current = confirm; });
+  const pressedStep = startPressed ? startStep({ checking, level: gpuContention?.level }) : null;
+  useEffect(() => {
+    if (pressedStep === 'start') confirmRef.current();
+    if (pressedStep !== 'wait') return;
+    const timer = window.setTimeout(() => setCheckTimedOut(true), CARD_CHECK_LIMIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [pressedStep]);
 
   const contestants = plural(shortlistedCount, 'contestant');
   const subtitle = skillsOnly
@@ -900,10 +914,10 @@ export function RunSheet({
           <button
             type="button"
             className="btn btn-gold"
-            onClick={() => onConfirm({ skipQuickSheet: isQuick && mode === 'single' && skipQuickSheet, skillsOnly })}
-            disabled={startDisabled}
+            onClick={() => { if (checking) setStartPressed(true); else confirm(); }}
+            disabled={startDisabled || pressedStep === 'wait'}
           >
-            {buttonLabel}
+            {pressedStep === 'wait' ? 'Checking your graphics card…' : buttonLabel}
           </button>
         </footer>
       </section>

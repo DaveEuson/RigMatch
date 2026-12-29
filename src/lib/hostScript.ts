@@ -68,6 +68,9 @@ export const HOST_LINES = {
     'And the Top Match is {name}! The control room is there when you want the details.',
     "{name} stole the show tonight. Say hello, it's been waiting.",
   ],
+  weakWinner: [
+    '{name} came first, but its answers were weak. Worth another casting call.',
+  ],
   noWinner: [
     "Nobody passed tonight. That's a real result about these models on this computer, not a broken show.",
   ],

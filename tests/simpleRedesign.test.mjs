@@ -46,9 +46,11 @@ test('one gold button a screen, and none while the show runs', () => {
   const controls = wizard.slice(controlsAt, wizard.indexOf('Stop the show', controlsAt));
   assert.ok(controls.length > 0, 'the show has no controls');
   assert.doesNotMatch(controls, /btn-gold/);
-  // The winner's one gold button is Chat.
+  // The winner's one gold button is Chat, or Try different models when nobody answered well.
   const actions = wizard.slice(wizard.indexOf('<div className="sw-winner-actions">', wizard.indexOf('const name = getFriendlyModelName')), wizard.indexOf('<AchievementUnlocked />', wizard.indexOf('sw-winner-chat')));
-  assert.equal(actions.match(/btn-gold/g)?.length, 1);
+  assert.equal(actions.match(/btn-gold/g)?.length, 2);
+  assert.match(actions, /\{weak !== null && <button type="button" className="btn btn-gold sw-winner-chat"/);
+  assert.match(actions, /weak === null \? 'btn-gold' : 'btn-line'/);
   assert.match(actions, /Chat with \{name\}/);
 });
 

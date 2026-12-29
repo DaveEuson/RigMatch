@@ -11,6 +11,7 @@
 
 import { MIN_CONTESTANTS } from './downloadStatus.ts';
 import { formatDuration } from './runEstimates.ts';
+import { QUALITY_FLOOR } from './scoring.ts';
 
 export type StepId = 'setup' | 'pick' | 'download' | 'compare' | 'winner';
 
@@ -163,11 +164,30 @@ export function showTimeLeft(state: {
 }): string {
   const { elapsedMs, questionsDone, totalQuestions, sinceLastQuestionMs, judging } = state;
   if (elapsedMs <= 0 || totalQuestions <= 0 || questionsDone < 3) return '';
+  // Nothing left to estimate: it read "40 of 40 questions · about left".
+  if (questionsDone >= totalQuestions) return 'finishing up';
   const average = elapsedMs / questionsDone;
   if (sinceLastQuestionMs > Math.max(3 * average, 45000)) {
     return judging ? 'the judge is taking a while to mark this one' : 'this question is taking a while';
   }
   return `about ${formatDuration(average * (totalQuestions - questionsDone)).replace('~', '')} left`;
+}
+
+/**
+ * The winner's answer quality, when it is too low to celebrate; otherwise null.
+ *
+ * Someone always comes first. Four models tied at 42% were announced as "Your
+ * Top Match" under confetti, with Chat as the one gold button. The line is the
+ * one the Match Score itself uses (QUALITY_FLOOR). Rounded down, so a 69.6 is
+ * never shown as the 70 it missed. Other rounds are crowned on their own checks.
+ */
+export function weakWinner(
+  round: string | undefined,
+  measures: ReadonlyArray<{ label: string; value: number }> | undefined,
+): number | null {
+  if ((round ?? 'chat') !== 'chat') return null;
+  const accuracy = measures?.find((measure) => measure.label === 'Accuracy')?.value;
+  return accuracy !== undefined && accuracy < QUALITY_FLOOR ? Math.floor(accuracy) : null;
 }
 
 /**
