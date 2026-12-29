@@ -225,3 +225,61 @@ test('the site\'s home and press pages link to the board page from the top bar a
     assert.ok(footer.includes('<a href="./scoreboard.html">Scoreboard</a>'), `${file}: the footer links to the board`);
   }
 });
+
+// Pressing Heavy and then Light before Heavy had answered put Heavy's speeds
+// under Light, and left them there. Runs the page's own script.
+async function boardPage() {
+  const page = readFileSync(new URL('../site/scoreboard.html', import.meta.url), 'utf8');
+  const script = page.split('<script>').slice(1).map((rest) => rest.slice(0, rest.indexOf('</script>'))).find((text) => text.includes('SCOREBOARD_URL'));
+  const element = () => ({
+    dataset: {}, children: [], textContent: '', hidden: false, listeners: {},
+    setAttribute() {}, append(...kids) { this.children.push(...kids); }, replaceChildren(...kids) { this.children = kids; },
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+  });
+  const byId = { 'board-rows': element(), 'board-note': element(), 'board-empty': element() };
+  const buttons = ['light', 'standard', 'heavy'].map((tier) => ({ ...element(), dataset: { tier } }));
+  const waiting = {};
+  const document = {
+    getElementById: (id) => byId[id], querySelectorAll: () => buttons, createElement: element,
+  };
+  const fetch = (url) => new Promise((resolve, reject) => { waiting[new URL(url).searchParams.get('tier')] = { resolve, reject }; });
+  new Function('document', 'fetch', script)(document, fetch);
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+  return {
+    rows: () => byId['board-rows'].children.map((row) => row.children[0].textContent),
+    empty: byId['board-empty'],
+    press: (tier) => buttons.find((button) => button.dataset.tier === tier).listeners.click(),
+    answer: async (tier) => {
+      waiting[tier].resolve({ ok: true, json: async () => ({ model: tier, cards: [{ gpu: `card-${tier}`, vramGb: 8, results: 1, decodeTps: 10, prefillTps: 20, points: 5 }] }) });
+      await settle();
+    },
+    fail: async (tier) => { waiting[tier].reject(new Error('offline')); await settle(); },
+  };
+}
+
+test('the website board shows the tier pressed last, whichever answers last', async () => {
+  const board = await boardPage();
+  await board.answer('standard');
+  assert.deepEqual(board.rows(), ['card-standard']);
+  board.press('heavy');
+  assert.deepEqual(board.rows(), [], 'the last tier\'s rows are not left under the new button');
+  board.press('light');
+  await board.answer('light');
+  await board.answer('heavy');
+  assert.deepEqual(board.rows(), ['card-light']);
+  board.press('heavy');
+  board.press('light');
+  await board.answer('light');
+  await board.fail('heavy');
+  assert.deepEqual(board.rows(), ['card-light'], 'a late failure does not clear the board');
+});
+
+test('the privacy page says that opening Speed score reads the board', () => {
+  const panel = readFileSync(new URL('../src/components/RigScorePanel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /getScoreboard\?\.\(boardTier\)/, 'the panel reads the board on its own');
+  const privacy = readFileSync(new URL('../scoreboard/PRIVACY.md', import.meta.url), 'utf8');
+  assert.match(privacy, /Opening Speed score/);
+  assert.doesNotMatch(privacy, /Nothing is sent automatically/);
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.match(readme.slice(readme.indexOf('## Privacy'), readme.indexOf('## License')), /scoreboard/);
+});

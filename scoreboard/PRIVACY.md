@@ -4,7 +4,9 @@ The scoreboard collects Speed score results that people choose to share. It's an
 
 ## When anything is sent
 
-Only when you press Share on one Speed score result in RigMatch (My PC › Speed score). Nothing is sent automatically, in the background, or for any other result.
+A result is sent only when you press Share on it in RigMatch (My PC › Speed score). No other result is sent, and none goes out in the background.
+
+Opening Speed score in versions after 0.13.0 reads the board so it can show it to you. That request says which tier to show and nothing about you, your PC or your results. The scoreboard page on the website does the same.
 
 ## What is sent and kept
 
