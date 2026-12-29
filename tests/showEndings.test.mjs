@@ -134,7 +134,8 @@ test('a judge that stops answering is not waited on for every answer', () => {
   // a drawing that failed its checks.
   assert.match(main, /if \(\(useJudge \|\| autoJudgeThis\) && !toolAnswer && runIndex === 0 && drawingCheck\?\.ok !== false\)/);
   // Each judge on its own: one that stopped answering is dropped, the other goes on marking.
-  assert.match(main, /\.filter\(\(name\) => name && !judgesGaveUp\.has\(name\)\);/);
+  // judgesLeft drops it (tests/judgePanel.test.mjs).
+  assert.match(main, /judgesLeft\([\s\S]{0,250}judgesGaveUp\);/);
   // An empty answer counts too (tests/gptOssThinking.test.mjs).
   assert.match(main, /if \(\(judgeFailure \|\| empty\) && !signal\?\.aborted\) \{\s*judgesGaveUp\.add\(judgeName\);/);
   assert.match(main, /phase: 'judging',/, 'marking is announced while it happens');
