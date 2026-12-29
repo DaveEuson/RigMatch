@@ -136,4 +136,22 @@ async function askEngine(fetchJson, { baseUrl, model, prompt, maxOutputTokens, r
   return { ...readEngineChat(response, elapsedMs), totalDurationMs: elapsedMs, thinkingDisabled: Boolean(reasoningOff) };
 }
 
-module.exports = { ENGINE_PORTS, identifyEngine, engineModels, engineChatBody, readEngineChat, probeEngineServers, askEngine };
+/**
+ * What a finished run on an engine adds to its result: which engine, whether
+ * its speed is the server's own figure or the clock's (one clock-timed answer
+ * makes it the clock's), and the average share of drafted tokens kept.
+ * Nothing for a run on Ollama or LM Studio.
+ */
+function engineRunSummary(engine, runs) {
+  if (!engine) return {};
+  const timed = runs.filter((run) => run.speedSource);
+  const shares = runs.map((run) => run.draftAccepted).filter((share) => typeof share === 'number');
+  return {
+    engine: engine.id,
+    engineLabel: engine.label,
+    speedSource: timed.length > 0 && timed.every((run) => run.speedSource === 'server') ? 'server' : 'clock',
+    ...(shares.length ? { draftAccepted: Math.round((shares.reduce((sum, share) => sum + share, 0) / shares.length) * 100) / 100 } : {}),
+  };
+}
+
+module.exports = { engineRunSummary, ENGINE_PORTS, identifyEngine, engineModels, engineChatBody, readEngineChat, probeEngineServers, askEngine };

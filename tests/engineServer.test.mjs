@@ -196,3 +196,32 @@ test('a test started against an engine RigMatch has not looked at yet looks firs
 test('progress and logs name the engine, not LM Studio', () => {
   assert.match(main, /const providerLabel = getLocalProviderLabel\(provider, baseUrl\);/);
 });
+
+const { engineRunSummary } = require('../electron/engineServer.cjs');
+
+test('a result says how its speed was measured and how much drafting helped', () => {
+  const summary = engineRunSummary({ id: 'strata', label: 'Strata' }, [
+    { speedSource: 'server', draftAccepted: 0.6 },
+    { speedSource: 'server', draftAccepted: 0.8 },
+    { speedSource: 'server', draftAccepted: null },
+  ]);
+  assert.equal(summary.engine, 'strata');
+  assert.equal(summary.engineLabel, 'Strata');
+  assert.equal(summary.speedSource, 'server');
+  assert.equal(summary.draftAccepted, 0.7);
+});
+
+test('one clock-timed answer makes the whole result clock-timed', () => {
+  const summary = engineRunSummary({ id: 'basalt', label: 'Basalt' }, [{ speedSource: 'server' }, { speedSource: 'clock' }]);
+  assert.equal(summary.speedSource, 'clock');
+  assert.equal('draftAccepted' in summary, false);
+});
+
+test('a run on Ollama or LM Studio gets no engine fields', () => {
+  assert.deepEqual(engineRunSummary(null, [{}, {}]), {});
+});
+
+test('each saved answer keeps its speed source, and the result its engine', () => {
+  assert.match(main, /\.\.\.\(speedSource \? \{ speedSource, draftAccepted \} : \{\}\),/);
+  assert.match(main, /\.\.\.engineRunSummary\(engineAt\(baseUrl\), rawRuns\),/);
+});

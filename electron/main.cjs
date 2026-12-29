@@ -107,7 +107,7 @@ const {
   toolReplyFromOpenAi,
   loadedInstanceIds,
 } = require('./lmStudio.cjs');
-const { probeEngineServers, askEngine } = require('./engineServer.cjs');
+const { probeEngineServers, askEngine, engineRunSummary } = require('./engineServer.cjs');
 const { downloadModel, verifyComfyFolder } = require('./comfyModels.cjs');
 const { locateComfyRoots } = require('./comfyLocate.cjs');
 const { findComfyLaunchers, launchComfy } = require('./comfyLaunch.cjs');
@@ -4188,6 +4188,9 @@ async function runBenchmarkInner(request = {}, sender, signal) {
       let promptEvalDurationMs = null;
       let loadDurationMs = null;
       let thinkingDisabled = BENCHMARK_THINK_DISABLED;
+      // An attached engine's answer: the server's own timing or the clock's, and the share of drafts kept.
+      let speedSource = null;
+      let draftAccepted = null;
       // A tool question's calls and verdict; null for every other type.
       let toolAnswer = null;
       // A drawing still unfinished at its deadline (runDrawingPrompt).
@@ -4250,6 +4253,8 @@ async function runBenchmarkInner(request = {}, sender, signal) {
         totalDurationMs = generateResult.totalDurationMs;
         promptEvalDurationMs = generateResult.promptEvalDurationMs;
         loadDurationMs = generateResult.loadDurationMs;
+        speedSource = generateResult.speedSource ?? null;
+        draftAccepted = generateResult.draftAccepted ?? null;
         // The model thought, so thinking was not off, whatever was asked.
         thinkingDisabled = generateResult.thinkingDisabled && responseText === generateResult.responseText;
       } catch (error) {
@@ -4455,6 +4460,7 @@ async function runBenchmarkInner(request = {}, sender, signal) {
         promptEvalDurationMs,
         loadDurationMs,
         thinkingDisabled,
+        ...(speedSource ? { speedSource, draftAccepted } : {}),
         toolsUnsupported: Boolean(toolAnswer?.unsupported),
         ...(ranOutOfTime ? { timedOut: true } : {}),
         ...(retriedAfter ? { retriedAfter } : {}),
@@ -4585,6 +4591,8 @@ async function runBenchmarkInner(request = {}, sender, signal) {
     // What Fit was read from: Ollama's report of the loaded model, an estimate
     // from its size, or (nothing known) the size in its name.
     fitBasis,
+    // Run on an attached Basalt, Strata or llama.cpp server.
+    ...engineRunSummary(engineAt(baseUrl), rawRuns),
     ...(typeof gpuShare === 'number' ? { gpuShare: Math.round(gpuShare * 100) / 100 } : {}),
     // Asked with the model's own settings rather than RigMatch's fixed ones.
     ...(sampling === 'model' ? { sampling, modelSettings } : {}),

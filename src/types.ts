@@ -322,6 +322,13 @@ export type BenchmarkResult = {
   };
   /** What Fit was read from: Ollama's report of the loaded model, an estimate from its size, or its name. */
   fitBasis?: 'measured' | 'estimated' | 'name';
+  /** Set when the run was on an attached engine: 'basalt', 'strata', 'llama.cpp' or 'openai-server'. */
+  engine?: string;
+  engineLabel?: string;
+  /** Whether the engine reported its own writing time or RigMatch timed it by the clock. */
+  speedSource?: 'server' | 'clock';
+  /** Average share of drafted tokens the model kept, 0 to 1, when the engine reports it. */
+  draftAccepted?: number;
   /** Share of the loaded model on the graphics card (0 to 1), when Ollama reported it. */
   gpuShare?: number;
   /**
