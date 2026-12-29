@@ -230,7 +230,7 @@ test('the site\'s home and press pages link to the board page from the top bar a
 // under Light, and left them there. Runs the page's own script.
 async function boardPage() {
   const page = readFileSync(new URL('../site/scoreboard.html', import.meta.url), 'utf8');
-  const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]).find((text) => text.includes('SCOREBOARD_URL'));
+  const script = page.split('<script>').slice(1).map((rest) => rest.slice(0, rest.indexOf('</script>'))).find((text) => text.includes('SCOREBOARD_URL'));
   const element = () => ({
     dataset: {}, children: [], textContent: '', hidden: false, listeners: {},
     setAttribute() {}, append(...kids) { this.children.push(...kids); }, replaceChildren(...kids) { this.children = kids; },
