@@ -111,6 +111,10 @@ export function SpeedDatePanel({
   // A blind show in progress: the rows and progress arrive renamed to seats,
   // and the views below (answers with scores, the lineup with sizes) wait.
   const blindShow = Boolean(useBlindMasking());
+  // The stage and the progress card are for a show that is on. Left up after it,
+  // they named the winner four more times and pushed the ranking off the screen.
+  // A blind show keeps them until the pick, with the names still hidden.
+  const liveShow = runProgress?.mode === 'speed-date' && (runProgress.phase !== 'complete' || blindShow) ? runProgress : null;
   const channel = workbench.id;
   const lineupNames = shortlistedRows.map((row) => row.displayName);
   // The run's own results, re-ranked at this channel's fader: nothing runs
@@ -197,7 +201,7 @@ export function SpeedDatePanel({
                 saved winner never matched it, and the line named that winner
                 ("granite4:3b won your last show — it is not in tonight's
                 lineup") behind the pick step. */}
-            {!blindShow && standingLine(lineupStanding(leader ?? undefined, lineupNames), winnerResult?.total)}
+            {!blindShow && standingLine(lineupStanding(leader ?? undefined, lineupNames))}
             {/* What the switch does, said where it can be read while it is on. */}
             {blindOn && onBlindChange && ' Blind show is on: names stay hidden until you pick your favorite.'}
           </p>
@@ -238,10 +242,10 @@ export function SpeedDatePanel({
             was already saying, drawn as an avatar strip. On a 575px panel that
             is 20% of the screen spent restating the line above it, while the
             transcript underneath was down to 128px. */}
-        {(runProgress?.mode === 'speed-date' || listTestResult?.winner) && (
+        {liveShow && (
           <SpeedDateShowAnimation
             rows={shortlistedRows}
-            runProgress={runProgress?.mode === 'speed-date' ? runProgress : null}
+            runProgress={liveShow}
             winner={leader ?? undefined}
             host={host}
           />
@@ -249,9 +253,9 @@ export function SpeedDatePanel({
 
         {/* Above the rail, not inside it: a run in progress is the one thing on
             this screen you should not have to navigate to. */}
-        {runProgress?.mode === 'speed-date' && (
+        {liveShow && (
           <RunProgressPanel
-            progress={runProgress}
+            progress={liveShow}
             host={host}
             questionPlan={questionPlan}
             onOpenLogs={onOpenLogs}
@@ -415,7 +419,7 @@ export function SpeedDatePanel({
                   {describeRankingCoverage({
                     ranked: matchRanking.map((result) => result.model),
                     lineup: lineupNames,
-                    questionCount,
+                    questionCount: listTestResult.questionCount ?? 0,
                   })}
                   {' '}Ranked at {balanceSplit(balance)}.
                 </p>
@@ -440,6 +444,8 @@ export function SpeedDatePanel({
               // showing one comparison; a later single test on one of these
               // models would otherwise silently rewrite a cell of it.
               scores={Object.fromEntries(listTestResult.results.map((result) => [result.model, result]))}
+              nextQuestionCount={questionCount}
+              onAskMore={isListTesting ? undefined : () => onQuestionCountChange(20)}
             />
             <DrawingGallery
               prompt={rankingDrawings[0]?.prompt}

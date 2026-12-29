@@ -41,9 +41,9 @@ test('results come before setup', () => {
   }
 });
 
-test('a finished run names its leader in the menu', () => {
+test('a finished run says so in the menu, and leaves naming the winner to the ranking', () => {
   const rail = buildComparisonRail(input({ winner: 'qwen2.5:7b', answeredCount: 5 }));
-  assert.equal(rail.find((i) => i.id === 'ranking').status, 'qwen2.5:7b leads');
+  assert.equal(rail.find((i) => i.id === 'ranking').status, 'Results ready');
 });
 
 test('an unrun comparison says so rather than showing a blank', () => {
@@ -111,6 +111,10 @@ const coverage = (over = {}) => describeRankingCoverage({
 
 test('a full lineup says so plainly', () => {
   assert.equal(coverage(), 'All 3 models in your lineup answered the same 10 questions.');
+});
+
+test('an emptied lineup is said as that, not as "0 of 0"', () => {
+  assert.equal(coverage({ lineup: [] }), 'These 3 models answered the same 10 questions. Your lineup is empty now.');
 });
 
 test('an unrun comparison says nothing rather than nothing-shaped', () => {

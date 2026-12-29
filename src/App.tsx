@@ -3938,6 +3938,7 @@ function App() {
       // screens can re-rank it at any fader position; the winner is the fader's.
       setListTestResult({
         winner: winner.model,
+        questionCount: plan.length,
         results: results
           .map((r) => toTestedModelScore(r, currentSuiteName))
           .sort(compareTestedModelScores),

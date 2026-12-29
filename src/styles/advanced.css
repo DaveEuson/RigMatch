@@ -383,6 +383,8 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
+  /* A row of tabs: the column rail's own scrollbar showed at its end. */
+  overflow: auto hidden;
 }
 .app-shell[data-ui-mode='advanced'] .comparison-rail .comparison-rail-item {
   display: inline-flex;

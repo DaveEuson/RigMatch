@@ -39,7 +39,7 @@ export function buildComparisonRail(input: ComparisonRailInput): ComparisonRailI
       // list was disagreeing with the screen's own choice of where to start.
       id: 'ranking',
       label: 'Ranking',
-      status: winner ? `${winner} leads` : 'Not run yet',
+      status: winner ? 'Results ready' : 'Not run yet',
     },
     {
       id: 'transcript',
@@ -96,6 +96,10 @@ export function describeRankingCoverage(input: {
   const sameQuestions = questionCount > 0
     ? ` the same ${questionCount} question${questionCount === 1 ? '' : 's'}`
     : ' the same questions';
+
+  if (lineup.length === 0) {
+    return `${ranked.length === 1 ? 'This model' : `These ${ranked.length} models`} answered${sameQuestions}. Your lineup is empty now.`;
+  }
 
   if (untested === 0 && dropped === 0) {
     return lineup.length === 1
