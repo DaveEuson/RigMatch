@@ -236,6 +236,10 @@ function renderMarkdown(content: string): string {
     .replace(/<\/pre>/g, "</pre></div>");
   return DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true, mathMl: true },
+    // A page a model writes outside a code block styled Chat itself, and could
+    // hide its close button. Inline styles stay (the maths needs them): the
+    // message's own box holds them in (contain, in styles.css).
+    FORBID_TAGS: ["style"],
     // Not on its MathML list. Without it a minus sign in front of a number is
     // spaced like a subtraction: "( − 1)".
     ADD_ATTR: (attribute, tag) => attribute === "form" && tag === "mo",
@@ -1048,7 +1052,7 @@ export default function App() {
   // The open thread's own personality wins, falling back to the app default for
   // a model with nothing open yet. A thread started as Creative Copilot stays
   // that way when you come back to it a week later.
-  const conversationPersonalityId = conversations.find((c) => c.id === activeConversationId)?.personalityId;
+  const conversationPersonalityId = activeConversation?.personalityId;
   const activePersonality = useMemo(
     () =>
       settings.personalityProfiles.find((profile) => profile.id === (conversationPersonalityId ?? settings.activePersonalityId))
@@ -2320,8 +2324,10 @@ export default function App() {
    */
   const selectPersonality = (id: string) => {
     applyPersonalitySettings({ ...settings, activePersonalityId: id });
-    if (activeConversationId) {
-      setConversations((prev) => prev.map((c) => (c.id === activeConversationId
+    // The chat on screen, which may be the fallback: right after launch no id is set.
+    const openId = activeConversation?.id;
+    if (openId) {
+      setConversations((prev) => prev.map((c) => (c.id === openId
         ? { ...c, personalityId: id }
         : c)));
     }

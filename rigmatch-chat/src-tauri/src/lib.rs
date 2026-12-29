@@ -4,6 +4,7 @@ use sysinfo::System;
 use tauri::ipc::Channel;
 
 mod data_dir;
+mod instance;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct OllamaModel {
@@ -1070,13 +1071,12 @@ pub fn run() {
     };
 
     let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
-    if chosen_dir.is_some() {
-        // Tauri builds the config's windows itself, before `setup`, with the web
-        // profile (where the page keeps its settings) in the per-user default
-        // place. Under an override `open_windows_in` builds them instead.
-        for window in &mut context.config_mut().app.windows {
-            window.create = false;
-        }
+    // Tauri builds the config's windows itself, before `setup`, with the web
+    // profile (where the page keeps its settings) in the per-user default place.
+    // `open_windows` builds them instead: once this is known to be the only Chat
+    // on the folder, and with the profile inside it under an override.
+    for window in &mut context.config_mut().app.windows {
+        window.create = false;
     }
 
     tauri::Builder::default()
@@ -1084,9 +1084,22 @@ pub fn run() {
         .manage(SysInfoState(std::sync::Mutex::new(System::new())))
         .manage(ActiveStreams::default())
         .setup(move |app| {
-            if let Some(dir) = &chosen_dir {
-                open_windows_in(app, dir)?;
+            use tauri::Manager;
+            // A folder that cannot be made is reported by the first save, as before.
+            if let Some(dir) = store_path(app.handle(), "instance.lock").ok().as_deref().and_then(std::path::Path::parent) {
+                match instance::claim(dir, std::time::Duration::from_secs(10)) {
+                    instance::Claim::Shown => std::process::exit(0),
+                    instance::Claim::First(holder) => {
+                        let handle = app.handle().clone();
+                        if let Err(why) = holder.listen(move || show_window(&handle)) {
+                            eprintln!("A second RigMatch Chat will not be able to show this one: {why}");
+                        }
+                        // Held until the process ends.
+                        app.manage(holder);
+                    }
+                }
             }
+            open_windows(app, chosen_dir.as_deref())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1121,10 +1134,26 @@ pub fn run() {
         .expect("error while running RigMatch Chat");
 }
 
-/// Build the windows the config describes, with the web profile inside `dir`.
-fn open_windows_in(app: &tauri::App, dir: &std::path::Path) -> tauri::Result<()> {
+/// Bring Chat's window to the front. False when it has already closed.
+fn show_window(app: &tauri::AppHandle) -> bool {
+    use tauri::Manager;
+    let Some(window) = app.webview_windows().into_values().next() else {
+        return false;
+    };
+    let _ = window.unminimize();
+    let _ = window.show();
+    window.set_focus().is_ok()
+}
+
+/// Build the windows the config describes, with the web profile inside `dir` when one was named.
+fn open_windows(app: &tauri::App, dir: Option<&std::path::Path>) -> tauri::Result<()> {
     for config in app.config().app.windows.clone() {
-        let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.data_directory(dir.join("webview"));
+        let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+        let Some(dir) = dir else {
+            window.build()?;
+            continue;
+        };
+        let window = window.data_directory(dir.join("webview"));
         // WKWebView has no folder to point at, so a Mac run keeps its web data
         // in a store that is never written down instead.
         let window = if cfg!(target_os = "macos") { window.incognito(true) } else { window };
