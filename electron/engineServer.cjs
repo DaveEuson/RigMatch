@@ -104,4 +104,36 @@ function readEngineChat(response, elapsedMs) {
   };
 }
 
-module.exports = { ENGINE_PORTS, identifyEngine, engineModels, engineChatBody, readEngineChat };
+/**
+ * The engines answering on this computer right now. `fetchJson(url, options,
+ * timeoutMs)` is the caller's own: main.cjs passes the one that refuses
+ * anything but localhost. A closed port is the usual case and is not an error.
+ */
+async function probeEngineServers(fetchJson, ports = ENGINE_PORTS) {
+  const found = await Promise.all(ports.map(async (port) => {
+    const origin = `http://127.0.0.1:${port}`;
+    const startedAt = Date.now();
+    const models = await fetchJson(`${origin}/v1/models`, {}, 1500).catch(() => null);
+    if (!models) return null;
+    const health = await fetchJson(`${origin}/health`, {}, 1500).catch(() => null);
+    const engine = identifyEngine({ models, health });
+    if (!engine) return null;
+    const baseUrl = `${origin}/v1`;
+    return { ready: true, baseUrl, engine, pingMs: Date.now() - startedAt, models: engineModels(models, engine, baseUrl), error: null };
+  }));
+  return found.filter(Boolean);
+}
+
+/** One question to an engine's OpenAI route, timed. */
+async function askEngine(fetchJson, { baseUrl, model, prompt, maxOutputTokens, reasoningOff, signal, timeoutMs }) {
+  const startedAt = Date.now();
+  const response = await fetchJson(
+    `${String(baseUrl).replace(/\/+$/, '')}/chat/completions`,
+    { method: 'POST', signal, body: JSON.stringify(engineChatBody({ model, prompt, maxOutputTokens, reasoningOff })) },
+    timeoutMs,
+  );
+  const elapsedMs = Math.max(1, Date.now() - startedAt);
+  return { ...readEngineChat(response, elapsedMs), totalDurationMs: elapsedMs, thinkingDisabled: Boolean(reasoningOff) };
+}
+
+module.exports = { ENGINE_PORTS, identifyEngine, engineModels, engineChatBody, readEngineChat, probeEngineServers, askEngine };

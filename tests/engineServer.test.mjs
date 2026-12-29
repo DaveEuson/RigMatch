@@ -95,3 +95,67 @@ test('the ports looked at are the engines own defaults, never Ollama or LM Studi
   assert.equal(ENGINE_PORTS.includes(11434), false);
   assert.equal(ENGINE_PORTS.includes(1234), false);
 });
+
+// A stand-in server: Strata's shapes on /v1/models and /v1/chat/completions.
+import http from 'node:http';
+const { probeEngineServers, askEngine } = require('../electron/engineServer.cjs');
+
+async function fetchJson(url, options = {}) {
+  const response = await fetch(url, { ...options, headers: { 'content-type': 'application/json' } });
+  if (!response.ok) throw new Error(`${response.status} from ${url}`);
+  return response.json();
+}
+
+function fakeEngine(t, { owner = 'strata', health = { status: 'ok' } } = {}) {
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      seen.push({ path: req.url, body: body ? JSON.parse(body) : null });
+      const send = (code, json) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(json)); };
+      if (req.url === '/v1/models') return send(200, { object: 'list', data: [{ id: 'qwen4-35b-a3b-compact', owned_by: owner }] });
+      if (req.url === '/health') return health ? send(200, health) : send(404, { error: 'no' });
+      if (req.url === '/v1/chat/completions') return send(200, { choices: [{ message: { content: 'READY' }, finish_reason: 'stop' }], usage: { completion_tokens: 4 }, timings: { predicted_n: 4, predicted_ms: 20 } });
+      return send(404, { error: { message: 'not found' } });
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
+    t.after(() => server.close());
+    resolve({ port: server.address().port, seen });
+  }));
+}
+
+test('a running engine is found on its port, with its models', async (t) => {
+  const fake = await fakeEngine(t);
+  const found = await probeEngineServers(fetchJson, [fake.port]);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].ready, true);
+  assert.equal(found[0].baseUrl, `http://127.0.0.1:${fake.port}/v1`);
+  assert.deepEqual(found[0].engine, { id: 'strata', label: 'Strata' });
+  assert.equal(found[0].models[0].name, 'qwen4-35b-a3b-compact');
+  assert.equal(found[0].models[0].providerLabel, 'Strata');
+});
+
+test('a port with nothing on it is left out, without an error', async () => {
+  const found = await probeEngineServers(fetchJson, [1]);
+  assert.deepEqual(found, []);
+});
+
+test('a server with no /health is still found', async (t) => {
+  const fake = await fakeEngine(t, { owner: 'someone', health: null });
+  const found = await probeEngineServers(fetchJson, [fake.port]);
+  assert.deepEqual(found[0].engine, { id: 'openai-server', label: 'Local AI server' });
+});
+
+test('a question goes to /v1/chat/completions only, never an LM Studio route', async (t) => {
+  const fake = await fakeEngine(t);
+  const read = await askEngine(fetchJson, { baseUrl: `http://127.0.0.1:${fake.port}/v1/`, model: 'qwen4-35b-a3b-compact', prompt: 'Reply READY only.', maxOutputTokens: 16, reasoningOff: true });
+  assert.equal(read.responseText, 'READY');
+  assert.equal(read.evalCount, 4);
+  assert.equal(read.speedSource, 'server');
+  assert.ok(read.totalDurationMs >= 0);
+  assert.equal(read.thinkingDisabled, true);
+  assert.deepEqual(fake.seen.map((request) => request.path), ['/v1/chat/completions']);
+  assert.equal(fake.seen[0].body.enable_thinking, false);
+});
