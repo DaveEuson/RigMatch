@@ -159,3 +159,40 @@ test('a question goes to /v1/chat/completions only, never an LM Studio route', a
   assert.deepEqual(fake.seen.map((request) => request.path), ['/v1/chat/completions']);
   assert.equal(fake.seen[0].body.enable_thinking, false);
 });
+
+// The main process is not loadable outside Electron, so its wiring is read.
+import { readFileSync } from 'node:fs';
+const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8');
+const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
+const body = (name) => {
+  const start = main.indexOf(`async function ${name}(`);
+  assert.ok(start >= 0, `${name} exists`);
+  return main.slice(start, main.indexOf('\n}\n', start));
+};
+
+test('the app can ask which engines are running', () => {
+  assert.match(main, /handleLogged\('engines:getStatus'/);
+  assert.match(preload, /getEngineServers: \(\) => ipcRenderer\.invoke\('engines:getStatus'\)/);
+});
+
+test('an engine is asked on its own route before any LM Studio route is tried', () => {
+  for (const name of ['runLmStudioBenchmarkPrompt', 'warmLmStudioBenchmarkModel']) {
+    const text = body(name);
+    const engine = text.indexOf('engineAt(baseUrl)');
+    assert.ok(engine >= 0, `${name} checks for an engine`);
+    assert.ok(engine < text.indexOf('lmStudioNativeChat('), `${name} checks before LM Studio's own chat`);
+  }
+});
+
+test("RigMatch never unloads a model from an engine it did not start", () => {
+  const text = body('unloadLmStudioModel');
+  assert.match(text, /if \(engineAt\(baseUrl\)\) return;/);
+});
+
+test('a test started against an engine RigMatch has not looked at yet looks first', () => {
+  assert.match(main, /await ensureEngineKnown\(baseUrl, provider\);/);
+});
+
+test('progress and logs name the engine, not LM Studio', () => {
+  assert.match(main, /const providerLabel = getLocalProviderLabel\(provider, baseUrl\);/);
+});

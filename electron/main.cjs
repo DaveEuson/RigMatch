@@ -107,6 +107,7 @@ const {
   toolReplyFromOpenAi,
   loadedInstanceIds,
 } = require('./lmStudio.cjs');
+const { probeEngineServers, askEngine } = require('./engineServer.cjs');
 const { downloadModel, verifyComfyFolder } = require('./comfyModels.cjs');
 const { locateComfyRoots } = require('./comfyLocate.cjs');
 const { findComfyLaunchers, launchComfy } = require('./comfyLaunch.cjs');
@@ -1133,6 +1134,7 @@ function registerHandlers() {
   handleLogged('system:getGpuContention', 'system', () => getGpuContention());
   handleLogged('ollama:getStatus', 'ollama', (_event, baseUrl) => getOllamaStatus(baseUrl || OLLAMA_LOCAL_URL));
   handleLogged('lmstudio:getStatus', 'lmstudio', (_event, baseUrl) => getLmStudioStatus(baseUrl || LM_STUDIO_LOCAL_URL));
+  handleLogged('engines:getStatus', 'engines', () => getEngineServers());
   handleLogged('ollama:getCatalog', 'catalog', (_event, options) => getOllamaCatalog(options));
   handleLogged('ollama:openDownload', 'ollama', () => openOllamaDownload());
   handleLogged('ollama:pullModel', 'ollama', (event, request) => pullModel(request, event.sender));
@@ -2870,6 +2872,37 @@ async function getOllamaStatus(baseUrl = OLLAMA_LOCAL_URL) {
   }
 }
 
+/**
+ * Basalt, Strata and llama.cpp servers already running on this computer
+ * (engineServer.cjs). Remembered by address, because their models travel as
+ * provider 'lm-studio' and each LM Studio-only call has to know to stand aside.
+ */
+const enginesByAddress = new Map();
+
+function engineAddress(baseUrl) {
+  return String(baseUrl || '').replace(/\/+$/, '');
+}
+
+function engineAt(baseUrl) {
+  return enginesByAddress.get(engineAddress(baseUrl)) || null;
+}
+
+async function getEngineServers() {
+  const found = await probeEngineServers(fetchJson);
+  enginesByAddress.clear();
+  for (const server of found) enginesByAddress.set(engineAddress(server.baseUrl), server.engine);
+  return found;
+}
+
+/** A saved result or a restarted app can name an engine's address before any scan has. */
+async function ensureEngineKnown(baseUrl, provider) {
+  if (provider !== 'lm-studio' || engineAt(baseUrl)) return;
+  let port = '';
+  try { port = new URL(baseUrl).port; } catch { return; }
+  if (port === '1234') return;
+  await getEngineServers().catch(() => {});
+}
+
 async function getLmStudioStatus(baseUrl = LM_STUDIO_LOCAL_URL) {
   assertLocalhostUrl(baseUrl);
   const base = baseUrl.replace(/\/$/, '');
@@ -3881,7 +3914,8 @@ async function runBenchmarkInner(request = {}, sender, signal) {
   const baseUrl = request.baseUrl || OLLAMA_LOCAL_URL;
   assertLocalhostUrl(baseUrl);
   const provider = normalizeLocalProvider(request.provider, baseUrl);
-  const providerLabel = getLocalProviderLabel(provider);
+  await ensureEngineKnown(baseUrl, provider);
+  const providerLabel = getLocalProviderLabel(provider, baseUrl);
   const questionCount = normalizeBenchmarkQuestionCount(request.questionCount);
   // A retest asks one saved question again, under its saved id (benchmarkRetest.cjs).
   // Never the default set in its place, which normalizeBenchmarkQuestions gives
@@ -4652,6 +4686,10 @@ async function warmBenchmarkModel(baseUrl, model, signal) {
 
 /** Untimed, like warmBenchmarkModel: loads the model at the test's context window. */
 async function warmLmStudioBenchmarkModel(baseUrl, model, signal) {
+  if (engineAt(baseUrl)) {
+    await askEngine(fetchJson, { baseUrl, model, prompt: 'Reply READY only.', maxOutputTokens: BENCHMARK_WARMUP_OPTIONS.num_predict, reasoningOff: BENCHMARK_THINK_DISABLED, signal, timeoutMs: BENCHMARK_TIMEOUT_MS });
+    return;
+  }
   const warmed = await lmStudioNativeChat(baseUrl, model, 'Reply READY only.', signal, BENCHMARK_WARMUP_OPTIONS.num_predict);
   if (warmed) return;
   await fetchJson(
@@ -4688,6 +4726,8 @@ async function lmStudioLoadedInstances(baseUrl, model) {
  */
 async function unloadLmStudioModel(baseUrl, model, keep = []) {
   if (!baseUrl || !model) return;
+  // The person started this engine and loaded its model: it is theirs to stop.
+  if (engineAt(baseUrl)) return;
   try {
     // Unknown what was loaded before the test: leave everything as it is.
     if (keep === null) return;
@@ -5088,6 +5128,9 @@ async function runBenchmarkToolPrompt(baseUrl, model, prompt, signal, provider) 
  * through the OpenAI route, timed by the clock, which is all that route gives.
  */
 async function runLmStudioBenchmarkPrompt(baseUrl, model, prompt, signal, maxOutputTokens = benchmarkGenerateOptions().num_predict) {
+  if (engineAt(baseUrl)) {
+    return askEngine(fetchJson, { baseUrl, model, prompt, maxOutputTokens, reasoningOff: BENCHMARK_THINK_DISABLED, signal, timeoutMs: BENCHMARK_TIMEOUT_MS });
+  }
   const native = await lmStudioNativeChat(baseUrl, model, prompt, signal, maxOutputTokens);
   if (native) return native;
 
@@ -5210,8 +5253,9 @@ function normalizeLocalProvider(provider, baseUrl = '') {
   }
 }
 
-function getLocalProviderLabel(provider) {
-  return provider === 'lm-studio' ? 'LM Studio' : 'Ollama';
+function getLocalProviderLabel(provider, baseUrl = '') {
+  if (provider === 'lm-studio') return engineAt(baseUrl)?.label || 'LM Studio';
+  return 'Ollama';
 }
 
 function extractOpenAiChatContent(response) {
