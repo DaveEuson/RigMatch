@@ -147,7 +147,12 @@
         empty.hidden = false;
       }
 
+      // The tier pressed last. A slower reply for an earlier press is dropped, or
+      // Heavy's speeds land under Light and stay there.
+      let wanted = null;
+
       async function load(tier) {
+        wanted = tier;
         buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.tier === tier)));
         if (!SCOREBOARD_URL) {
           note.textContent = '';
@@ -155,10 +160,13 @@
           return;
         }
         note.textContent = 'Loading…';
+        rows.replaceChildren();
+        empty.hidden = true;
         try {
           const response = await fetch(`${SCOREBOARD_URL}/v1/cards?tier=${encodeURIComponent(tier)}`);
           if (!response.ok) throw new Error(String(response.status));
           const board = await response.json();
+          if (wanted !== tier) return;
           const cards = Array.isArray(board.cards) ? board.cards : [];
           cards.sort((a, b) => (b.points ?? -1) - (a.points ?? -1) || b.decodeTps - a.decodeTps);
           note.textContent = board.reference
@@ -182,6 +190,7 @@
             return tr;
           }));
         } catch {
+          if (wanted !== tier) return;
           note.textContent = '';
           show('The board couldn\'t be loaded. Try again in a few minutes.');
         }

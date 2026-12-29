@@ -276,6 +276,9 @@ Models run on your hardware through Ollama or LM Studio. RigMatch has no account
 
 - **The OpenRouter judge.** If you choose it and add your own OpenRouter key, the questions it marks and your models' answers to them go to OpenRouter, and so do the apps and code it reviews in Labs.
 - **A cloud model.** Ollama's cloud models run on Ollama's servers, so a test of one sends its questions there.
+- **Sharing a Speed score.** If you press Share, that result's speeds, your graphics card's name and memory, and a few version numbers go to the [public scoreboard](scoreboard/PRIVACY.md).
+
+In versions after 0.13.0, opening Speed score also reads that scoreboard. The request names the tier to show and sends none of your results.
 
 The sheet before every test says what leaves your computer, if anything.
 
