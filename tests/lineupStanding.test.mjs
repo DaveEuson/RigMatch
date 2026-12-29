@@ -25,20 +25,14 @@ test('a winner from a previous lineup is not presented as leading this one', () 
   // The exact case seen on screen.
   const standing = lineupStanding('qwen2.5:7b', LINEUP);
   assert.equal(standing.kind, 'previous');
-  assert.match(standingLine(standing, 93), /not in tonight's lineup/);
-  assert.doesNotMatch(standingLine(standing, 93), /is leading/);
-});
-
-test('a stale winner never carries a score into the banner', () => {
-  // Quoting 93 next to a model that is not in the lineup invites the reader to
-  // compare it against the ones that are.
-  assert.doesNotMatch(standingLine(lineupStanding('qwen2.5:7b', LINEUP), 93), /93/);
+  assert.match(standingLine(standing), /not in tonight's lineup/);
+  assert.doesNotMatch(standingLine(standing), /is leading/);
 });
 
 test('no saved winner asks for a run instead of claiming one', () => {
   for (const empty of [undefined, null, '']) {
     assert.deepEqual(lineupStanding(empty, LINEUP), { kind: 'none' });
-    assert.match(standingLine(lineupStanding(empty, LINEUP), undefined), /Run the show/);
+    assert.match(standingLine(lineupStanding(empty, LINEUP)), /Run the show/);
   }
 });
 
@@ -46,16 +40,13 @@ test('an empty lineup cannot have a leader', () => {
   assert.equal(lineupStanding('gemma3:4b', []).kind, 'previous');
 });
 
-test('the live line still reports the score when there is one', () => {
-  assert.match(standingLine(lineupStanding('gemma3:4b', LINEUP), 87.5), /87\.5 Match/);
-  // And degrades to a claim it can support when the score is missing.
-  assert.doesNotMatch(standingLine(lineupStanding('gemma3:4b', LINEUP), undefined), /Match/);
+test('a leader in the lineup adds no line: the ranking below already names it', () => {
+  assert.equal(standingLine(lineupStanding('gemma3:4b', LINEUP)), '');
 });
 
 test('names are shortened through the caller’s own formatter', () => {
   const short = (model) => model.split(':')[0];
-  assert.match(standingLine(lineupStanding('gemma3:4b', LINEUP), 90, short), /^gemma3 is leading/);
-  assert.match(standingLine(lineupStanding('qwen2.5:7b', LINEUP), 90, short), /^qwen2\.5 won/);
+  assert.match(standingLine(lineupStanding('qwen2.5:7b', LINEUP), short), /^qwen2\.5 won/);
 });
 
 test('the saved winner is matched by model key, not by spelling', () => {

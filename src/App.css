@@ -9964,6 +9964,10 @@ td {
   line-height: 1.4;
 }
 
+.task-matrix-ask-more {
+  justify-self: start;
+}
+
 /* Seven task groups will not fit a narrow panel, and the page must never
    scroll sideways because of it. */
 .task-matrix-scroll {

@@ -105,6 +105,15 @@ export function isEmptyMatrix(matrix: TaskMatrix): boolean {
 }
 
 /**
+ * True when no column can say anything: every kind of question was asked too
+ * few times. The default ten-question show asks one or two of each, so its
+ * table was a grid of "2q" with no number in it.
+ */
+export function isTooThinMatrix(matrix: TaskMatrix): boolean {
+  return matrix.rows.every((row) => row.cells.every((cell) => cell.state === 'too-few' || cell.state === 'none'));
+}
+
+/**
  * One line for the top of the table, in the shape the reader asked the
  * question: which model to reach for, and for what.
  *

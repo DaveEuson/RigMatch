@@ -42,6 +42,8 @@ export type ModelQuickFilterId = 'all' | 'installed' | 'fits-vram' | 'scored' | 
 export type ListTestResult = {
   winner: string;
   results: TestedModelScore[];
+  /** Questions this show asked each model. Absent on shows saved before it was kept. */
+  questionCount?: number;
   /** Contestants that could not finish; the show went on without them. */
   failures?: RunFailure[];
   /**

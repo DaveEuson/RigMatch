@@ -34,19 +34,16 @@ export function lineupStanding(winner: string | undefined | null, lineup: string
 /**
  * The banner sentence for a standing.
  *
- * `score` is only used for the live case: quoting a number next to a model that
- * is not in the lineup invites the reader to compare it with the ones that are.
+ * Empty for a live leader: the ranking directly below names it, and saying it
+ * here as well was one of six times the screen did.
  */
 export function standingLine(
   standing: LineupStanding,
-  score: number | string | undefined,
   shortName: (model: string) => string = (model) => model,
 ): string {
   switch (standing.kind) {
     case 'leading':
-      return score == null
-        ? `${shortName(standing.model)} is leading.`
-        : `${shortName(standing.model)} is leading with ${score} Match.`;
+      return '';
     case 'previous':
       return `${shortName(standing.model)} won your last show — it is not in tonight's lineup.`;
     default:

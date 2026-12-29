@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { buildTaskMatrix, isEmptyMatrix, summarizeMatrix } = await import('../src/lib/taskMatrix.ts');
+const { buildTaskMatrix, isEmptyMatrix, isTooThinMatrix, summarizeMatrix } = await import('../src/lib/taskMatrix.ts');
 const { MIN_QUESTIONS_FOR_VERDICT } = await import('../src/lib/taskScores.ts');
 
 /**
@@ -123,4 +123,37 @@ test('one model leading several is said once, not repeated', () => {
 test('with no winners there is no summary rather than an invented one', () => {
   const m = build({ 'a:7b': { coding: graded(90) } });
   assert.equal(summarizeMatrix(m), null);
+});
+
+test('a show with too few questions of every kind is too thin to table', () => {
+  // The default ten-question show: one or two of each kind.
+  const thin = { coding: graded(90, 2), facts: graded(80, 2), instructions: graded(70, 1) };
+  assert.equal(isTooThinMatrix(build({ 'a:7b': thin, 'b:7b': thin })), true);
+});
+
+test('one column with something to say keeps the table', () => {
+  assert.equal(isTooThinMatrix(build({ 'a:7b': { coding: graded(90), facts: graded(80, 1) } })), false);
+  // The judge is something the reader can act on, so that is not thin either.
+  assert.equal(isTooThinMatrix(build({ 'a:7b': { chat: ungraded(72), facts: graded(80, 1) } })), false);
+});
+
+test('twenty questions, which the thin note suggests, fill the table the default ten cannot', async () => {
+  const { buildBenchmarkPromptPlan } = await import('../src/benchmarkSuite.ts');
+  const { summarizeTaskScores } = await import('../src/lib/taskScores.ts');
+  const thinAt = (count) => {
+    const taskScores = summarizeTaskScores(buildBenchmarkPromptPlan(count).map((question) => ({ ...question, sobrietyScore: 80, scoredBy: 'heuristic' })));
+    return isTooThinMatrix(build({ 'a:7b': taskScores, 'b:7b': taskScores }));
+  };
+  assert.equal(thinAt(10), true);
+  assert.equal(thinAt(20), false);
+});
+
+test('a finished show leaves the stage and progress card off Comparison', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const panel = await readFile(new URL('../src/components/SpeedDatePanel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /const liveShow = runProgress\?\.mode === 'speed-date' && \(runProgress\.phase !== 'complete' \|\| blindShow\) \? runProgress : null;/);
+  assert.match(panel, /\{liveShow && \(\s*<SpeedDateShowAnimation/);
+  assert.match(panel, /\{liveShow && \(\s*<RunProgressPanel/);
+  // The coverage line counts what the show asked, not what the next one will.
+  assert.match(panel, /questionCount: listTestResult\.questionCount \?\? 0,/);
 });
