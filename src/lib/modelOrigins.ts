@@ -125,9 +125,10 @@ export function getModelFamily(model: string): ModelFamilyId {
   // Mistral AI's own models that don't contain the literal string "mistral" —
   // without these, Mixtral (their flagship MoE) and Devstral fell through to the
   // generic robot and an unknown vendor.
-  if (lower.includes('mistral') || lower.includes('mixtral') || lower.includes('devstral') || lower.includes('codestral')) return 'mistral';
+  if (lower.includes('mistral') || lower.includes('mixtral') || lower.includes('devstral') || lower.includes('codestral') || lower.includes('ministral') || lower.includes('magistral')) return 'mistral';
   if (lower.includes('gemma')) return 'gemma';
-  if (lower.includes('phi')) return 'phi';
+  // Not "dolphin", which has phi in the middle of it.
+  if (/(^|[^l])phi/.test(lower)) return 'phi';
 
   // Families awaiting their own portrait. Checked after the six above so
   // variants like codegemma keep their parent's art. Short names use word
@@ -145,6 +146,20 @@ export function getModelFamily(model: string): ModelFamilyId {
 
   return 'generic';
 }
+
+const MAKERS_WITHOUT_A_CHECKED_COUNTRY: Array<[RegExp, string]> = [
+  [/gpt-oss/, 'OpenAI'],
+  [/nemotron/, 'NVIDIA'],
+  [/olmo|tulu/, 'Ai2'],
+  [/(^|\/)glm-?\d/, 'Z.ai'],
+  [/(^|\/)lfm\d/, 'Liquid AI'],
+  [/exaone/, 'LG AI Research'],
+  [/(^|\/)mimo-v/, 'Xiaomi'],
+  [/bonsai/, 'Prism ML'],
+  [/cogito/, 'Deep Cogito'],
+  [/(^|\/)rnj-/, 'Essential AI'],
+  [/inkling/, 'Thinking Machines'],
+];
 
 export function getModelOrigin(model: string): ModelOrigin {
   const family = getModelFamily(model);
@@ -170,14 +185,14 @@ export function getModelOrigin(model: string): ModelOrigin {
     default:
       if (lower.includes('granite')) return { family, country: 'United States', organization: 'IBM' };
       if (lower.includes('starcoder')) return { family, country: 'International', organization: 'BigCode' };
-      if (lower.includes('command-r') || lower.includes('aya')) return { family, country: 'Canada', organization: 'Cohere' };
+      if (lower.includes('command-r') || /(^|[^a-z])aya([^a-z]|$)/.test(lower)) return { family, country: 'Canada', organization: 'Cohere' };
       if (lower.includes('yi')) return { family, country: 'China', organization: '01.AI' };
       if (lower.includes('smollm') || lower.includes('zephyr')) return { family, country: 'United States', organization: 'Hugging Face' };
       if (lower.includes('falcon')) return { family, country: 'United Arab Emirates', organization: 'TII' };
       if (lower.includes('solar')) return { family, country: 'South Korea', organization: 'Upstage' };
       if (lower.includes('neural-chat')) return { family, country: 'United States', organization: 'Intel' };
       if (lower.includes('wizardlm')) return { family, country: 'United States', organization: 'Microsoft' };
-      if (lower.includes('openhermes') || lower.includes('nous')) return { family, country: 'United States', organization: 'Nous Research' };
+      if (lower.includes('hermes') || lower.includes('nous')) return { family, country: 'United States', organization: 'Nous Research' };
       if (lower.includes('dolphin')) return { family, country: 'United States', organization: 'Cognitive Computations' };
       if (lower.includes('llava') || lower.includes('bakllava')) return { family, country: 'United States', organization: 'LLaVA' };
       if (lower.includes('moondream')) return { family, country: 'United States', organization: 'Moondream' };
@@ -185,6 +200,12 @@ export function getModelOrigin(model: string): ModelOrigin {
       if (lower.includes('tinyllama')) return { family, country: 'Singapore', organization: 'TinyLlama' };
       if (lower.includes('orca-mini')) return { family, country: 'Unknown', organization: 'Community' };
       if (lower.includes('vicuna')) return { family, country: 'United States', organization: 'LMSYS' };
+      if (lower.includes('stablelm')) return { family, country: 'United Kingdom', organization: 'Stability AI' };
+      // Makers named by the model's own page or name. Their countries stay
+      // Unknown until someone checks them: see getDisplayCountry.
+      for (const [pattern, organization] of MAKERS_WITHOUT_A_CHECKED_COUNTRY) {
+        if (pattern.test(lower)) return { family, country: 'Unknown', organization };
+      }
       return { family, country: 'Unknown', organization: 'Unknown model family' };
   }
 }

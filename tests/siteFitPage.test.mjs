@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { build } from 'vite';
 
-const { CARDS, RAM_SIZES, guessCard, pickBest, rankFor, readChoice, searchModels, writeChoice } = await import('../site-src/fitPicker.ts');
+const { CARDS, RAM_SIZES, aboutModel, guessCard, jobPicks, pickBest, rankFor, readChoice, searchModels, writeChoice } = await import('../site-src/fitPicker.ts');
+const { getModelOrigin } = await import('../src/lib/modelOrigins.ts');
 const { catalogRows, rankModels } = await import('../cli/fitCheck.ts');
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -48,6 +49,44 @@ test('search covers every model, too-big ones included', () => {
   const ranked = rankFor({ card: 'mem-8', ramGb: 16 });
   assert.ok(searchModels(ranked, 'Llama 3.3').some((m) => m.row.name === 'llama3.3:70b' && m.grade.letter === 'F'));
   assert.deepEqual(searchModels(ranked, 'no such model'), []);
+});
+
+test('the page opens on one pick per job, each a different model that runs well', () => {
+  for (const [card, ramGb] of [['rtx-4070', 32], ['rtx-3090', 64], ['mac', 16], ['mem-8', 16], ['none', 16]]) {
+    const picks = jobPicks(rankFor({ card, ramGb }));
+    const names = picks.map((pick) => pick.model.row.name);
+    assert.ok(picks.length >= 3, `${card}: ${names}`);
+    assert.equal(picks[0].job, 'Everyday chat');
+    assert.equal(new Set(names.map((name) => name.split(':')[0])).size, names.length, `${card}: ${names}`);
+    assert.ok(picks.every(({ model }) => !model.kind && 'ABC'.includes(model.grade.letter)), card);
+    const pictures = picks.find((pick) => pick.job === 'Reading pictures');
+    if (pictures) assert.ok(pictures.model.row.capabilities.includes('vision'), pictures.model.row.name);
+  }
+  const quick = jobPicks(rankFor({ card: 'rtx-4070', ramGb: 64 })).find((pick) => pick.job === 'Quick answers');
+  assert.equal(quick.model.grade.letter, 'A', 'the fastest of the good ones, not the smallest model there is');
+  assert.deepEqual(jobPicks([]), []);
+});
+
+test('a row says who made the model and what it can do', () => {
+  assert.equal(aboutModel({ name: 'gemma4:12b', capabilities: ['completion', 'vision', 'tools', 'thinking'] }), 'Made by Google. Reads images, uses tools and thinks before it answers.');
+  assert.equal(aboutModel({ name: 'gemma2:9b', capabilities: ['completion'] }), 'Made by Google. Text only.');
+  assert.equal(aboutModel({ name: 'nobody-knows-this:9b', capabilities: ['completion', 'tools'] }), 'Uses tools.');
+  assert.equal(aboutModel({ name: 'nobody-knows-this:9b' }), '', 'no skills on file is not the same as text only');
+});
+
+test("a maker is named for its own models, never for somebody else's version of one", () => {
+  for (const [name, maker] of [['llama3.1:8b', 'Meta'], ['codellama:7b', 'Meta'], ['ministral-3:8b', 'Mistral AI'], ['gpt-oss:20b', 'OpenAI'], ['olmo-3:7b', 'Ai2'], ['phi4-mini:3.8b', 'Microsoft'], ['hermes3:8b', 'Nous Research'], ['aya:8b', 'Cohere']]) {
+    assert.match(aboutModel({ name }), new RegExp(`^Made by ${maker}\\.$`), name);
+  }
+  for (const name of ['dolphin-llama3:8b', 'dolphin3:8b', 'tinyllama:1.1b', 'llama-pro:8b', 'llama3-chatqa:8b', 'llama2-uncensored:7b', 'yarn-mistral:7b', 'mistral-openorca:7b', 'mistrallite:7b', 'nous-hermes2-mixtral:8x7b', 'llava-phi3:3.8b', 'wizard-vicuna:13b', 'laya:8b', 'some-new-llama9:8b']) {
+    assert.equal(aboutModel({ name }), '', name);
+  }
+});
+
+test('dolphin is not a Phi, and laya is not an Aya', () => {
+  assert.equal(getModelOrigin('dolphin3:8b').organization, 'Cognitive Computations');
+  assert.equal(getModelOrigin('dolphin-phi:2.7b').family, 'phi');
+  assert.equal(getModelOrigin('laya:8b').organization, 'Unknown model family');
 });
 
 test("a guess from the browser's graphics name takes the smaller memory, and never a laptop's", () => {

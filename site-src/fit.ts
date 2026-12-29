@@ -2,7 +2,7 @@
 /** Draws site/what-can-my-pc-run.html. Nothing the visitor picks leaves the page. */
 import type { RankedModel } from '../cli/fitCheck.ts';
 import { NON_CHAT_NOTE } from '../src/lib/modelKind.ts';
-import { CARDS, RAM_SIZES, guessCard, pickBest, rankFor, readChoice, searchModels, writeChoice } from './fitPicker.ts';
+import { CARDS, RAM_SIZES, aboutModel, guessCard, jobPicks, pickBest, rankFor, readChoice, searchModels, writeChoice } from './fitPicker.ts';
 
 const PAGE = 10;
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -28,7 +28,7 @@ function rendererName(): string {
   }
 }
 
-function modelRow({ row, grade, kind, command }: RankedModel): HTMLElement {
+function modelRow({ row, grade, kind, command }: RankedModel, job = ''): HTMLElement {
   const item = el('li', 'model');
   const badge = el('span', `grade grade-${kind || grade.letter === '?' ? 'none' : grade.letter}`, kind ? '–' : grade.letter);
   badge.setAttribute('aria-label', kind ? 'Not graded' : `Grade ${grade.letter}`);
@@ -36,7 +36,13 @@ function modelRow({ row, grade, kind, command }: RankedModel): HTMLElement {
   const about = el('div', 'about');
   const head = el('div', 'model-head');
   head.append(el('b', '', row.name), el('span', 'figure', `${(row.sizeGb ?? 0).toFixed(1)} GB`));
-  about.append(head, el('p', 'why', kind ? NON_CHAT_NOTE[kind] : `${grade.reasons.join(', ')}.`));
+  if (job) about.append(el('p', 'job', job));
+  about.append(head);
+  const skills = aboutModel(row);
+  if (skills && !kind) about.append(el('p', 'why', skills));
+  // Nearly every model listed is strong for its size, so saying it tells nobody anything.
+  const reasons = grade.reasons.filter((reason) => reason !== 'strong for its size');
+  about.append(el('p', kind ? 'why' : 'why muted', kind ? NON_CHAT_NOTE[kind] : `${reasons.join(', ')}.`));
   if (grade.letter !== 'F') about.append(el('code', '', command));
   item.append(badge, about);
   return item;
@@ -52,14 +58,18 @@ function draw() {
   const ranked = rankFor(choice);
   const best = pickBest(ranked);
   const query = search.value.trim();
-  const list = query ? searchModels(ranked, query) : best;
+  const picks = query ? [] : jobPicks(ranked);
+  const list = query ? searchModels(ranked, query) : best.filter((model) => !picks.some((pick) => pick.model === model));
   const easy = best.filter((model) => model.grade.letter === 'A' || model.grade.letter === 'B').length;
 
   byId('results-title').textContent = query ? `Models matching “${query}”` : 'Try these first';
   byId('summary').textContent = query
     ? `${list.length || 'No'} ${list.length === 1 ? 'match' : 'matches'}.`
     : `${best.length} model families run on this setup. ${easy ? `${easy} of them get an A or a B.` : 'None get an A or a B, so expect small models and slower answers.'}`;
-  byId('models').replaceChildren(...list.slice(0, shown).map(modelRow));
+  byId('picks').replaceChildren(...picks.map(({ job, model }) => modelRow(model, job)));
+  byId('picks').hidden = !picks.length;
+  byId('rest-title').hidden = !picks.length || !list.length;
+  byId('models').replaceChildren(...list.slice(0, shown).map((model) => modelRow(model)));
   more.hidden = list.length <= shown;
   history.replaceState(null, '', `?${writeChoice(choice)}`);
 }
