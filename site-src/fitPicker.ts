@@ -7,6 +7,8 @@
  * memory and a Mac's chip, not the card's name, so the list below only has to
  * get the memory right; "By memory" covers any card it does not name.
  */
+import { RECOMMENDED_FAMILIES, beginnerRank, type BeginnerGoal } from '../src/lib/beginnerPicks.ts';
+import { getModelOrigin } from '../src/lib/modelOrigins.ts';
 import { catalogFor, inDefaultList, rankModels, type RankedModel } from '../cli/fitCheck.ts';
 
 export type Card = { id: string; label: string; group: string } & (
@@ -69,6 +71,56 @@ const familyOf = (model: RankedModel) => model.row.name.split(':')[0];
 export function pickBest(ranked: RankedModel[]): RankedModel[] {
   const seen = new Set<string>();
   return ranked.filter((model) => inDefaultList(model) && !seen.has(familyOf(model)) && Boolean(seen.add(familyOf(model))));
+}
+
+/** In the order they pick, since no family is offered twice. */
+const JOBS: Array<{ job: string; goal: BeginnerGoal; list: string[]; can?: string }> = [
+  { job: 'Everyday chat', goal: 'all', list: RECOMMENDED_FAMILIES.chat },
+  { job: 'Writing code', goal: 'code', list: RECOMMENDED_FAMILIES.code },
+  { job: 'Reading pictures', goal: 'read-image', list: RECOMMENDED_FAMILIES.vision, can: 'vision' },
+  { job: 'Quick answers', goal: 'all', list: RECOMMENDED_FAMILIES.chat },
+];
+
+/**
+ * One model for each job. The grade alone cannot pick: on a 12 GB card the
+ * first dozen all fit, all get an A and all say so in the same words. Which
+ * families are worth starting with is the app's own list (beginnerPicks.ts).
+ */
+export function jobPicks(ranked: RankedModel[]): Array<{ job: string; model: RankedModel }> {
+  const used = new Set<string>();
+  const picks: Array<{ job: string; model: RankedModel }> = [];
+  for (const { job, goal, list, can } of JOBS) {
+    const fits = ranked.filter((model) => !model.kind && 'ABC'.includes(model.grade.letter)
+      && list.includes(familyOf(model)) && !used.has(familyOf(model))
+      && (!can || model.row.capabilities?.includes(can)));
+    const [model] = fits.sort((a, b) => a.grade.letter.localeCompare(b.grade.letter)
+      || (job === 'Quick answers' ? (b.grade.tokensPerSecond ?? 0) - (a.grade.tokensPerSecond ?? 0) : 0)
+      || beginnerRank(a.row.name, goal) - beginnerRank(b.row.name, goal));
+    if (!model) continue;
+    used.add(familyOf(model));
+    picks.push({ job, model });
+  }
+  return picks;
+}
+
+/**
+ * Names a maker gives its own models. The origin table goes by what a name
+ * contains, so it credits Meta with dolphin-llama3: near enough to group by,
+ * wrong as "Made by".
+ */
+const OWN_NAME = /^(aya|command-r7?b?|bonsai|cogito|codellama|codeqwen|codestral|deepseek|devstral|exaone|falcon|glm|gpt-oss|granite|hermes|inkling|lfm|llama(?=\d|-guard)|magistral|mimo|minicpm|ministral|mistral|mixtral|molmo|moondream|nemotron|olmo|phi|qwen|rnj|smollm|solar|stablelm(?=\d)|starcoder|tulu|yi|(code|function|med|shield|translate)?gemma)(?=[\d.:-]|n?$)/;
+const SOMEONE_ELSES = /uncensored|chinese|chatqa|gradient|groq|openorca/;
+
+const SKILLS: Array<[string, string]> = [['vision', 'reads images'], ['audio', 'hears audio'], ['tools', 'uses tools'], ['thinking', 'thinks before it answers']];
+
+/** Who made a model and what it can do: the part of a row that differs from the next one. */
+export function aboutModel({ name, capabilities }: { name: string; capabilities?: string[] }): string {
+  const { organization } = getModelOrigin(name);
+  const own = OWN_NAME.test(name) && !SOMEONE_ELSES.test(name) && !/^Unknown/.test(organization);
+  const maker = own ? `Made by ${organization}.` : '';
+  const skills = SKILLS.filter(([id]) => capabilities?.includes(id)).map(([, words]) => words);
+  const list = skills.length > 1 ? `${skills.slice(0, -1).join(', ')} and ${skills.at(-1)}` : skills[0] ?? (capabilities?.length ? 'text only' : '');
+  return [maker, list && `${list[0].toUpperCase()}${list.slice(1)}.`].filter(Boolean).join(' ');
 }
 
 const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');

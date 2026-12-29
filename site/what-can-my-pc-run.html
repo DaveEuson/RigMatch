@@ -40,6 +40,9 @@
       .model-head b { color: var(--text-strong); font-size: 18px; overflow-wrap: anywhere; }
       .model-head .figure { color: var(--muted); font-size: 14px; }
       .why { max-width: 76ch; margin: 2px 0 0; }
+      .why + .why { font-size: 15px; }
+      .job { margin: 0 0 2px; color: var(--gold); font-weight: 700; }
+      #rest-title { margin: 48px 0 16px; }
       .model code { display: inline-block; margin-top: 6px; color: var(--muted); font: 500 14px / 1.5 var(--figure); overflow-wrap: anywhere; }
       #more { margin-top: 20px; background: transparent; cursor: pointer; }
       .next { margin-top: 48px; padding: 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
@@ -98,6 +101,8 @@
             <input id="search" type="search" placeholder="Llama 3.3" autocomplete="off" spellcheck="false" />
           </div>
         </div>
+        <ul class="models" id="picks" hidden></ul>
+        <h2 id="rest-title" hidden>Everything else that runs</h2>
         <ul class="models" id="models"></ul>
         <button type="button" class="btn btn-line" id="more" hidden>Show more models</button>
 
