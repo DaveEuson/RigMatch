@@ -428,7 +428,7 @@ export function SpeedDatePanel({
                     <li key={result.model} className={result.model === leader ? 'winner' : ''}>
                       <b>{index + 1}</b>
                       <span>{result.model}</span>
-                      <em>{result.speed} speed · {result.sobriety} accuracy · {formatThroughput(result)}</em>
+                      <em><b className="rate">{formatThroughput(result)}</b> · {result.sobriety} accuracy</em>
                       <strong>{result.total}</strong>
                     </li>
                   ))}

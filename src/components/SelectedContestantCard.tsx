@@ -158,19 +158,20 @@ export function SelectedContestantCard({
           <div className="contestant-radar-scores">
             {/* These are 0–100 sub-scores, not measurements. The title says so, and
                 "Speed score" is the name of My PC's RigScore page. */}
-            <div title="0–100 speed sub-score (not tokens/sec)"><span>Speed</span><strong>{score.speed}</strong></div>
-            {/* The sub-score above tops out at 100 tok/s, so most models on capable
-                hardware tie at 100. Show the measured rate too, which keeps ranking. */}
+            {/* Speed is the rate the run measured. Its 0-100 score is full at
+                50 tok/s, so it only stands in when no rate was saved. */}
             {/* A model Ollama runs with draft decoding writes faster than it would
                 alone, more so for code: say so beside its speed (lib/draftCheck.ts). */}
-            {score.tokensPerSecond != null && (
+            {score.tokensPerSecond != null ? (
               <div title={draftsNow(row?.installedModel?.drafting)
                 ? 'Generation speed actually measured during the run. Ollama runs this model with draft decoding, which speeds it up; the Draft decoding check on My PC > Speed score measures by how much.'
                 : 'Generation speed actually measured during the run'}
               >
-                <span>Measured</span><strong>{formatThroughput(score)}</strong>
+                <span>Speed</span><strong className="rate">{formatThroughput(score)}</strong>
                 {draftsNow(row?.installedModel?.drafting) && <small className="contestant-drafted">with draft decoding</small>}
               </div>
+            ) : (
+              <div title="0–100 speed sub-score (not tokens/sec)"><span>Speed score</span><strong>{score.speed}</strong></div>
             )}
             <div title="0–100 answer-quality sub-score"><span>Accuracy</span><strong>{score.sobriety}</strong></div>
             <div title="0–100 hardware-fit sub-score"><span>Fit</span><strong>{score.fit}</strong></div>

@@ -227,7 +227,7 @@ type SimpleWizardProps = {
     scoreLabel: string;
     grade: string;
     /** The measurements behind the score, when the round has them (questions do; a skill round does not). */
-    measures?: Array<{ label: string; value: number }>;
+    measures?: Array<{ label: string; value: number; shown?: string }>;
   } | null;
   /**
    * What this PC can generate, which the Pick grid deliberately excludes.
@@ -246,6 +246,8 @@ type SimpleWizardProps = {
     scoreLabel: string;
     total: number;
     grade: string;
+    /** The writing speed the show measured, in words; absent for a skill round. */
+    rate?: string;
     /** The Accuracy measure (0 to 100) of a questions show; absent for a skill round. */
     accuracy?: number;
     /** A second measurement from the same show, e.g. the questions behind an app score. */
@@ -1936,6 +1938,7 @@ function WinnerScreen({ system, winner, shortlistedRows, lineupResults, droppedO
   // Match Score counts speed and fit too, so the winner can have answered worse
   // than someone it beat. Said once the gap is wide, for a questions show only.
   const weak = weakWinner(round, winner.measures);
+  const rate = winner.measures?.find((measure) => measure.label === 'Speed')?.shown;
   // The curtain, applause and bulbs are for a Match.
   const effects = extras.effects && weak === null;
   const moreAccurate = !onlyOne && (round ?? 'chat') === 'chat' && lineupResults
@@ -1975,6 +1978,12 @@ function WinnerScreen({ system, winner, shortlistedRows, lineupResults, droppedO
               <b>{winner.scoreLabel}</b>
               <span><Explain id="match-score">Match Score</Explain> · Grade {winner.grade} · {balanceLabel(balance)}</span>
             </div>
+            {rate && (
+              <div className="sw-winner-rate">
+                <b>{rate}</b>
+                <span><Explain id="tokens-per-second">Writing speed</Explain> on your PC</span>
+              </div>
+            )}
             {/* Say what the number means; a beginner has never seen either scale. */}
             <p className="sw-winner-why">
               {round === 'code'
@@ -2008,7 +2017,8 @@ function WinnerScreen({ system, winner, shortlistedRows, lineupResults, droppedO
             )}
             {winner.measures && winner.measures.length > 0 && (
               <dl className="sw-winner-measures">
-                {winner.measures.map((measure) => (
+                {/* Speed has its own line above when it was measured. */}
+                {winner.measures.filter((measure) => !measure.shown).map((measure) => (
                   <div key={measure.label}>
                     <dt>{measure.label}</dt>
                     <dd>{Math.round(measure.value)}</dd>
@@ -2132,6 +2142,7 @@ function Scoreboard({ results, winnerModel, note }: {
               {/* Everything this contestant made, from its own row. */}
               <ModelDemoChips model={result.model} label="" className="sw-scoreboard-demos" />
             </span>
+            <span className="sw-scoreboard-rate">{result.rate}</span>
             <span className="sw-scoreboard-score">
               {result.scoreLabel}
               <em>{tied ? 'Tied · ' : ''}Grade {result.grade}{result.note ? ` · ${result.note}` : ''}</em>

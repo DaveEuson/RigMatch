@@ -576,6 +576,10 @@
 .sw-winner-grade { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s3); margin-top: 4px; }
 .sw-winner-grade b { color: var(--text-strong); font: 500 56px / 1 var(--figure); }
 .sw-winner-grade span { color: var(--text); font-size: 16px; }
+/* Second only to the score: the number people compare between cards. */
+.sw-winner-rate { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s3); }
+.sw-winner-rate b { color: var(--text-strong); font: 500 32px / 1 var(--figure); }
+.sw-winner-rate span { color: var(--text); font-size: 16px; }
 .sw-winner-why { max-width: 56ch; margin: 0; color: var(--text); font-size: 16px; }
 .sw-winner-lead { max-width: 56ch; margin: var(--s2) 0 0; color: var(--muted); font-size: var(--fs-ui); }
 .sw-winner-weak { color: var(--text); font-size: 16px; font-weight: 700; }
@@ -598,7 +602,7 @@
 .sw-scoreboard ol, .sw-scoreboard ul { margin: 0; padding: 0; list-style: none; }
 .sw-scoreboard li {
   display: grid;
-  grid-template-columns: 28px 40px minmax(0, 1fr) auto;
+  grid-template-columns: 28px 40px minmax(0, 1fr) auto minmax(84px, auto);
   align-items: center;
   gap: var(--s3);
   min-height: var(--h-row);
@@ -612,6 +616,7 @@
 .sw-scoreboard-name em { color: var(--muted); font: 500 13px / 1 var(--figure); font-style: normal; }
 .sw-scoreboard-score { display: grid; justify-items: end; color: var(--text-strong); font: 500 18px / 1.1 var(--figure); }
 .sw-scoreboard-score em { color: var(--muted); font: 400 var(--fs-ui) / 1.2 var(--ui); font-style: normal; }
+.sw-scoreboard-rate { color: var(--text-strong); font: 500 18px / 1.1 var(--figure); white-space: nowrap; }
 .sw-scoreboard-note { max-width: 68ch; }
 .sw-dropped-out li { display: block; color: var(--text); }
 
