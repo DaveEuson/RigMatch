@@ -14,7 +14,7 @@ import security from '../electron/security.cjs';
 import { largestCardGb } from '../src/lib/modelGrade.ts';
 import { catalogFor, rankModels, type FitHardware, type InstalledModel } from './fitCheck.ts';
 import {
-  CLOUD_TAG, UNLOAD_SETTLE_MS, checkCard, cloudMessage, fitLine, formatIntro, formatModelDone, formatModelIntro, formatModelReport, formatProgress,
+  CLOUD_TAG, UNLOAD_SETTLE_MS, checkCard, cloudMessage, fitLine, formatIntro, formatMarkdown, formatModelDone, formatModelIntro, formatModelReport, formatProgress,
   formatReport, formatTierDone, isCloudModel, measureGrade, measureModel, measureTiers, planTiers, runRequest, toMeasureJson, toModelJson,
   type CardNote, type CommandRunner, type MeasureDeps,
 } from './measure.ts';
@@ -141,7 +141,7 @@ export function stopOnInterrupt(env: Pick<MeasureEnv, 'interrupt' | 'leave' | 'n
  * and never unloads it; unloads what it loaded; Ctrl+C stops it cleanly.
  * Resolves to the exit code, and throws for a refusal (main prints it).
  */
-export async function runMeasureCommand({ model, json }: { model: string | undefined; json: boolean }, env: MeasureEnv): Promise<number> {
+export async function runMeasureCommand({ model, json, markdown = false }: { model: string | undefined; json: boolean; markdown?: boolean }, env: MeasureEnv): Promise<number> {
   const { baseUrl, out, fetchJson } = env;
   assertLocalOllama(baseUrl);
   if (model !== undefined) {
@@ -164,11 +164,17 @@ export async function runMeasureCommand({ model, json }: { model: string | undef
   const hardware = await env.detectHardware();
   const ranked = rankModels(catalogFor(hardware), hardware, { installed });
   const estimates = new Map(ranked.map((entry) => [entry.row.name, entry.grade.tokensPerSecond ?? null] as const));
-  const show = Boolean(out.isTTY) && !json;
+  const show = Boolean(out.isTTY) && !json && !markdown;
   const columns = out.isTTY ? out.columns : undefined;
   const output = liveOutput(env, show);
   const { say, progress, endProgress } = output;
   const interrupt = stopOnInterrupt(env, output);
+  // Only the post goes to stdout, so it can be piped to the clipboard; with nothing measured, stderr says why.
+  const printMarkdown = (report: Parameters<typeof formatMarkdown>[0], why: string) => {
+    const post = formatMarkdown(report, hardware);
+    if (post) out.write(`${post}\n`);
+    else say(why);
+  };
 
   try {
     const driver = await env.driverVersion(hardware.gpu);
@@ -231,7 +237,8 @@ export async function runMeasureCommand({ model, json }: { model: string | undef
       const report = { ...measured, card };
       if (output.hasProgress()) endProgress(formatModelDone(report));
       if (!json) say('');
-      out.write(`${json ? JSON.stringify(toModelJson(report, hardware, env.version), null, 2) : formatModelReport(report, { show, columns, header, sharedMemory: hardware.unifiedMemory })}\n`);
+      if (markdown) printMarkdown(report, formatModelReport(report, { columns, sharedMemory: hardware.unifiedMemory }));
+      else out.write(`${json ? JSON.stringify(toModelJson(report, hardware, env.version), null, 2) : formatModelReport(report, { show, columns, header, sharedMemory: hardware.unifiedMemory })}\n`);
       return interrupt.signal.aborted ? 130 : report.status === 'measured' ? 0 : 1;
     }
 
@@ -240,7 +247,8 @@ export async function runMeasureCommand({ model, json }: { model: string | undef
     say(formatIntro(hardware, plan, { show, columns, before: card.before }));
     if (!plan.some((entry) => entry.kind === 'run')) {
       const report = await measureTiers(plan, async () => ({ status: 'stopped' }));
-      out.write(`${json ? JSON.stringify(toMeasureJson(report, hardware, env.version), null, 2) : show ? '' : formatReport(report, { columns, header, sharedMemory: hardware.unifiedMemory })}\n`);
+      if (markdown) printMarkdown(report, formatReport(report, { columns, sharedMemory: hardware.unifiedMemory }));
+      else out.write(`${json ? JSON.stringify(toMeasureJson(report, hardware, env.version), null, 2) : show ? '' : formatReport(report, { columns, header, sharedMemory: hardware.unifiedMemory })}\n`);
       return 1;
     }
     if (!show) say('');
@@ -252,7 +260,8 @@ export async function runMeasureCommand({ model, json }: { model: string | undef
     if (measured.lines.some((line) => line.status === 'measured')) card.after = await readCard();
     const report = { ...measured, card };
     if (!json) say('');
-    out.write(`${json ? JSON.stringify(toMeasureJson(report, hardware, env.version), null, 2) : formatReport(report, { show, columns, header, sharedMemory: hardware.unifiedMemory })}\n`);
+    if (markdown) printMarkdown(report, formatReport(report, { columns, sharedMemory: hardware.unifiedMemory }));
+    else out.write(`${json ? JSON.stringify(toMeasureJson(report, hardware, env.version), null, 2) : formatReport(report, { show, columns, header, sharedMemory: hardware.unifiedMemory })}\n`);
     if (report.stopped || interrupt.signal.aborted) return 130;
     // Nothing measured is a failure, as it is for one model: every tier "did not fit" or "not installed" printed "No RigScore" and exited 0.
     return report.busy || report.lines.some((line) => line.status === 'failed') || !report.lines.some((line) => line.status === 'measured') ? 1 : 0;

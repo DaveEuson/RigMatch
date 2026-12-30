@@ -110,6 +110,14 @@ own speed on the same test.
 
 Estimated is the fit grade's guess from the model's size and your card (here 49 tok/s); Writing is the real speed (72). Only the four tier models get points, since the points compare like with like: the same weights on every computer.
 
+To post a result, add `--markdown`:
+
+```bash
+npx rigmatch-fit --measure qwen3:8b --markdown
+```
+
+It prints a table you can paste into Reddit (in Markdown mode), GitHub or a forum: the model, its quantization, both speeds and how much of it ran on the graphics card. Under the table are your card, memory, Ollama and driver versions, the test settings, and the command to run the same test. If the card was busy, the post says the numbers may be low, but not which programs you had open. Nothing is posted for you. On Windows, add `| clip` to copy it.
+
 It doesn't start while another program has a model loaded in Ollama, because the two would share the card and the numbers would be low; it says so, exits, and leaves that model alone. It unloads every model it loaded when it finishes, and waits for each to leave the card before the next, so a slow release isn't mistaken for another program. Ctrl+C stops it and unloads. It runs only against Ollama on this computer, since another computer's card can't be read, and only local models: one of Ollama's cloud models (a `-cloud` tag, or one Ollama lists with a remote host) is refused, because it runs on Ollama's servers, not on this card, and the prompts would leave this computer.
 
 ## Where a model slows down

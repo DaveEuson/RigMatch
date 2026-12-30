@@ -159,9 +159,11 @@ export async function runRequest(deps: MeasureDeps, request: RigRunRequest, onPr
  * it: --vram grades another card, and --measure runs on this one.
  */
 export function checkMeasureArgs(
-  values: { measure?: boolean; all?: boolean; installed?: boolean; vram?: string; provider?: string },
+  values: { measure?: boolean; json?: boolean; markdown?: boolean; all?: boolean; installed?: boolean; vram?: string; provider?: string },
   positionals: readonly string[],
 ): { model: string | undefined } | null {
+  if (values.markdown && !values.measure) throw new Error('--markdown prints a --measure result, so add --measure to it.');
+  if (values.markdown && values.json) throw new Error('--markdown and --json are two ways to print one result: use one or the other.');
   if (!values.measure) {
     // "qwen3:8b" or "llama3.2" reads as a model; "help" or "list" does not.
     const word = positionals[0];
@@ -753,6 +755,39 @@ export function formatModelReport(report: ModelReport, { show = false, columns, 
     lines.push(...wrap(report.message, columns));
   }
   return lines.join('\n');
+}
+
+// ---- Markdown --------------------------------------------------------------------
+
+/**
+ * --markdown: the result as a post, for Reddit, GitHub or a forum. A table of
+ * what ran and the card, software and settings behind it, so a reader can
+ * compare it with their own. It is read in public by people who did not see
+ * the run, so a busy card is said, but not what the person had open.
+ * Empty when nothing was measured.
+ */
+export function formatMarkdown(report: MeasureReport | ModelReport, hardware: FitHardware): string {
+  const one = 'model' in report;
+  const measured = one
+    ? (report.status === 'measured' ? [{ ...report, name: report.model }] : [])
+    : report.lines.flatMap((line) => (line.status === 'measured' ? [{ ...line, name: line.tier.model }] : []));
+  if (!measured.length) return '';
+  const { stamp } = measured[0];
+  const versions = [stamp.ollamaVersion && `Ollama ${stamp.ollamaVersion}`, stamp.driverVersion && `driver ${stamp.driverVersion}`].filter(Boolean).join(', ');
+  const low = measured.some((line) => line.disturbed)
+    || [report.card?.before, report.card?.after].some((note) => note?.level === 'busy' || note?.level === 'heavy');
+  return [
+    '| Model | Quant | Writing | Reading | On GPU |',
+    '|:--|:--|--:|--:|--:|',
+    ...measured.map((line) => `| \`${line.name}\` | ${line.stamp.quantization ?? '-'} | ${tps(line.measure.decodeTps)} tok/s | ${tps(line.measure.prefillTps)} tok/s | ${line.gpuShare === null ? '-' : `${Math.round(line.gpuShare * 100)}%`} |`),
+    '',
+    `${describeHardware(hardware)}.${versions ? ` ${versions}.` : ''}`,
+    '',
+    `About ${number(RIG_WORKLOAD.promptTokensTarget)} tokens read, ${number(RIG_WORKLOAD.numCtx)}-token context, ${RIG_WORKLOAD.numPredict} tokens written, median of ${RIG_WORKLOAD.measuredRuns} runs.`,
+    ...(low ? ['', `Something else was using the ${gpuWord(hardware.unifiedMemory)}, so these numbers may be lower than this computer can do.`] : []),
+    '',
+    `Same test on your computer: \`npx rigmatch-fit --measure${one ? ` ${report.model}` : ''} --markdown\``,
+  ].join('\n');
 }
 
 // ---- JSON ----------------------------------------------------------------------
