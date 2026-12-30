@@ -112,7 +112,7 @@ export function TopMatchCard({
             {topPick.score && (
               <dl className="top-match-measures">
                 {matchMeasures(topPick.score).map((measure) => (
-                  <div key={measure.label}><dt>{measure.label}</dt><dd>{Math.round(measure.value)}</dd></div>
+                  <div key={measure.label}><dt>{measure.label}</dt><dd className={measure.shown ? 'rate' : undefined}>{measure.shown ?? Math.round(measure.value)}</dd></div>
                 ))}
               </dl>
             )}

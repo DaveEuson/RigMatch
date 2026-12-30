@@ -116,7 +116,7 @@ export function RunReportBody({
             <b>{index + 1}</b>
             <span>{score.model}</span>
             <em>
-              {score.sobriety} quality · {score.speed} speed · {formatThroughput(score)}
+              <b className="rate">{formatThroughput(score)}</b> · {score.sobriety} quality
             </em>
             <strong>{formatMatchScore(score)} · {score.grade}</strong>
           </li>

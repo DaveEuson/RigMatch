@@ -5164,6 +5164,9 @@ tbody tr.computer-row.selected {
   white-space: nowrap;
 }
 
+/* The measured speed leads each ranking row: it is the number people compare. */
+:is(.speed-date-results, .run-report-ranking, .score-row-name) em > .rate { color: var(--text-strong); font-weight: 700; }
+
 .speed-date-results li em {
   color: var(--muted);
   font-size: var(--fs-ui);

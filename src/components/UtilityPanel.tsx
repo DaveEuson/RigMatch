@@ -571,7 +571,7 @@ export function UtilityPanel({
                         )}
                         <ModelDemoChips model={score.model} label="" className="inline" />
                       </span>
-                      <em>{score.speed} speed · {score.sobriety} accuracy · {score.fit} fit · {formatThroughput(score)}</em>
+                      <em><b className="rate">{formatThroughput(score)}</b> · {score.sobriety} accuracy · {score.fit} fit</em>
                     </div>
                     <strong className={`score-row-grade ${getScoreTone(score.total)}`}>
                       {isTied && <span className="tie-badge">Tied</span>}

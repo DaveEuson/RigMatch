@@ -318,6 +318,7 @@ import {
   countWithVerb,
   formatGb,
   formatPullCount,
+  formatThroughput,
   getErrorMessage,
 } from './lib/format';
 import { useAppLogs } from './hooks/useAppLogs';
@@ -1877,6 +1878,7 @@ function App() {
         total: score.total,
         grade: score.grade,
         accuracy: score.sobriety,
+        rate: formatThroughput(score),
       }))
       : shortlistedRows
       .flatMap((row) => {
@@ -1894,6 +1896,7 @@ function App() {
         total: score.total,
         grade: score.grade,
         accuracy: score.sobriety,
+        rate: formatThroughput(score),
       }))),
     [shortlistedRows, modelScores, wizardRound, wizardSkillBoard, wizardChannel, wizardShowRanked],
   );

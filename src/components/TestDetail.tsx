@@ -1,7 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { formatGb } from '../lib/format';
+import { formatGb, formatThroughputValue } from '../lib/format';
 import { demoArtifactsFor, type AdvancedLabResult } from '../lib/labResults';
 import { normalizeModelKey } from '../lib/modelKey';
 import { RIG_TIERS } from '../lib/rigScore';
@@ -126,10 +126,9 @@ function ScoresOnly({
       <Facts
         rows={[
           ['Match score', `${formatMatchScore(measured)} · ${measured.grade}`],
-          ['Speed', String(measured.speed)],
+          ['Speed', rate ? `${formatThroughputValue(rate)} tokens a second` : String(measured.speed)],
           ['Answer quality', String(measured.sobriety)],
           ['Computer fit', String(measured.fit)],
-          ...(rate ? [['Speed in use', `${rate.toFixed(1)} tokens a second`] as [string, string]] : []),
           ...(run?.hardware?.gpu ? [['Computer', `${run.hardware.gpu}${run.hardware.vramGb ? `, ${formatGb(run.hardware.vramGb)}` : ''}`] as [string, string]] : []),
         ]}
       />

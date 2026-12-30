@@ -1,5 +1,6 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import type { ModelRow, TestedModelScore } from '../types';
+import { formatThroughputValue } from './format.ts';
 import { compareModelTags } from './modelVariants.ts';
 
 /**
@@ -65,6 +66,23 @@ function scoreRow(label: string, left?: number, right?: number): ComparisonRow |
   };
 }
 
+/**
+ * Speed as the rate each run measured, which tells apart two models whose
+ * speed scores are both full. Scores when either tested model has no rate
+ * saved, because a rate beside a score compares nothing.
+ */
+function speedRow(left?: ComparisonSide['score'], right?: ComparisonSide['score']): ComparisonRow | null {
+  const rates = [left, right].map((score) => formatThroughputValue(score?.tokensPerSecond));
+  if ((left && rates[0] === null) || (right && rates[1] === null)) return scoreRow('Speed', left?.speed, right?.speed);
+  // Compared as shown, so two models that both read 64 are a tie.
+  const row = scoreRow('Speed', rates[0] === null ? undefined : Number(rates[0]), rates[1] === null ? undefined : Number(rates[1]));
+  return row && {
+    ...row,
+    left: rates[0] === null ? row.left : `${rates[0]} tok/s`,
+    right: rates[1] === null ? row.right : `${rates[1]} tok/s`,
+  };
+}
+
 export function compareModels(
   left: ComparisonSide,
   right: ComparisonSide,
@@ -120,7 +138,7 @@ export function compareModels(
   for (const entry of [
     scoreRow('Match score', left.score?.total, right.score?.total),
     scoreRow('Answer quality', left.score?.sobriety, right.score?.sobriety),
-    scoreRow('Speed', left.score?.speed, right.score?.speed),
+    speedRow(left.score, right.score),
   ]) {
     if (entry) rows.push(entry);
   }

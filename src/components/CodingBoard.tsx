@@ -47,7 +47,7 @@ export function CodingBoard({
             <b>{index + 1}</b>
             <span>{entry.item.model}</span>
             <em>
-              coding {Math.round((entry.accuracy ?? 0) * 100)} · {Math.round(entry.item.speed)} speed · {formatThroughput(entry.item)}
+              <b className="rate">{formatThroughput(entry.item)}</b> · coding {Math.round((entry.accuracy ?? 0) * 100)}
             </em>
             <strong>{Math.round(entry.value * 100)}</strong>
           </li>

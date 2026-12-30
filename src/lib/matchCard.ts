@@ -15,15 +15,23 @@
 import type { ScoreRigStamp, TestedModelScore } from '../types.ts';
 import { formatMatchScore } from './scoring.ts';
 import { formatLocale } from './formatLocale.ts';
+import { formatThroughputValue } from './format.ts';
+
+/** One measurement. `shown` replaces the 0-100 value in words; bars still fill from the value. */
+export type MatchMeasure = { label: string; value: number; shown?: string };
 
 /**
  * The four measurements behind a Match score, in the words the card uses. A
  * score saved before stability was measured shows its total there.
+ *
+ * Speed shows the rate the run measured: its score is full at 50 tok/s, so on a
+ * fast card every model said 100. A score saved without a rate shows the score.
  */
-export function matchMeasures(score: Pick<TestedModelScore, 'sobriety' | 'speed' | 'stability' | 'fit' | 'total'>): Array<{ label: string; value: number }> {
+export function matchMeasures(score: Pick<TestedModelScore, 'sobriety' | 'speed' | 'stability' | 'fit' | 'total' | 'tokensPerSecond'>): MatchMeasure[] {
+  const rate = formatThroughputValue(score.tokensPerSecond);
   return [
     { label: 'Accuracy', value: score.sobriety },
-    { label: 'Speed', value: score.speed },
+    { label: 'Speed', value: score.speed, ...(rate === null ? {} : { shown: `${rate} tok/s` }) },
     { label: 'Stability', value: score.stability ?? score.total },
     { label: 'Fit', value: score.fit },
   ];
@@ -41,7 +49,7 @@ export type MatchCardLines = {
   model: string;
   scoreLine: string;
   grade: string;
-  subScores: Array<{ label: string; value: number }>;
+  subScores: MatchMeasure[];
   rigLine: string;
   footer: string;
 };
@@ -120,7 +128,7 @@ export function drawMatchCard(canvas: HTMLCanvasElement, input: MatchCardInput):
     ctx.fillStyle = '#efbc5a';
     ctx.fillRect(240, y - 20, 380 * Math.min(100, Math.max(0, sub.value)) / 100, 24);
     ctx.fillStyle = '#efe5dc';
-    ctx.fillText(String(sub.value), 640, y);
+    ctx.fillText(sub.shown ?? String(sub.value), 640, y);
   });
 
   // The score, huge, with the grade beneath.
