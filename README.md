@@ -241,6 +241,7 @@ Models marked `*` are already in your Ollama, so their command is `ollama run`.
 | `--vram 16` | Grade for a card with 16 GB instead of this one |
 | `--measure` | Measure the real speed with the Speed score test on the tier models you have (takes minutes) |
 | `--measure <model>` | Measure one installed model's real speed, beside its estimate |
+| `--markdown` | With `--measure`, print the result as a table to paste into Reddit, GitHub or a forum |
 | `--endurance <model>` | Find where one installed model slows down or loses its place as the context grows, at 2K, 8K and 16K (a few minutes) |
 
 `--measure` is the speed test from My PC › Speed score, run from a terminal through your own Ollama: Light (`llama3.2:3b`), Standard (`qwen3:8b`), Heavy (`qwen3:14b`) and, on a 24 GB card, Extreme (`qwen3:30b-a3b`). It prints each tier's writing and reading speed, points against the reference PC (1,000 is an RTX 4070 12 GB) and what the speed feels like, with the Standard tier as the headline. It never downloads a model (a missing one gets its `ollama pull` command), refuses to start rather than share the card with another program's model, warns when the graphics card is already busy (NVIDIA, any card on Windows, AMD on Linux, Apple Silicon; a card it can't read is reported as not checked), and unloads what it loaded. `--json` with it prints the measures and each one's stamp.

@@ -10,7 +10,7 @@ import { fakeOllama } from './support/fakeOllama.mjs';
 
 const {
   checkMeasureArgs, planTiers, estimateSeconds, describeDuration, measureTiers, measureModel, headlineOf,
-  formatIntro, formatReport, formatModelReport, formatProgress, toMeasureJson, toModelJson, tierFor,
+  formatIntro, formatReport, formatModelReport, formatProgress, toMeasureJson, toModelJson, formatMarkdown, tierFor,
   checkCard, farBelowEstimate, formatModelIntro, scrubPaths, fitLine, isCloudModel, formatTierDone, formatModelDone,
 } = await import('../cli/measure.ts');
 const { runMeasureCommand, assertLocalOllama } = await import('../cli/measureCommand.ts');
@@ -908,6 +908,78 @@ test('a real Ctrl+C stops the real command, which unloads the model and exits 13
     assert.deepEqual([code, signal], [130, null]);
     assert.match(stderr, /Stopping: unloading the model\.\.\./);
     assert.deepEqual(ollama.unloads(), ['gemma3:12b']);
+  } finally {
+    await ollama.close();
+  }
+});
+
+test('--markdown goes with --measure, and not with --json', async () => {
+  assert.deepEqual(checkMeasureArgs({ measure: true, markdown: true }, ['qwen3:8b']), { model: 'qwen3:8b' });
+  assert.throws(() => checkMeasureArgs({ measure: true, markdown: true, json: true }, []), /--markdown and --json/);
+  assert.throws(() => checkMeasureArgs({ markdown: true }, []), /--markdown prints a --measure result/);
+  const enduring = await runCli(['--endurance', 'qwen3:8b', '--markdown'], { OLLAMA_HOST: '127.0.0.1:9' });
+  assert.equal(enduring.code, 1);
+  assert.match(enduring.stderr, /--markdown prints a --measure result/);
+});
+
+test('--measure <model> --markdown: stdout is only the post, a table with what someone needs to compare it', async () => {
+  const ollama = await fakeOllama({ installed: ['gemma3:12b'] });
+  try {
+    for (const tty of [false, true]) {
+      const run = await runCommand({ model: 'gemma3:12b', json: false, markdown: true }, ollama, { tty, columns: 60 });
+      assert.equal(run.error, null);
+      assert.equal(run.code, 0, run.err);
+      const lines = run.out.trimEnd().split('\n');
+      assert.equal(lines[0], '| Model | Quant | Writing | Reading | On GPU |', 'nothing before the table, in a terminal too');
+      assert.equal(lines[1], '|:--|:--|--:|--:|--:|');
+      assert.match(lines[2], /^\| `gemma3:12b` \| \S+ \| 128 tok\/s \| 3,715 tok\/s \| 100% \|$/);
+      assert.equal(lines[3], '', 'a blank line ends the table on Reddit');
+      assert.match(lines[4], /^NVIDIA GeForce RTX 4070, 12 GB graphics memory, 32 GB system memory\. Ollama \S+, driver 610\.88\.$/);
+      assert.match(run.out, /4,096-token context, 256 tokens written, median of 3 runs/);
+      assert.match(run.out, /Same test on your computer: `npx rigmatch-fit --measure gemma3:12b --markdown`\n$/);
+      assert.match(run.out, ascii);
+      assert.match(run.err, /RigMatch speed test/, 'progress is on stderr');
+    }
+  } finally {
+    await ollama.close();
+  }
+});
+
+test('--measure --markdown: a row for each tier that ran, and only those', async () => {
+  const report = await measureTiers(planTiers(card12, ['llama3.2:3b', 'qwen3:8b']), async (request) => atReference(request));
+  const text = formatMarkdown(report, card12);
+  assert.deepEqual(text.split('\n').filter((line) => line.startsWith('| `')).map((line) => line.split(' ')[1]), ['`llama3.2:3b`', '`qwen3:8b`']);
+  assert.match(text, /`npx rigmatch-fit --measure --markdown`$/);
+  assert.doesNotMatch(text, /low/);
+});
+
+test('--markdown says when the card was busy, without naming what the person had open', async () => {
+  const hardware = { vramGb: 12, unifiedMemory: false };
+  const measure = (extra) => measureModel('gemma3:12b', { installed: ['gemma3:12b'], hardware, estimateTps: 40, run: async () => ({ ...reply(41, 1850), ...extra }) });
+  const low = /Something else was using the graphics card, so these numbers may be lower than this computer can do\./;
+  const disturbed = await measure({ disturbed: true, disturbedBy: ['Secret Game.exe started'] });
+  assert.match(formatMarkdown(disturbed, card12), low);
+  assert.doesNotMatch(formatMarkdown(disturbed, card12), /Secret Game/);
+  const clean = await measure({});
+  assert.doesNotMatch(formatMarkdown(clean, card12), low);
+  const note = { level: 'busy', reasons: ['the graphics card is 93% busy'], apps: ['Secret Game'], vramUsedPercent: 50, utilizationPercent: 93, message: '' };
+  for (const card of [{ before: note, after: null }, { before: null, after: note }]) {
+    const text = formatMarkdown({ ...clean, card }, card12);
+    assert.match(text, low);
+    assert.doesNotMatch(text, /Secret Game/);
+  }
+  assert.match(formatMarkdown(disturbed, { ...card12, unifiedMemory: true }), /using the GPU, so/);
+});
+
+test('--markdown with nothing measured leaves stdout empty and says why on stderr', async () => {
+  const ollama = await fakeOllama({ installed: ['gemma3:12b'] });
+  try {
+    const one = await runCommand({ model: 'phi4:14b', json: false, markdown: true }, ollama);
+    assert.deepEqual([one.code, one.out], [1, '']);
+    assert.match(one.err, /phi4:14b is not installed\. Get it with: ollama pull phi4:14b/);
+    const tiers = await runCommand({ model: undefined, json: false, markdown: true }, ollama);
+    assert.deepEqual([tiers.code, tiers.out], [1, '']);
+    assert.match(tiers.err, /Not installed: ollama pull qwen3:8b/);
   } finally {
     await ollama.close();
   }

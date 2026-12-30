@@ -10,6 +10,7 @@
  *   npx rigmatch-fit --vram 16        grade for 16 GB of graphics memory instead of this computer's
  *   npx rigmatch-fit --measure        RigScore's speed test on the tier models installed here
  *   npx rigmatch-fit --measure qwen3.5:9b   one installed model's real speed, beside the estimate
+ *   npx rigmatch-fit --measure qwen3:8b --markdown   that result as a table to paste in a post
  *   npx rigmatch-fit --endurance qwen3:14b  where one installed model slows down as the context grows
  *
  * Reads the hardware the way the RigMatch app does (resolveGpuPool in
@@ -36,7 +37,7 @@ import { fetchJson, installedOllamaModels, toGb } from './ollamaHttp.ts';
 const HELP = `rigmatch-fit ${pkg.version}: which local AI models will run well on this computer
 
 Usage: rigmatch-fit [options]
-       rigmatch-fit --measure [model] [--json]
+       rigmatch-fit --measure [model] [--json | --markdown]
        rigmatch-fit --endurance <model> [--json]
 
   --all               List every model, including ones that will not fit
@@ -50,6 +51,8 @@ Usage: rigmatch-fit [options]
                       Extreme qwen3:30b-a3b with 24 GB of graphics memory (26 GB
                       on a Mac). Takes minutes.
   --measure <model>   Measure one installed model's real speed with the same test
+  --markdown          With --measure: print the result as a table to paste into
+                      Reddit, GitHub or a forum
   --endurance <model> Find where one installed model slows down or loses its place as
                       the context grows, at 2K, 8K and 16K. Takes a few minutes.
   -h, --help          Show this
@@ -139,6 +142,7 @@ async function main(): Promise<number> {
       all: { type: 'boolean', default: false },
       installed: { type: 'boolean', default: false },
       json: { type: 'boolean', default: false },
+      markdown: { type: 'boolean', default: false },
       provider: { type: 'string', default: 'ollama' },
       vram: { type: 'string' },
       measure: { type: 'boolean', default: false },
@@ -171,10 +175,12 @@ async function main(): Promise<number> {
     installedModels: (url: string) => installedOllamaModels(url, 15_000),
     interrupt: process,
   };
+  // Checked first: --endurance would otherwise ignore --markdown.
+  if (values.markdown && !values.measure) checkMeasureArgs(values, positionals);
   const enduring = checkEnduranceArgs(values, positionals);
   if (enduring) return runEnduranceCommand({ model: enduring.model, json: values.json }, { ...env, baseUrl: ollamaUrl() });
   const measuring = checkMeasureArgs(values, positionals);
-  if (measuring) return runMeasureCommand({ model: measuring.model, json: values.json }, { ...env, baseUrl: ollamaUrl() });
+  if (measuring) return runMeasureCommand({ model: measuring.model, json: values.json, markdown: values.markdown }, { ...env, baseUrl: ollamaUrl() });
   const providerName = values.provider.toLowerCase().replace(/[\s_-]/g, '');
   if (providerName !== 'ollama' && providerName !== 'lmstudio') {
     throw new Error(`--provider is ollama or lmstudio, not "${values.provider}".`);
