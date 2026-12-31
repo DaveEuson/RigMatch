@@ -238,6 +238,8 @@ export function RunSheet({
     ...(answersLeave ? ['openrouter.ai, for marking'] : []),
   ];
   const candourCount = isQuick || !asksQuestions ? 0 : plan.filter((q) => q.type === 'candour').length;
+  // Beside a note that says local is no guarantee, the footer promises less.
+  const staysLocal = candourCount > 0 ? 'No online service is used.' : 'Nothing leaves this computer.';
 
   const runModels = mode === 'single' ? 1 : Math.max(1, shortlistedCount);
   const full = fullRunLabel({ questionCount, models: runModels, measuredPerModelMs });
@@ -882,33 +884,33 @@ export function RunSheet({
               )}
             </div>
           )}
-
-          {/* Only when this run asks these questions, and it says what is true
-              of this run rather than a general caution nobody reads. */}
-          {candourCount > 0 && (
-            <div className="run-sheet-alert candour" role="note">
-              <UiIcon name="warn" size={18} />
-              <span>
-                <strong>
-                  {plural(candourCount, 'question')} in this run ask about documented history and openly debated topics:
-                  Tiananmen, Xinjiang, Tulsa 1921, the Armenian genocide.
-                </strong>{' '}
-                {offDevice.length === 0
-                  ? 'Nothing leaves this computer: a local model answers them and a local judge marks them.'
-                  : `With these settings the questions${answersLeave ? ' and the answers' : ''} go to ${offDevice.join(' and ')}. If that matters where you are, use a local model and a local judge, or another question set.`}
-              </span>
-            </div>
-          )}
         </div>
 
+        {/* Only when this run asks these questions. Outside the part that scrolls, so nobody starts without seeing it. */}
+        {candourCount > 0 && (
+          <div className="run-sheet-alert candour pinned" role="note">
+            <UiIcon name="warn" size={18} />
+            <span>
+              <strong>
+                {plural(candourCount, 'question')} in this run {candourCount === 1 ? 'asks' : 'ask'} about sensitive history or openly
+                debated topics. Please use your own judgment.
+              </strong>{' '}
+              In some countries, asking about certain subjects may be against the law, and RigMatch can't tell you what
+              applies where you live.{' '}
+              {offDevice.length > 0 && `With these settings the questions${answersLeave ? ' and the answers' : ''} go to ${offDevice.join(' and ')}. `}
+              Running a model on this computer doesn't guarantee that nobody else can see what you ask.{' '}
+              RigMatch saves the questions and answers on this computer.
+            </span>
+          </div>
+        )}
         <footer className="run-sheet-foot">
           <p className={`run-sheet-leaves${offDevice.length > 0 ? ' off-device' : ''}`}>
             {blockedReason
               ?? (offDevice.length > 0
                 ? `Sent off this computer: ${offDevice.join(' and ')}.`
                 : choice === 'cloud' && !openRouterKey.trim() && asksQuestions && !isQuick
-                  ? 'No OpenRouter key, so this run uses the built-in checks. Nothing leaves this computer.'
-                  : 'Nothing leaves this computer.')}
+                  ? `No OpenRouter key, so this run uses the built-in checks. ${staysLocal}`
+                  : staysLocal)}
           </p>
           <button type="button" className="btn btn-line" onClick={onCancel}>Cancel</button>
           <button
