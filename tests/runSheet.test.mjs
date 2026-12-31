@@ -248,3 +248,27 @@ test('the Winner screen and the report tell the same show', () => {
   assert.match(app, /const result = stored \? \{ winner: stored\.winner, results: stored\.results \} : shownShowResult;/);
   assert.match(app, /if \(wizardWinner\?\.model\) setSelectedModel\(wizardWinner\.model\);\s*selectUiMode\('advanced'\);/);
 });
+
+test('the difficult-subjects note asks for judgment and promises no safety', () => {
+  const sheet = read('../src/components/RunSheet.tsx');
+  const start = sheet.indexOf('{candourCount > 0 && (');
+  const note = sheet.slice(start, sheet.indexOf('</div>', start));
+  assert.match(note, /Please use your own judgment/);
+  assert.match(note, /may be against the law/);
+  assert.match(note, /saves? (?:the questions and answers|them) on this computer/);
+  // Running locally is not a promise that nobody else can see what was asked.
+  assert.doesNotMatch(note, /Nothing leaves/);
+  assert.match(note, /doesn't guarantee/);
+  // The questions are listed on the sheet; the note stays general, and stays
+  // true when someone has changed them.
+  assert.doesNotMatch(note, /Tiananmen|Xinjiang|Tulsa|Armenian/);
+  // Where the questions go is still named when they go somewhere.
+  assert.match(note, /offDevice\.join\(' and '\)/);
+  // Pinned over the Start button, not at the end of a list that scrolls.
+  assert.match(sheet.slice(start), /^[\s\S]*?<\/div>\s*\)\}\s*<footer className="run-sheet-foot">/);
+  assert.doesNotMatch(note, /<footer/);
+  assert.match(sheet.slice(0, start), /<\/div>\s*(?:\{\/\*[^*]*\*\/\}\s*)?$/);
+  // The footer under it doesn't promise it either.
+  assert.match(sheet, /const staysLocal = candourCount > 0 \? 'No online service is used\.' : 'Nothing leaves this computer\.';/);
+  assert.match(sheet, /built-in checks\. \$\{staysLocal\}`\s*: staysLocal\)/);
+});
