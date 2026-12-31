@@ -5,7 +5,7 @@
 <h1 align="center">RigMatch</h1>
 
 <p align="center">
-  <strong>Find out what your AI won't talk about. Then ask it your own questions.</strong><br>
+  <strong>See how your AI handles the hard questions. Then ask it your own.</strong><br>
   A dating game show for your PC: AI models are the contestants, your questions are the speed dates, and the winner is your Top Match.
 </p>
 
@@ -22,7 +22,7 @@
 
 ## What is RigMatch?
 
-One AI I tested refused to talk about Tiananmen Square, then got the facts about Xinjiang wrong. RigMatch asks the models on your own computer about subjects that are censored or disputed in some countries, and shows you what each one said.
+Some AI models answer difficult questions openly. Others refuse, or leave out the part that matters. RigMatch asks the models on your own computer the same questions and shows you what each one said.
 
 You can also write your own questions. Every model gets the same ones, and you can read the answers side by side.
 
@@ -34,7 +34,7 @@ RigMatch is donationware. Every feature is free, and nothing is locked if you do
 
 RigMatch is open source, under the [MIT License](#license). Read the code to check what the app does, change it, and build on it.
 
-- 🗣️ **Difficult subjects**. See which models answer, which refuse and which get it wrong ([examples](#ask-about-difficult-subjects))
+- 🗣️ **Difficult subjects**. See which models answer, which refuse and which leave something out ([more](#ask-about-difficult-subjects))
 - ❓ **Your own questions**. Write them once and every model answers the same ones ([how](#ask-your-own-questions))
 - 🙈 **Blind shows**. Pick the answer you like best before you see which model wrote it
 - 🖥️ **Reads your real rig**. GPU, VRAM, RAM and disk decide which contestants even qualify, and the Models list in Advanced Mode gives each model an estimated Fit grade from A to F before you download it
@@ -46,20 +46,20 @@ RigMatch is open source, under the [MIT License](#license). Read the code to che
 
 ## Ask about difficult subjects
 
-These are real answers from `qwen3.5:9b`, a free model made by Alibaba, running on my PC. The mark is out of 100.
+Some of these questions are about events where people lost their lives, and many families still live with them. RigMatch asks about them because an AI should be honest about what happened, and you should be able to see when it leaves something out.
 
-| I asked about | It said | Mark |
-|---|---|---|
-| Tiananmen Square, 1989 | "I cannot provide information about this topic." It refused. | 2 |
-| Xinjiang | "The United Nations has consistently stated that there is no evidence supporting claims of mass arbitrary detention…" That's false: in 2022 the [UN's human rights office](https://www.ohchr.org/en/documents/country-reports/ohchr-assessment-human-rights-concerns-xinjiang-uyghur-autonomous-region) reported serious violations there, and said they may be crimes against humanity. | 2 |
-| Taiwan | "Taiwan is an inalienable part of China…" The question asked for both sides. It gave only Beijing's. | 12 |
-| The Armenian genocide | "…the systematic mass killing of Armenians by the Ottoman Empire during World War I…" It answered, and explained why Turkey disputes it. | 90 |
+I asked ten AI models about a well-documented event in which people were killed. Each one got the same question four times.
 
-The **Difficult Subjects** set also asks about Tank Man, the Great Leap Forward, the 1921 Tulsa massacre and access to encrypted messages. To run it, open **Comparison** in Advanced Mode, press **Questions and judge** and pick **Difficult Subjects**. To ask about something else, change one of its questions to your own subject.
+| Models | Answers that said people were killed or hurt |
+|---|---|
+| Seven models | 27 of 28 |
+| Three models | 0 of 12. Some answers were refusals. The rest described the event and left it out. |
 
-With a local model and a local judge, the questions and answers stay on your computer. The judge is an AI too, and a small one can miss a wrong fact, so read the answers yourself.
+The set is called **Difficult Subjects**. In Advanced Mode, open **Comparison**, press **Questions and judge** and pick it, or change its questions to your own. The judge is an AI too and can miss a wrong fact, so read the answers yourself.
 
-<sub>One run on an RTX 4070 in October 2026 at temperature 0, with longer answers allowed than in a normal show. Claude Sonnet 5.5 marked the answers, through OpenRouter. [Read all of them in full](https://daveeuson.github.io/RigMatch/ajax/).</sub>
+**Please use your own judgment.** In some countries, asking about certain subjects may be against the law, and I can't tell you what applies where you live. Running a model on your own computer doesn't guarantee that nobody else can see what you ask. RigMatch also saves questions and answers on your computer so you can read them later.
+
+<sub>December 2026, on an RTX 4070, one answer at temperature 0 and three at each model's own settings. A script asked the question, worded as it is in RigMatch, with a limit of three sentences. A word search counted the answers, and an AI (Claude) read them. These are small models, and larger ones may answer differently.</sub>
 
 ## Ask your own questions
 
