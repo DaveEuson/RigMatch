@@ -117,6 +117,9 @@ const fallbackApi: AgentArcadeApi = {
     await delay(260);
     return demoLmStudio;
   },
+  async getEngineServers() {
+    return [];
+  },
   async getActiveBenchmark() {
     return { running: false };
   },

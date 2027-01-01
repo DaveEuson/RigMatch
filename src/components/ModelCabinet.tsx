@@ -1455,8 +1455,8 @@ export function ModelCabinet({
                             className="icon-action delete-model-button"
                             onClick={() => onDeleteModel(row)}
                             disabled={isBenchmarking || isDeletingModel || row.localProvider === 'lm-studio'}
-                            title={row.localProvider === 'lm-studio' ? 'Manage LM Studio models in LM Studio' : `Delete ${row.displayName} from Ollama`}
-                            aria-label={row.localProvider === 'lm-studio' ? `${row.displayName} is managed in LM Studio` : `Delete ${row.displayName} from Ollama`}
+                            title={row.localProvider === 'lm-studio' ? `Manage ${row.localProviderLabel ?? 'LM Studio'} models in ${row.localProviderLabel ?? 'LM Studio'}` : `Delete ${row.displayName} from Ollama`}
+                            aria-label={row.localProvider === 'lm-studio' ? `${row.displayName} is managed in ${row.localProviderLabel ?? 'LM Studio'}` : `Delete ${row.displayName} from Ollama`}
                           >
                             <Trash2 aria-hidden="true" />
                           </button>

@@ -1,6 +1,7 @@
 // RigMatch — Copyright (c) 2026 Dave Euson. MIT License, see LICENSE.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { recordAchievements, resetAchievementsInMemory } from './lib/achievements';
+import { ENGINE_PORTS_STORAGE_KEY, engineModelsOf, mergeEngineHosts, parseEnginePorts } from './lib/engineHosts';
 import {
   ArrowLeft,
   Lightbulb,
@@ -37,6 +38,7 @@ import type {
   ModelRow,
   NetworkHost,
   OllamaStatus,
+  EngineServer,
   PullProgressUpdate,
   SystemProfile,
   OllamaInstallProgress,
@@ -452,6 +454,18 @@ function App() {
   const [system, setSystem] = useState<SystemProfile>(isDesktopRuntime ? unscannedSystem : demoSystem);
   const [ollama, setOllama] = useState<OllamaStatus>(isDesktopRuntime ? unscannedProviderStatus : demoOllama);
   const [lmStudio, setLmStudio] = useState<OllamaStatus>(isDesktopRuntime ? unscannedProviderStatus : demoLmStudio);
+  // Basalt, Strata or llama.cpp servers the person already has running.
+  const [engines, setEngines] = useState<EngineServer[]>([]);
+  // Ports besides 8080 where the person runs an engine, as they typed them.
+  const [enginePortsText, setEnginePortsText] = useState(() => {
+    try { return localStorage.getItem(ENGINE_PORTS_STORAGE_KEY) ?? ''; } catch { return ''; }
+  });
+  // The checks below are built once, so they read the box through a ref.
+  const enginePortsRef = useRef(enginePortsText);
+  useEffect(() => {
+    enginePortsRef.current = enginePortsText;
+    try { localStorage.setItem(ENGINE_PORTS_STORAGE_KEY, enginePortsText); } catch { /* storage off: the box still works for this session */ }
+  }, [enginePortsText]);
   const [catalog, setCatalog] = useState<CatalogModel[]>(demoCatalog.models);
   const [catalogMeta, setCatalogMeta] = useState({
     syncedAt: demoCatalog.syncedAt,
@@ -753,6 +767,10 @@ function App() {
 
   const selectedHost = hosts.find((host) => host.id === selectedHostId) ?? hosts[0];
 
+  // The chosen match's own server, when it runs in Basalt, Strata or llama.cpp.
+  const chosenEngineModel = chosenModel ? engineModelsOf(engines).find((model) => model.model === chosenModel) : undefined;
+  const chosenEngine = chosenEngineModel ? { label: chosenEngineModel.providerLabel ?? 'Local AI server', baseUrl: chosenEngineModel.baseUrl ?? '' } : undefined;
+
   const localModels = useMemo(
     () => [
       ...ollama.models.map((model) => ({
@@ -767,8 +785,9 @@ function App() {
         providerLabel: model.providerLabel ?? 'LM Studio',
         baseUrl: model.baseUrl ?? lmStudio.baseUrl,
       })),
+      ...engineModelsOf(engines),
     ],
-    [lmStudio.baseUrl, lmStudio.models, ollama.baseUrl, ollama.models],
+    [engines, lmStudio.baseUrl, lmStudio.models, ollama.baseUrl, ollama.models],
   );
 
   // The machine a video model is sized against, rebuilt only when the hardware
@@ -1384,12 +1403,14 @@ function App() {
    */
   const refreshProviderStatus = useCallback(async () => {
     try {
-      const [ollamaStatus, lmStudioStatus] = await Promise.all([
+      const [ollamaStatus, lmStudioStatus, engineServers] = await Promise.all([
         agentArcadeApi.getOllamaStatus(),
         agentArcadeApi.getLmStudioStatus(),
+        agentArcadeApi.getEngineServers(parseEnginePorts(enginePortsRef.current)).catch(() => []),
       ]);
       setOllama(ollamaStatus);
       setLmStudio(lmStudioStatus);
+      setEngines(engineServers);
     } catch {
       // Unreachable is itself the answer here, and the reconnect poll will keep
       // trying. Nothing to report that the failure message hasn't already said.
@@ -1407,16 +1428,19 @@ function App() {
     setActivity('Checking this computer, Ollama, and available models...');
 
     try {
-      const [profile, ollamaStatus, lmStudioStatus, catalogResponse] = await Promise.all([
+      const [profile, ollamaStatus, lmStudioStatus, engineServers, catalogResponse] = await Promise.all([
         agentArcadeApi.getSystemProfile({ checkForUpdates: userInitiated }),
         agentArcadeApi.getOllamaStatus(),
         agentArcadeApi.getLmStudioStatus(),
+        // An engine is optional: looking for one must never fail the whole check.
+        agentArcadeApi.getEngineServers(parseEnginePorts(enginePortsRef.current)).catch(() => [] as EngineServer[]),
         agentArcadeApi.getOllamaCatalog({ force: userInitiated }),
       ]);
 
       setSystem(profile);
       setOllama(ollamaStatus);
       setLmStudio(lmStudioStatus);
+      setEngines(engineServers);
       setCatalog(catalogResponse.models);
       setCatalogMeta({
         syncedAt: catalogResponse.syncedAt,
@@ -1442,7 +1466,7 @@ function App() {
       };
       const lmStudioHost: NetworkHost | null = lmStudioStatus.ready ? lmStudioHostFor(lmStudioStatus, profile.hostname) : null;
 
-      setHosts(lmStudioHost ? [localHost, lmStudioHost] : [localHost]);
+      setHosts(mergeEngineHosts(lmStudioHost ? [localHost, lmStudioHost] : [localHost], engineServers, profile.hostname, !isDesktopRuntime));
       setSelectedHostId(ollamaStatus.ready ? localHost.id : lmStudioHost?.id ?? localHost.id);
 
       if (ollamaStatus.models.length > 0 || lmStudioStatus.models.length > 0) {
@@ -2653,7 +2677,7 @@ function App() {
       void loadLogs();
       // In plain words, as the show says it. A single test passed Ollama's raw
       // text on, so 0.40's "untrusted mount point" explanation never reached it.
-      const failure = describeRunFailure(errorMessage, runtime.provider === 'lm-studio' ? 'LM Studio' : 'Ollama');
+      const failure = describeRunFailure(errorMessage, runtime.providerLabel);
       if (failure.kind === 'stopped') failure.reason = 'You stopped the test.';
       setRunProgress({
         progressId,
@@ -2758,7 +2782,7 @@ function App() {
         ? `${label} ran out of time again, so the score is unchanged. Something may still be using the graphics card.${busyNote}`
         : `Asked “${label}” again. ${model} now scores ${formatMatchScore(retested.scores)} (${retested.scores.grade}).${busyNote}`);
     } catch (error) {
-      const failure = describeRunFailure(getErrorMessage(error), runtime.provider === 'lm-studio' ? 'LM Studio' : 'Ollama');
+      const failure = describeRunFailure(getErrorMessage(error), runtime.providerLabel);
       tellUser(failure.kind === 'stopped' ? 'You stopped asking it again. The first answer stays.' : `Could not ask it again. ${failure.reason}`);
     } finally {
       activeBenchmarkProgressIdRef.current = null;
@@ -3774,7 +3798,7 @@ function App() {
           }), row.displayName);
         } catch (error) {
           const raw = getErrorMessage(error);
-          const failure = describeRunFailure(raw, row.localProvider === 'lm-studio' ? 'LM Studio' : 'Ollama');
+          const failure = describeRunFailure(raw, row.localProviderLabel ?? 'Ollama');
           // Stop ends the show. Anything else ends only this contestant's run.
           if (stopRunRef.current || failure.kind === 'stopped') {
             stoppedByUser = true;
@@ -3857,7 +3881,7 @@ function App() {
       // readable if a future path ever gets here with nothing.
       if (results.length === 0) {
         const ended = showStoppedMessage(failures, stoppedByUser, getFriendlyModelName, (model) => (
-          runnableRows.find((candidate) => candidate.displayName === model)?.localProvider === 'lm-studio' ? 'LM Studio' : 'Ollama'
+          runnableRows.find((candidate) => candidate.displayName === model)?.localProviderLabel ?? 'Ollama'
         ));
         await agentArcadeApi.appendLog({
           level: stoppedByUser ? 'info' : 'error',
@@ -5674,6 +5698,8 @@ function App() {
             selectedHostId={selectedHostId}
             isScanning={isScanningRig}
             onScan={refreshRig}
+            enginePorts={enginePortsText}
+            onEnginePorts={setEnginePortsText}
             onSelect={setSelectedHostId}
             onInstallOllama={openOllamaDownload}
             ollamaInstallProgress={ollamaInstallProgress}
@@ -6254,6 +6280,7 @@ function App() {
         <ChoiceCruiseModal
           model={chosenModel}
           inLmStudio={modelRows.find((r) => r.displayName === chosenModel)?.localProvider === 'lm-studio'}
+          engine={chosenEngine}
           // The modal closes first: the in-app chat opened behind it.
           onOpenChat={() => { setChosenModel(null); openChatWith(chosenModel); }}
           host={selectedHost}

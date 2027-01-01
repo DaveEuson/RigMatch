@@ -104,6 +104,8 @@ export type OllamaModel = {
   digest?: string;
   provider?: LocalModelProvider;
   providerLabel?: string;
+  /** Which program serves an OpenAI-style model when it is not LM Studio: 'basalt', 'strata', 'llama.cpp'. */
+  engine?: string;
   baseUrl?: string;
   /**
    * What the provider says this model can do — 'completion', 'vision',
@@ -127,6 +129,16 @@ export type OllamaModel = {
 };
 
 export type LocalModelProvider = 'ollama' | 'lm-studio';
+
+/** A Basalt, Strata or llama.cpp server RigMatch found already running (electron/engineServer.cjs). */
+export type EngineServer = {
+  ready: boolean;
+  baseUrl: string;
+  engine: { id: string; label: string };
+  pingMs: number | null;
+  models: OllamaModel[];
+  error: string | null;
+};
 
 export type OllamaStatus = {
   ready: boolean;
@@ -310,6 +322,13 @@ export type BenchmarkResult = {
   };
   /** What Fit was read from: Ollama's report of the loaded model, an estimate from its size, or its name. */
   fitBasis?: 'measured' | 'estimated' | 'name';
+  /** Set when the run was on an attached engine: 'basalt', 'strata', 'llama.cpp' or 'openai-server'. */
+  engine?: string;
+  engineLabel?: string;
+  /** Whether the engine reported its own writing time or RigMatch timed it by the clock. */
+  speedSource?: 'server' | 'clock';
+  /** Average share of drafted tokens the model kept, 0 to 1, when the engine reports it. */
+  draftAccepted?: number;
   /** Share of the loaded model on the graphics card (0 to 1), when Ollama reported it. */
   gpuShare?: number;
   /**
@@ -695,6 +714,7 @@ export type AgentArcadeApi = {
   getGpuContention: () => Promise<GpuContention>;
   getOllamaStatus: (baseUrl?: string) => Promise<OllamaStatus>;
   getLmStudioStatus: (baseUrl?: string) => Promise<OllamaStatus>;
+  getEngineServers: (ports?: number[]) => Promise<EngineServer[]>;
   getOllamaCatalog: (options?: { force?: boolean }) => Promise<CatalogResponse>;
   openOllamaDownload: () => Promise<void>;
   scanLan: () => Promise<ScanResponse>;

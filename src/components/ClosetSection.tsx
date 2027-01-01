@@ -24,7 +24,7 @@ export function ClosetSection({
   // are still listed and still counted — they just cannot be deleted here.
   const evictedBy = (row: ModelRow): string | null => {
     if (row.runtime === 'comfyui') return 'In ComfyUI';
-    if (row.localProvider === 'lm-studio') return 'In LM Studio';
+    if (row.localProvider === 'lm-studio') return `In ${row.localProviderLabel ?? 'LM Studio'}`;
     return null;
   };
   const entries = rows
